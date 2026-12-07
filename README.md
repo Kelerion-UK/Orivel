@@ -20,7 +20,7 @@
 You need [Node.js](https://nodejs.org) 22.23.5 or newer (24.22.3+ and 26.13.1+ also work).
 
 ```sh
-git clone https://github.com/Kelerion-UK/orivel.git && cd orivel
+git clone https://github.com/Kelerion-UK/Orivel.git && cd Orivel
 npm ci
 npm run demo
 ```
@@ -32,7 +32,7 @@ Open http://localhost:9000 and sign in with **demo** / **demo**. The demo runs a
 On a Linux server with systemd (Debian, Ubuntu and similar), as root:
 
 ```sh
-git clone https://github.com/Kelerion-UK/orivel.git && cd orivel
+git clone https://github.com/Kelerion-UK/Orivel.git && cd Orivel
 sudo ./deploy/install.sh
 ```
 

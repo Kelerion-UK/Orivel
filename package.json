@@ -9,10 +9,10 @@
 	"contributors": [
 		"Claude (Anthropic)"
 	],
-	"homepage": "https://github.com/Kelerion-UK/orivel",
+	"homepage": "https://github.com/Kelerion-UK/Orivel",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/Kelerion-UK/orivel.git"
+		"url": "https://github.com/Kelerion-UK/Orivel.git"
 	},
 	"bin": {
 		"orivel": "bin/orivel.js"
