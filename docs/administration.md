@@ -32,11 +32,13 @@ For scripts, use `--password-stdin` or `ORIVEL_PASSWORD`, and `--yes` with `del`
 
 ## Updates without disconnecting anyone
 
+The usual way to update is to run `git pull` in your checkout, then `sudo ./deploy/install.sh` again. The commands below are for other set-ups: installing from a folder or a zip you made yourself (for example with `zip -r orivel.zip Orivel -x 'Orivel/node_modules/*' 'Orivel/.git/*'`), or from a signed release feed you host.
+
 Each release lives in its own folder (`/opt/orivel/releases/<version>`, with `/opt/orivel/current` pointing at the live one). An update loads the new code **into the running process**. Every IRC connection, TLS ones included, stays open, so nobody on IRC sees a quit or a join. Open browser tabs reconnect and reload by themselves (half-typed messages are kept).
 
 | Task | Command |
 |---|---|
-| Install a release zip (hot when possible) | `sudo orivel update orivel-1.3.0.zip` |
+| Install from a checkout folder or a release zip (hot when possible) | `sudo orivel update /path/to/orivel` or `sudo orivel update orivel-1.3.0.zip` |
 | …or drop it in the inbox and it installs itself | `sudo cp orivel-1.3.0.zip /opt/orivel/inbox/` (or `scp` it there, see below) |
 | Only check whether it can be hot-applied | `sudo orivel update orivel.zip --dry-run` |
 | Go back to the previous release | `sudo orivel rollback` |

@@ -65,13 +65,15 @@ More in [Running an Orivel server](docs/administration.md).
 
 ## Updating
 
-Download a release zip and give it to Orivel:
+In the folder you installed from, get the latest code and run the installer again:
 
 ```sh
-sudo orivel update orivel-X.Y.Z.zip
+cd Orivel
+git pull
+sudo ./deploy/install.sh
 ```
 
-The new version is tested in a separate process first, then loaded into the running server. IRC connections stay open, and open browser tabs reload by themselves. If anything looks wrong afterwards, Orivel rolls back on its own; `sudo orivel rollback` does it by hand. Signed releases and automatic updates are covered in [Running an Orivel server](docs/administration.md#updates-without-disconnecting-anyone).
+The installer upgrades in place: your settings, users and history are kept. The new version is tested in a separate process first, then loaded into the running server. IRC connections stay open, and open browser tabs reload by themselves. If anything looks wrong afterwards, Orivel rolls back on its own; `sudo orivel rollback` does it by hand. Other ways to update (a folder or zip with `sudo orivel update`, an update inbox, signed releases) are covered in [Running an Orivel server](docs/administration.md#updates-without-disconnecting-anyone).
 
 ## Settings
 
