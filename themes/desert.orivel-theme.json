@@ -1,0 +1,17 @@
+{
+	"$schema": "orivel-theme/1",
+	"name": "Desert",
+	"author": "carol",
+	"dark": false,
+	"radius": 12,
+	"fontSize": 15,
+	"nickSaturation": 55,
+	"nickLightness": 38,
+	"colors": {
+		"bg": "#fbf6ee", "bgSidebar": "#f3e9d8", "bgElevated": "#fffaf2", "bgInput": "#f3e9d8", "bgHover": "#efe2cc", "bgActive": "#e8d2ad",
+		"border": "#e3d3b8", "text": "#3a2c1c", "textMuted": "#6e5a42", "textFaint": "#a08c70", "link": "#2f7d5b",
+		"accent": "#2f9e6e", "accentText": "#ffffff", "mentionBg": "#fde7b8", "mentionBorder": "#e0a030", "unread": "#b59c78", "highlightBadge": "#d4553a",
+		"selfBubble": "#d9f0e2", "otherBubble": "#f3e9d8", "eventText": "#a08c70", "codeBg": "#f1e5d0",
+		"success": "#2f9e6e", "warning": "#c88a1a", "danger": "#c8442c"
+	}
+}

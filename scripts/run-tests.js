@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// `npm test`: run the suite with its own temporary directory, removed afterwards (pass or fail).
+// Tests make throwaway homes, databases and Lounge imports with fs.mkdtemp(os.tmpdir()…); without
+// this they piled up (some are 20 MB each) and filled /tmp on machines that run the suite daily.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-tests-"));
+const env = { ...process.env, TMPDIR: root, TMP: root, TEMP: root }; // os.tmpdir() reads these
+const files = fs.readdirSync("test").filter((f) => f.endsWith(".test.js")).map((f) => path.join("test", f));
+const r = spawnSync(process.execPath, ["--test", "--no-warnings", ...process.argv.slice(2), ...files], { stdio: "inherit", env });
+fs.rmSync(root, { recursive: true, force: true });
+process.exit(r.status ?? 1);

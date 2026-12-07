@@ -1,0 +1,1159 @@
+import { t, setAppName, appName } from "./lib/i18n.js";
+import { reactive, computed, watch, ref } from "vue";
+import { fold, textColors, setTextBackground, bindNickPrefs } from "./lib/format.js";
+import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
+import { notifyMessage } from "./lib/notify.js";
+import { Predictor } from "./lib/predict.js";
+import wordsUrl from "./assets/words-en.txt?url";
+import { layout, leaves, showInPane, openWindow, topWindow, pruneLayout, ensureTree, splitPane } from "./lib/layout.js";
+
+const MAX_IN_MEMORY = 1500;
+// eslint-disable-next-line no-undef
+export const CLIENT_VERSION = typeof __ORIVEL_VERSION__ !== "undefined" ? __ORIVEL_VERSION__ : "dev";
+
+export const DEFAULT_PREFS = {
+	theme: "midnight",
+	themeMode: "fixed", // fixed | auto
+	lightTheme: "daylight",
+	darkTheme: "midnight",
+	customThemes: [],
+	layout: "modern", // modern | classic | bubbles
+	showAvatars: true,
+	avatarShape: "circle", // circle | squircle | square
+	timeFormat: "24",
+	showSeconds: false,
+	timestampsEveryLine: true,
+	hoverReactions: true, // emoji buttons in the message hover toolbar
+	mediaMaxMB: 10, // don't load images/video bigger than this until clicked (0 = up to the server's limit)
+	mediaSize: "medium", // small | medium | large
+	messageColors: "readable", // colours sent in messages: readable | exact | off
+	showEvents: true,
+	condenseEvents: true,
+	linkPreviews: true,
+	autoExpandMedia: true,
+	nickColors: true,
+	pulseUnread: true, // conversations with new messages pulse in the sidebar (Settings → Appearance → Unread)
+	subtleCounts: false, // unread counts as plain grey numbers instead of filled badges
+	language: "auto", // interface language: "auto" (the browser's) or a code from lib/i18n.js
+	nickColorOverrides: {}, // folded nick -> "#rrggbb": your own pick for someone (right-click → Colour); yours only
+	showDisplayNames: true,
+	showTyping: true,
+	enterSends: true,
+	autocorrect: true, // "Did you mean …?" before sending a likely typo (commands, services, nicks, channels)
+	predictive: "off", // word suggestions: "strip" (3 above the box), "inline" or "off". Per device: see DEVICE_PREFS
+	emojiShortcodes: true,
+	showMemberList: true,
+	notifyDesktop: true,
+	notifySound: true,
+	notifyDMs: true,
+	// right-click menus
+	menuProfile: "auto", // auto | regular | chanop | ircop | custom
+	menuItems: {}, // actionId -> bool overrides
+	customActions: [], // [{ id, label, role, template, confirm }]
+	ircdFamily: "auto",
+};
+
+// Per-device preferences: kept in this browser only, never synced to the account. A phone and a
+// desktop want different things: word suggestions help with a touch keyboard, a real keyboard
+// doesn't need them. Defaults depend on the device until it's set there.
+const DEVICE_PREFS = ["predictive", "notifyDesktop", "notifySound", "layoutMode", "uiScale"]; // per device: notifications are about this phone/computer
+/** A touch-only device (phone, tablet): nothing that can hover, a finger to point with. */
+export function isTouchDevice() {
+	return typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
+}
+export function clampScale(v) {
+	const n = Number(v);
+	return Number.isFinite(n) && n > 0 ? Math.min(1.2, Math.max(0.75, Math.round(n * 20) / 20)) : 1;
+}
+
+function loadDevicePrefs() {
+	let saved = {};
+	try {
+		saved = JSON.parse(localStorage.getItem("orivel.devicePrefs") || "{}");
+	} catch {}
+	return {
+		predictive: ["strip", "inline", "off"].includes(saved.predictive) ? saved.predictive : isTouchDevice() ? "strip" : "off",
+		// Unset on this device: on, so the browser's permission decides, as before.
+		notifyDesktop: typeof saved.notifyDesktop === "boolean" ? saved.notifyDesktop : true,
+		// Sound on one device and not another (e.g. the desktop but not the phone). Covers its pushes too.
+		notifySound: typeof saved.notifySound === "boolean" ? saved.notifySound : true,
+		// One conversation at a time, tiled panes or floating windows (when the server allows it)
+		layoutMode: ["single", "tiled", "floating"].includes(saved.layoutMode) ? saved.layoutMode : "single",
+		// Size of the whole interface on this device (text, spacing, avatars): 75%–120%
+		uiScale: clampScale(saved.uiScale),
+	};
+}
+
+function loadLocalPrefs() {
+	try {
+		return JSON.parse(localStorage.getItem("orivel.prefs") || "{}");
+	} catch {
+		return {};
+	}
+}
+
+let pendingFocus = null; // { bufId, until }: a "switch to" that arrived before its window
+export const state = reactive({
+	auth: "unknown", // unknown | anonymous | authed
+	networkOrder: [], // network ids, in the order the user arranged them
+	inputHistory: [], // lines you've typed, {b: window id, t: text}, kept on the server like .bash_history; ↑/↓ per window
+	pushDevices: [], // devices getting Web Push (Settings → Notifications)
+	user: null,
+	socket: "offline", // offline | connecting | online
+	server: {},
+	settings: {},
+	prefs: { ...DEFAULT_PREFS, ...loadLocalPrefs(), ...loadDevicePrefs() },
+	networks: {},
+	buffers: {},
+	members: {}, // bufId -> { foldedNick: modes }
+	users: {}, // netId -> { foldedNick: userView }
+	messages: {}, // bufId -> []
+	hasMore: {},
+	typing: {}, // bufId -> { nick: expiresAt }
+	active: null,
+	commands: {},
+	whois: {},
+	chanlist: {},
+	raw: {}, // netId -> [{dir,line,time}]
+	ui: {
+		modal: null, // null | 'settings' | 'network' | 'switcher' | 'search' | 'chanlist' | 'netinfo' | 'notifylist' | 'profile'
+		modalArg: null,
+		sidebarOpen: false,
+		userCard: null, // {netId, nick, x, y}
+		userMenu: null, // {netId, nick, bufId, x, y}
+		replyTo: null, // {bufId, msg}
+		lightbox: null,
+		lightboxAvatar: false,
+		lightboxList: [], // the images in the pane it was opened from: [{ src, href }]
+		lightboxIndex: -1,
+		toast: null,
+		updateAvailable: null, // server version, when newer than this page's code
+	},
+	unreadMarker: {}, // bufId -> time of lastRead when the buffer was opened
+	focused: typeof document !== "undefined" ? document.hasFocus() : true,
+});
+
+// ---------- socket ----------
+
+let ws = null;
+let reqSeq = 0;
+const pendingReqs = new Map();
+let reconnectDelay = 1000;
+
+export function connectSocket() {
+	if (ws && ws.readyState <= 1) return;
+	state.socket = "connecting";
+	const proto = location.protocol === "https:" ? "wss:" : "ws:";
+	ws = new WebSocket(`${proto}//${location.host}/ws`);
+	ws.onopen = () => {
+		state.socket = "online";
+		reconnectDelay = 1000;
+		send({ t: "visibility", hidden: document.hidden, focused: document.hasFocus() });
+	};
+	ws.onmessage = (ev) => {
+		let m;
+		try {
+			m = JSON.parse(ev.data);
+		} catch {
+			return;
+		}
+		if (m.reqId && pendingReqs.has(m.reqId)) {
+			pendingReqs.get(m.reqId)(m);
+			pendingReqs.delete(m.reqId);
+		}
+		handlers[m.t]?.(m);
+	};
+	ws.onclose = (ev) => {
+		state.socket = "offline";
+		ws = null;
+		if (ev.code === 4002) reconnectDelay = 200; // the server was hot-updated: come straight back
+		if (ev.code === 4003) return; // guest chat already open in too many tabs: the server said so, don't retry
+		if (state.auth !== "authed") return;
+		fetch("/api/me").then((r) => {
+			if (r.status === 401) {
+				state.auth = "anonymous";
+				return;
+			}
+			setTimeout(connectSocket, reconnectDelay);
+			reconnectDelay = Math.min(reconnectDelay * 2, 20000);
+		}).catch(() => setTimeout(connectSocket, reconnectDelay));
+	};
+}
+
+export function send(obj) {
+	if (ws?.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+export function request(obj, timeout = 20000) {
+	return new Promise((resolve) => {
+		const reqId = "r" + ++reqSeq;
+		pendingReqs.set(reqId, resolve);
+		setTimeout(() => {
+			if (pendingReqs.has(reqId)) {
+				pendingReqs.delete(reqId);
+				resolve(null);
+			}
+		}, timeout);
+		send({ ...obj, reqId });
+	});
+}
+
+// ---------- helpers ----------
+
+export function netOf(bufId) {
+	return bufId ? bufId.slice(0, bufId.indexOf("/")) : null;
+}
+
+export function getUser(netId, nick) {
+	return state.users[netId]?.[fold(nick)] || null;
+}
+
+function upsertUser(netId, u) {
+	if (!u?.nick) return;
+	if (!state.users[netId]) state.users[netId] = {};
+	state.users[netId][fold(u.nick)] = { ...(state.users[netId][fold(u.nick)] || {}), ...u };
+}
+
+function insertMessages(bufId, msgs, { prepend = false } = {}) {
+	if (!state.messages[bufId]) state.messages[bufId] = [];
+	const list = state.messages[bufId];
+	const ids = new Set(list.map((m) => m.id));
+	const fresh = msgs.filter((m) => !ids.has(m.id));
+	if (!fresh.length) return;
+	learnFrom(fresh);
+	if (prepend) list.unshift(...fresh);
+	else list.push(...fresh);
+	// History may arrive out of order; keep sorted by time
+	if (prepend || fresh.some((m, i) => i > 0 && m.time < fresh[i - 1].time) || (list.length > fresh.length && fresh[0].time < list[list.length - fresh.length - 1]?.time)) {
+		list.sort((a, b) => a.time - b.time);
+	}
+	if (list.length > MAX_IN_MEMORY && !prepend) list.splice(0, list.length - MAX_IN_MEMORY);
+}
+
+const handlers = {
+	init(m) {
+		// This browser's cached preferences belong to whoever signed in on it last. A different
+		// account starts from the defaults (then its own synced settings), never someone else's.
+		try {
+			const owner = localStorage.getItem("orivel.prefsOwner");
+			const me = String(m.user).startsWith("guest:") ? "guest" : m.user;
+			if (owner !== me) {
+				if (owner) {
+					for (const k of Object.keys(state.prefs)) delete state.prefs[k];
+					Object.assign(state.prefs, JSON.parse(JSON.stringify(DEFAULT_PREFS)), loadDevicePrefs());
+					for (const k of ["orivel.prefs", "orivel.active", "orivel.reactionsDropped", "orivel.menuCollapsed"]) localStorage.removeItem(k);
+					state.active = null;
+				}
+				localStorage.setItem("orivel.prefsOwner", me);
+			}
+		} catch {}
+		state.user = m.user;
+		state.server = m.server;
+		setAppName(m.server?.name);
+		// After an upgrade the tab reconnects automatically but is still running the old code.
+		if (m.server?.version && m.server.version !== CLIENT_VERSION) {
+			state.ui.updateAvailable = m.server.version;
+			// Drafts are kept per conversation (sessionStorage), so reloading loses nothing. Only wait
+			// while someone is actually typing; then reload as soon as they stop.
+			// Never loop: reload at most once per server version (e.g. if a cached old bundle comes back).
+			const already = sessionStorage.getItem("orivel.reloadedFor") === m.server.version;
+			const reloadNow = () => {
+				sessionStorage.setItem("orivel.reloadedFor", m.server.version);
+				location.reload();
+			};
+			const box = document.querySelector(".composer textarea");
+			const typing = () => box && document.activeElement === box && Date.now() - (state.lastKeyAt || 0) < 15000;
+			if (already) {
+				// keep the "Reload to use it" banner
+			} else if (document.hidden || !typing()) reloadNow();
+			else {
+				const iv = setInterval(() => {
+					if (!typing()) {
+						clearInterval(iv);
+						reloadNow();
+					}
+				}, 2000);
+			}
+		}
+		state.settings = m.settings;
+		state.commands = m.commands;
+		state.inputHistory = (m.inputHistory || []).map((h) => (typeof h === "string" ? { b: null, t: h } : h));
+		for (const h of state.inputHistory) predictor.learn(h.t, 2);
+		const synced = m.settings.client || {};
+		state.prefs = { ...DEFAULT_PREFS, ...loadLocalPrefs(), ...synced, ...loadDevicePrefs() };
+		state.networks = Object.fromEntries(m.networks.map((n) => [n.id, n]));
+		state.networkOrder = m.networks.map((n) => n.id);
+		state.buffers = Object.fromEntries(m.buffers.map((b) => [b.id, b]));
+		state.members = {};
+		state.users = {};
+		for (const [bufId, list] of Object.entries(m.members)) {
+			const netId = netOf(bufId);
+			state.members[bufId] = Object.fromEntries(list.map((u) => [fold(u.nick), u.modes]));
+			for (const u of list) upsertUser(netId, u);
+		}
+		// Notify-list people (online/offline from MONITOR) we share no channel or DM with
+		for (const [netId, list] of Object.entries(m.users || {})) for (const u of list) upsertUser(netId, u);
+		const prevMessages = state.messages;
+		state.messages = {};
+		for (const [bufId, msgs] of Object.entries(m.messages)) {
+			state.messages[bufId] = msgs;
+			learnFrom(msgs);
+			// keep pending sends across reconnects
+			const pend = (prevMessages[bufId] || []).filter((x) => x.pending);
+			if (pend.length) state.messages[bufId].push(...pend);
+			state.hasMore[bufId] = true;
+		}
+		state.pushDevices = m.pushDevices || [];
+		const saved = localStorage.getItem("orivel.active");
+		// Opened from a push notification: /#<conversation>
+		const linked = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : null;
+		if (linked && state.buffers[linked]) {
+			state.active = linked;
+			history.replaceState(null, "", location.pathname);
+		} else if (!state.active || !state.buffers[state.active]) {
+			// Guests land in their first channel, not the server window.
+			const firstChan = state.guest && m.buffers.find((b) => b.type === "channel");
+			state.active = firstChan ? firstChan.id : state.buffers[saved] ? saved : m.buffers[0]?.id || null;
+		}
+		if (!m.networks.length) openModal("network", { first: true });
+		applyCurrentTheme();
+	},
+	network(m) {
+		state.networks[m.network.id] = m.network;
+		if (!state.networkOrder.includes(m.network.id)) state.networkOrder.push(m.network.id);
+	},
+	"network-order"(m) {
+		state.networkOrder = m.ids;
+	},
+	"network-remove"(m) {
+		delete state.networks[m.netId];
+		state.networkOrder = state.networkOrder.filter((id) => id !== m.netId);
+		for (const id of Object.keys(state.buffers)) if (netOf(id) === m.netId) delete state.buffers[id];
+		if (netOf(state.active) === m.netId) state.active = Object.keys(state.buffers)[0] || null;
+	},
+	buffer(m) {
+		const prev = state.buffers[m.buffer.id];
+		state.buffers[m.buffer.id] = m.buffer;
+		if (pendingFocus?.bufId === m.buffer.id) {
+			if (Date.now() < pendingFocus.until) setActive(m.buffer.id);
+			pendingFocus = null;
+		}
+		if (!prev) state.hasMore[m.buffer.id] = true;
+	},
+	"buffer-remove"(m) {
+		delete state.buffers[m.bufId];
+		delete state.messages[m.bufId];
+		if (state.active === m.bufId) {
+			const sameNet = Object.values(state.buffers).find((b) => b.netId === netOf(m.bufId));
+			state.active = sameNet?.id || Object.keys(state.buffers)[0] || null;
+		}
+	},
+	"buffer-rename"(m) {
+		const b = m.buffer;
+		state.buffers[b.id] = b;
+		state.messages[b.id] = state.messages[m.oldId] || [];
+		state.members[b.id] = state.members[m.oldId] || {};
+		delete state.buffers[m.oldId];
+		delete state.messages[m.oldId];
+		delete state.members[m.oldId];
+		if (state.active === m.oldId) state.active = b.id;
+	},
+	msg(m) {
+		const { bufId, msg } = m;
+		const list = state.messages[bufId] || (state.messages[bufId] = []);
+		// Replace an optimistic pending message
+		let idx = -1;
+		if (msg.tempId) idx = list.findIndex((x) => x.id === msg.tempId);
+		if (idx === -1 && msg.self) idx = list.findIndex((x) => x.pending && x.text === msg.text);
+		if (idx !== -1) {
+			list.splice(idx, 1, msg);
+			learnFrom([msg]);
+		} else insertMessages(bufId, [msg]);
+		const buf = state.buffers[bufId];
+		if (buf && !msg.self && ["message", "action", "notice"].includes(msg.type)) {
+			const visible = isOnScreen(bufId) && state.focused && !document.hidden;
+			if (!visible && !m.history) {
+				// Count it straight away so the sidebar shows "(n)" and pulses where it came from
+				// (the server's own counts replace these whenever it sends them)
+				buf.unread = (buf.unread || 0) + 1;
+				if (msg.highlight) buf.highlights = (buf.highlights || 0) + 1;
+				notifyMessage(buf, msg);
+			}
+			if (visible) scheduleMarkRead(bufId);
+		}
+		if (msg.self && state.typing[bufId]) delete state.typing[bufId][fold(msg.nick)];
+	},
+	msgs(m) {
+		insertMessages(m.bufId, m.msgs);
+	},
+	"history-add"(m) {
+		const b = m.bufId ?? null;
+		if (state.inputHistory.findLast((h) => h.b === b)?.t !== m.text) state.inputHistory.push({ b, t: m.text });
+		if (state.inputHistory.length > 3000) state.inputHistory.splice(0, state.inputHistory.length - 3000);
+	},
+	"history-clear"() {
+		state.inputHistory = [];
+	},
+	layouts(m) {
+		// "layouts": "registered": a guest logged in (or out) of their NickServ account
+		if (state.server) state.server.layouts = !!m.allowed;
+	},
+	"push-devices"(m) {
+		state.pushDevices = Array.isArray(m.list) ? m.list : [];
+	},
+	"msg-hide"(m) {
+		const gone = new Set(m.msgids);
+		const list = state.messages[m.bufId];
+		if (list) state.messages[m.bufId] = list.filter((x) => !gone.has(x.id));
+	},
+	"msg-update"(m) {
+		const list = state.messages[m.bufId];
+		if (!list) return;
+		const i = list.findIndex((x) => x.id === m.msg.id);
+		if (i !== -1) list.splice(i, 1, m.msg);
+		reactionConfirmed(m.bufId, m.msg);
+	},
+	members(m) {
+		const netId = m.netId;
+		state.members[m.bufId] = Object.fromEntries(m.members.map((u) => [fold(u.nick), u.modes]));
+		for (const u of m.members) upsertUser(netId, u);
+	},
+	member(m) {
+		if (!state.members[m.bufId]) state.members[m.bufId] = {};
+		state.members[m.bufId][fold(m.nick)] = m.modes || "";
+		if (m.user) upsertUser(m.netId, m.user);
+	},
+	"member-remove"(m) {
+		if (state.members[m.bufId]) delete state.members[m.bufId][fold(m.nick)];
+	},
+	user(m) {
+		upsertUser(m.netId, m.user);
+	},
+	nick(m) {
+		const from = fold(m.from);
+		const to = fold(m.to);
+		const users = state.users[m.netId];
+		if (users?.[from]) {
+			users[to] = { ...users[from], ...(m.user || {}), nick: m.to };
+			delete users[from];
+		}
+		for (const [bufId, mem] of Object.entries(state.members)) {
+			if (netOf(bufId) === m.netId && from in mem) {
+				mem[to] = mem[from];
+				delete mem[from];
+			}
+		}
+	},
+	typing(m) {
+		if (!state.typing[m.bufId]) state.typing[m.bufId] = {};
+		const key = fold(m.nick);
+		if (m.state === "done") delete state.typing[m.bufId][key];
+		else state.typing[m.bufId][key] = { nick: m.nick, state: m.state, until: Date.now() + (m.state === "active" ? 6000 : 30000) };
+	},
+	focus(m) {
+		// The window may arrive just after this; switch as soon as it does
+		if (state.buffers[m.bufId]) setActive(m.bufId);
+		else pendingFocus = { bufId: m.bufId, until: Date.now() + 5000 };
+	},
+	settings(m) {
+		state.settings = m.settings;
+		const synced = m.settings.client || {};
+		// Themes always come from the server (saved per theme, never overwritten wholesale).
+		if (Array.isArray(synced.customThemes)) state.prefs.customThemes = synced.customThemes;
+		// Other preferences: follow changes made on other devices, unless we have our own unsent change.
+		if (!prefsTimer) {
+			for (const [k, v] of Object.entries(synced)) if (k !== "customThemes" && k in DEFAULT_PREFS && !DEVICE_PREFS.includes(k)) state.prefs[k] = v;
+		}
+		try {
+			localStorage.setItem("orivel.prefs", JSON.stringify(state.prefs));
+		} catch {}
+	},
+	whois(m) {
+		state.whois[m.netId + "/" + fold(m.whois.nick)] = { ...m.whois, fetchedAt: Date.now() };
+	},
+	chanlist(m) {
+		state.chanlist[m.netId] = m.list;
+	},
+	notice(m) {
+		toast(m.text);
+	},
+	error(m) {
+		toast(m.error, "error");
+	},
+	raw(m) {
+		const list = state.raw[m.netId] || (state.raw[m.netId] = []);
+		list.push({ dir: m.dir, line: m.line, time: m.time });
+		if (list.length > 2000) list.splice(0, list.length - 2000);
+	},
+};
+
+// the avatar-sizing flag only applies to the image it was opened for
+watch(
+	() => state.ui.lightbox,
+	(v) => {
+		if (!v) {
+			state.ui.lightboxAvatar = false;
+			state.ui.lightboxList = [];
+			state.ui.lightboxIndex = -1;
+		}
+	},
+);
+
+/** Open the media popup on one image. `el` is what was clicked: the popup can then step through
+ *  every image in the same pane (elements marked data-lb-src), in message order. */
+export function openMedia(src, href, el = null) {
+	const root = el?.closest?.(".chat-wrap") || document;
+	const els = [...root.querySelectorAll("[data-lb-src]")];
+	state.ui.lightboxList = els.map((x) => ({ src: x.dataset.lbSrc, href: x.dataset.lbHref }));
+	state.ui.lightboxIndex = Math.max(0, els.indexOf(el));
+	state.ui.lightboxAvatar = false;
+	state.ui.lightboxHref = href;
+	state.ui.lightbox = src;
+}
+
+/** A link that points straight at an image file (by its path's extension). */
+export function isImageUrl(url) {
+	try {
+		const u = new URL(url);
+		return /^https?:$/.test(u.protocol) && /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(u.pathname);
+	} catch {
+		return false;
+	}
+}
+
+/** Media popup: previous (-1) or next (+1) image in the pane it was opened from. */
+export function lightboxStep(dir) {
+	const list = state.ui.lightboxList;
+	const i = state.ui.lightboxIndex + dir;
+	if (!list.length || i < 0 || i >= list.length) return;
+	state.ui.lightboxIndex = i;
+	state.ui.lightboxHref = list[i].href;
+	state.ui.lightbox = list[i].src;
+}
+
+// typing expiry
+setInterval(() => {
+	const now = Date.now();
+	for (const map of Object.values(state.typing)) for (const [k, v] of Object.entries(map)) if (v.until < now) delete map[k];
+}, 1000);
+
+// ---------- actions ----------
+
+export function sendText(bufId, text, replyTo) {
+	const buf = state.buffers[bufId];
+	if (!buf) return;
+	const tempId = "t-" + Math.random().toString(36).slice(2);
+	const net = state.networks[buf.netId];
+	const isCommand = text.startsWith("/") && !text.startsWith("//");
+	const isMe = /^\/me /i.test(text);
+	if ((!isCommand || isMe) && buf.type !== "server") {
+		const list = state.messages[bufId] || (state.messages[bufId] = []);
+		list.push({
+			id: tempId,
+			time: Date.now(),
+			type: isMe ? "action" : "message",
+			nick: net?.nick,
+			text: isMe ? text.slice(4) : text.startsWith("//") ? text.slice(1) : text,
+			self: true,
+			pending: true,
+			replyTo: replyTo || undefined,
+		});
+		setTimeout(() => {
+			const i = list.findIndex((m) => m.id === tempId && m.pending);
+			if (i !== -1) list.splice(i, 1, { ...list[i], pending: false, failed: true });
+		}, 15000);
+	}
+	if (text.trim() === "/clear") {
+		state.messages[bufId] = [];
+		return;
+	}
+	send({ t: "send", netId: buf.netId, bufId, text, tempId, replyTo });
+}
+
+let markTimers = {};
+export function scheduleMarkRead(bufId) {
+	clearTimeout(markTimers[bufId]);
+	markTimers[bufId] = setTimeout(() => markRead(bufId), 400);
+}
+
+/**
+ * You're looking at this conversation: it's read up to now. Works even before its messages have
+ * loaded (that used to leave the badge stuck until you clicked away and back).
+ */
+export function markRead(bufId) {
+	const buf = state.buffers[bufId];
+	if (!buf) return;
+	const last = (state.messages[bufId] || []).filter((m) => !m.pending).at(-1);
+	const newer = last && last.time > (buf.lastRead || 0);
+	if (!newer && !buf.unread && !buf.highlights) return; // nothing to do
+	buf.unread = 0;
+	buf.highlights = 0;
+	if (last) buf.lastRead = Math.max(buf.lastRead || 0, last.time);
+	send({ t: "markread", netId: buf.netId, bufId, time: Math.max(last?.time || 0, Date.now()) });
+}
+
+/** The open conversations count as read when you're actually looking at Orivel. */
+export function markActiveRead() {
+	if (!state.focused || document.hidden) return;
+	for (const id of visibleBuffers.value) markRead(id);
+}
+
+// ---------- layouts: single, tiled, floating ----------
+
+const narrowScreen = ref(typeof matchMedia === "function" && matchMedia("(max-width: 760px)").matches);
+if (typeof matchMedia === "function") matchMedia("(max-width: 760px)").addEventListener?.("change", (e) => (narrowScreen.value = e.matches));
+
+/** The layout in use: phones and servers without "layouts": true always get one conversation at a time. */
+export const layoutMode = computed(() => {
+	const m = state.prefs.layoutMode;
+	return state.server?.layouts && !narrowScreen.value && (m === "tiled" || m === "floating") ? m : "single";
+});
+
+/** Conversations on screen now: the open one, every pane, or every window that isn't minimised. */
+export const visibleBuffers = computed(() => {
+	const mode = layoutMode.value;
+	const ids = mode === "tiled" ? leaves(layout.tree).map((l) => l.bufId) : mode === "floating" ? layout.wins.filter((w) => !w.min).map((w) => w.bufId) : [state.active];
+	return ids.filter((id) => id && state.buffers[id]);
+});
+const isOnScreen = (bufId) => visibleBuffers.value.includes(bufId);
+
+/** Click inside a pane or window: make it the current one without resetting anything in it. */
+export function focusBuffer(bufId) {
+	if (state.active !== bufId) setActive(bufId);
+	else if (layoutMode.value === "floating") openWindow(bufId, null);
+}
+
+/** Right-click → Open beside / below (tiled), or in its own window (floating). */
+export function openBeside(bufId, side = "right") {
+	if (layoutMode.value === "tiled") {
+		ensureTree(state.active);
+		const f = leaves(layout.tree).find((l) => l.id === layout.focus);
+		if (f) splitPane(f.id, side, bufId);
+	}
+	setActive(bufId);
+}
+
+/** The split buttons in a pane's title bar: an empty pane beside it, filled by the next conversation you pick. */
+export function splitEmpty(leafId, side) {
+	splitPane(leafId, side, "");
+}
+
+/** Start a layout from what's open (first switch to tiled or floating). */
+export function initLayout() {
+	if (layoutMode.value === "tiled") ensureTree(state.active);
+	if (layoutMode.value === "floating" && !layout.wins.length && state.active) openWindow(state.active, null);
+	if (layoutMode.value === "floating" && layout.wins.length && !layout.wins.some((w) => w.bufId === state.active)) {
+		const top = topWindow();
+		if (top) state.active = top.bufId;
+	}
+}
+
+export function setActive(bufId) {
+	if (!state.buffers[bufId]) return;
+	// "new messages" line, unless it was already on screen
+	if (state.active !== bufId && !isOnScreen(bufId)) state.unreadMarker[bufId] = state.buffers[bufId].lastRead;
+	if (layoutMode.value === "tiled") showInPane(bufId);
+	else if (layoutMode.value === "floating") openWindow(bufId, null);
+	state.active = bufId;
+	state.ui.sidebarOpen = false;
+	state.ui.membersOpen = false;
+	state.ui.replyTo = null;
+	localStorage.setItem("orivel.active", bufId);
+	// Opening it (or clicking the one that's already open) clears its count and pulse straight away
+	if (document.hasFocus?.() !== false) state.focused = true;
+	markActiveRead();
+}
+
+export async function loadOlder(bufId) {
+	const buf = state.buffers[bufId];
+	const list = state.messages[bufId] || [];
+	if (!buf || state.hasMore[bufId] === false) return 0;
+	const before = list.find((m) => !m.pending)?.time || Date.now();
+	const res = await request({ t: "history", netId: buf.netId, bufId, before });
+	if (!res) return 0;
+	const before_n = (state.messages[bufId] || []).length;
+	insertMessages(bufId, res.messages, { prepend: true });
+	const added = (state.messages[bufId] || []).length - before_n;
+	if (!added) state.hasMore[bufId] = false;
+	return added;
+}
+
+export function openQuery(netId, nick) {
+	const existing = Object.values(state.buffers).find((b) => b.netId === netId && fold(b.name) === fold(nick));
+	if (existing) return setActive(existing.id);
+	request({ t: "open", netId, name: nick }).then((r) => r?.bufId && setActive(r.bufId));
+}
+
+export function joinChannel(netId, name) {
+	const existing = Object.values(state.buffers).find((b) => b.netId === netId && fold(b.name) === fold(name));
+	const net = state.networks[netId];
+	const server = Object.values(state.buffers).find((b) => b.netId === netId && b.type === "server");
+	if (existing?.joined) return setActive(existing.id);
+	send({ t: "send", netId, bufId: server?.id, text: "/join " + name });
+	const stop = watch(
+		() => Object.values(state.buffers).find((b) => b.netId === netId && fold(b.name) === fold(name)),
+		(b) => {
+			if (b) {
+				setActive(b.id);
+				stop();
+			}
+		},
+		{ immediate: true },
+	);
+	setTimeout(stop, 10000);
+	return net;
+}
+
+/** The full user menu. `extra`: a first section of other actions, e.g. for the conversation itself. */
+export function openUserMenu(e, netId, nick, bufId = state.active, extra = null, hint = null) {
+	e.preventDefault();
+	e.stopPropagation();
+	state.ui.userCard = null;
+	state.ui.userMenu = { netId, nick, bufId, x: e.clientX, y: e.clientY, extra, hint };
+}
+
+// ---- reactions: detect servers that silently drop them ----
+// Some servers (e.g. UnrealIRCd without the third/react module) strip +draft/react,
+// so a reaction is never echoed back. If that happens, say why and stop offering them there.
+const pendingReacts = new Map(); // key -> timer
+function loadBrokenReacts() {
+	try {
+		return JSON.parse(localStorage.getItem("orivel.reactionsDropped") || "{}");
+	} catch {
+		return {};
+	}
+}
+state.reactionsDropped = loadBrokenReacts(); // netId -> true
+
+export function sendReaction(bufId, msgid, emoji, remove = false) {
+	const buf = state.buffers[bufId];
+	if (!buf) return;
+	send({ t: "react", netId: buf.netId, bufId, msgid, emoji, remove });
+	const net = state.networks[buf.netId];
+	if (remove || !(net?.caps || []).includes("echo-message")) return;
+	const key = `${bufId}|${msgid}|${emoji}`;
+	clearTimeout(pendingReacts.get(key));
+	pendingReacts.set(
+		key,
+		setTimeout(() => {
+			pendingReacts.delete(key);
+			if (state.reactionsDropped[buf.netId]) return;
+			state.reactionsDropped = { ...state.reactionsDropped, [buf.netId]: true };
+			try {
+				localStorage.setItem("orivel.reactionsDropped", JSON.stringify(state.reactionsDropped));
+			} catch {}
+			const unreal = /unreal/i.test(net?.ircd || "");
+			toast(
+				t("{network} didn't pass your reaction on, so reactions are turned off there.", { network: net?.name || t("This server") }) +
+					" " +
+					(unreal ? t("UnrealIRCd needs the third/react module for reactions.") : t("The server needs to allow the +draft/react tag.")),
+				"error",
+			);
+		}, 6000),
+	);
+}
+/** Called when a message update arrives: our reaction made it through. */
+function reactionConfirmed(bufId, msg) {
+	const me = state.networks[state.buffers[bufId]?.netId]?.nick;
+	for (const [emoji, nicks] of Object.entries(msg.reactions || {})) {
+		if (!nicks.some((n) => fold(n) === fold(me))) continue;
+		const key = `${bufId}|${msg.id}|${emoji}`;
+		if (pendingReacts.has(key)) {
+			clearTimeout(pendingReacts.get(key));
+			pendingReacts.delete(key);
+		}
+	}
+}
+export function resetReactionCheck(netId) {
+	const next = { ...state.reactionsDropped };
+	delete next[netId];
+	state.reactionsDropped = next;
+	try {
+		localStorage.setItem("orivel.reactionsDropped", JSON.stringify(next));
+	} catch {}
+}
+
+// ---- hover profile cards (member list only) ----
+let hoverOpenTimer = null;
+let hoverCloseTimer = null;
+/** Show a card after a short dwell, anchored beside the hovered element. */
+export function hoverCard(netId, nick, rect) {
+	clearTimeout(hoverCloseTimer);
+	clearTimeout(hoverOpenTimer);
+	const current = state.ui.userCard;
+	if (current && !current.hover) return; // a clicked (pinned) card is open: leave it alone
+	if (state.ui.userMenu || state.ui.modal || state.ui.lightbox) return;
+	hoverOpenTimer = setTimeout(
+		() => {
+			state.ui.userCard = { netId, nick, hover: true, x: rect.left - 320 - 10, y: rect.top - 8 };
+		},
+		current?.hover ? 120 : 450,
+	);
+}
+export function hoverCardLeave() {
+	clearTimeout(hoverOpenTimer);
+	clearTimeout(hoverCloseTimer);
+	hoverCloseTimer = setTimeout(() => {
+		if (state.ui.userCard?.hover) state.ui.userCard = null;
+	}, 250);
+}
+export function hoverCardKeep() {
+	clearTimeout(hoverCloseTimer);
+}
+
+export function openModal(name, arg = null) {
+	state.ui.modal = name;
+	state.ui.modalArg = arg;
+}
+export function closeModal() {
+	state.ui.modal = null;
+	state.ui.modalArg = null;
+}
+
+export function toast(text, kind = "info") {
+	state.ui.toast = { text, kind, id: Date.now() };
+	setTimeout(() => {
+		if (state.ui.toast?.text === text) state.ui.toast = null;
+	}, 3500);
+}
+
+// ---------- prefs & themes ----------
+
+bindNickPrefs(() => state.prefs);
+
+/** Your colour for someone's name (or your own), shown only to you. null goes back to the default. */
+export function setNickColor(nick, color) {
+	const map = { ...(state.prefs.nickColorOverrides || {}) };
+	if (color && /^#[0-9a-f]{6}$/i.test(color)) map[fold(nick)] = color.toLowerCase();
+	else delete map[fold(nick)];
+	state.prefs.nickColorOverrides = map;
+	savePrefs();
+}
+
+let prefsTimer;
+export function savePrefs() {
+	try {
+		localStorage.setItem("orivel.prefs", JSON.stringify(state.prefs));
+		localStorage.setItem("orivel.devicePrefs", JSON.stringify(Object.fromEntries(DEVICE_PREFS.map((k) => [k, state.prefs[k]]))));
+	} catch {}
+	clearTimeout(prefsTimer);
+	prefsTimer = setTimeout(() => {
+		prefsTimer = null;
+		const { customThemes, ...rest } = JSON.parse(JSON.stringify(state.prefs));
+		void customThemes; // themes are saved individually (saveThemeToAccount)
+		for (const k of DEVICE_PREFS) delete rest[k]; // this device only
+		send({ t: "settings", settings: { client: rest } });
+	}, 800);
+}
+
+/** Save (create or update) a custom theme on the user's account — available on every device. */
+export async function saveThemeToAccount(theme) {
+	const list = state.prefs.customThemes || [];
+	const i = list.findIndex((x) => x.id === theme.id);
+	state.prefs.customThemes = i === -1 ? [...list, theme] : list.map((x) => (x.id === theme.id ? theme : x));
+	const r = await request({ t: "theme-save", theme });
+	if (r?.t === "error") {
+		toast(r.error, "error");
+		return false;
+	}
+	return true;
+}
+export function deleteThemeFromAccount(id) {
+	state.prefs.customThemes = (state.prefs.customThemes || []).filter((x) => x.id !== id);
+	send({ t: "theme-delete", id });
+}
+
+export function allThemes() {
+	return [...BUILTIN_THEMES, ...(state.prefs.customThemes || []).map(normalizeTheme)];
+}
+
+export function findTheme(id) {
+	return allThemes().find((t) => t.id === id) || BUILTIN_THEMES[0];
+}
+
+const darkQuery = typeof matchMedia !== "undefined" ? matchMedia("(prefers-color-scheme: dark)") : null;
+
+export function currentThemeId() {
+	if (state.prefs.themeMode === "auto") return darkQuery?.matches === false ? state.prefs.lightTheme : state.prefs.darkTheme;
+	return state.prefs.theme;
+}
+
+export let previewTheme = reactive({ theme: null });
+
+export function applyCurrentTheme() {
+	const t = previewTheme.theme || findTheme(currentThemeId());
+	applyTheme(t, { allowCustomCSS: state.server.allowCustomCSS !== false });
+	document.documentElement.dataset.layout = state.prefs.layout;
+	document.documentElement.style.setProperty("--ui-scale", String(clampScale(state.prefs.uiScale)));
+	document.documentElement.dataset.avatar = state.prefs.avatarShape;
+	document.documentElement.dataset.pulse = state.prefs.pulseUnread === false ? "off" : "on";
+	document.documentElement.dataset.counts = state.prefs.subtleCounts ? "subtle" : "badge";
+	document.documentElement.dataset.mediaSize = state.prefs.mediaSize || "medium";
+	textColors.mode = state.prefs.messageColors || "readable";
+	setTextBackground(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
+	document.documentElement.dataset.timestamps = state.prefs.timestampsEveryLine === false ? "hover" : "always";
+}
+
+darkQuery?.addEventListener?.("change", () => applyCurrentTheme());
+watch(
+	() => [state.prefs.theme, state.prefs.themeMode, state.prefs.lightTheme, state.prefs.darkTheme, state.prefs.layout, state.prefs.avatarShape, state.prefs.timestampsEveryLine, state.prefs.mediaSize, state.prefs.messageColors, state.prefs.uiScale, state.prefs.pulseUnread, state.prefs.subtleCounts, state.prefs.customThemes, previewTheme.theme],
+	() => applyCurrentTheme(),
+	{ deep: true },
+);
+
+// ---------- auth ----------
+
+export async function checkAuth() {
+	try {
+		const r = await fetch("/api/me");
+		const j = await r.clone().json().catch(() => ({}));
+		// The guest port (public web chat): no accounts, just a nick.
+		state.title = j.title || null;
+		setAppName(j.name);
+		state.guest = j.guest ? { network: j.network, title: j.title, channels: j.channels || [], defaultNick: j.defaultNick || "" } : null;
+		if (r.ok) {
+			state.auth = "authed";
+			connectSocket();
+		} else state.auth = "anonymous";
+	} catch {
+		state.auth = "anonymous";
+	}
+}
+
+/** The guest join "slow down" check: find a nonce whose SHA-256 starts with `bits` zero bits. */
+async function solveChallenge({ challenge, bits }) {
+	if (!bits) return null;
+	if (!crypto?.subtle) throw new Error(t("This page needs HTTPS"));
+	const enc = new TextEncoder();
+	const ok = (buf) => {
+		const h = new Uint8Array(buf);
+		for (let i = 0; i < bits; i++) if (h[i >> 3] & (0x80 >> (i & 7))) return false;
+		return true;
+	};
+	for (let base = 0; base < 1 << 26; base += 256) {
+		const batch = await Promise.all(Array.from({ length: 256 }, (_, i) => crypto.subtle.digest("SHA-256", enc.encode(`${challenge}:${base + i}`))));
+		const hit = batch.findIndex(ok);
+		if (hit !== -1) return { challenge, nonce: String(base + hit) };
+	}
+	throw new Error(t("Couldn't complete the browser check"));
+}
+
+export async function guestJoin(nick, channels, password) {
+	const ch = await fetch("/api/guest/challenge").then((r) => r.json()).catch(() => ({ bits: 0 }));
+	const pow = await solveChallenge(ch);
+	const r = await fetch("/api/guest", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ nick, channels, password: password || undefined, pow }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || t("Couldn't join"));
+	await checkAuth();
+}
+
+export async function login(username, password) {
+	const r = await fetch("/api/login", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ username, password }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || t("Login failed"));
+	state.auth = "authed";
+	connectSocket();
+}
+
+export async function logout() {
+	await fetch("/api/logout", { method: "POST" });
+	state.auth = "anonymous";
+	ws?.close();
+	// Start the next sign-in (maybe another account) from a clean page: nothing of this
+	// account's conversations, settings or drafts stays in memory.
+	try {
+		sessionStorage.clear();
+	} catch {}
+	location.reload();
+}
+
+/** Download / save an image from chat (into the chosen save folder, if any). */
+export async function downloadMedia(src, original) {
+	const { saveMedia } = await import("./lib/download.js");
+	try {
+		const r = await saveMedia(src, original || src);
+		toast(r.folder ? t("Saved to {folder}/{file}", { folder: r.folder, file: r.name }) : t("Downloading {file}", { file: r.name }));
+	} catch (e) {
+		toast(e.message || t("Couldn't save it"), "error");
+	}
+}
+
+/** An avatar for one network (POST /api/avatar): also works for guests logged in to a registered nick. */
+export async function uploadAvatarFile(file, netId) {
+	const r = await fetch("/api/avatar?net=" + encodeURIComponent(netId || ""), { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || t("Upload failed"));
+	return j;
+}
+
+export async function uploadFile(file) {
+	const r = await fetch("/api/upload", {
+		method: "POST",
+		headers: { "X-Filename": encodeURIComponent(file.name || "paste.png"), "Content-Type": file.type || "application/octet-stream" },
+		body: file,
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || t("Upload failed"));
+	return j;
+}
+
+// ---------- DMs you've taken part in ----------
+// You've written in this conversation (in the history loaded here), or they're on your notify list.
+// One computed per conversation, shared by all its messages.
+const trustCache = new Map();
+export function trustedDM(buf) {
+	let c = trustCache.get(buf.id);
+	if (!c) {
+		c = computed(() => (state.messages[buf.id] || []).some((m) => m.self) || (state.networks[buf.netId]?.config?.notify || []).some((n) => fold(n) === fold(buf.name)));
+		trustCache.set(buf.id, c);
+	}
+	return c.value;
+}
+
+// ---------- predictive text ----------
+// One model for the whole page, fed by every message this browser sees and your typing history
+// (see lib/predict.js). Memory only: it's rebuilt on each load, nothing is stored.
+export const predictor = new Predictor();
+const learnedIds = new Set();
+function learnFrom(msgs) {
+	for (const m of msgs) {
+		if ((m.type !== "message" && m.type !== "action") || !m.text || m.redacted || learnedIds.has(m.id)) continue;
+		learnedIds.add(m.id);
+		predictor.learn(m.text, m.self ? 2 : 1);
+	}
+}
+let dictionaryLoad = null;
+/** Load the word list once, the first time it's needed (about 200 KB, cached by the browser). */
+export function ensureDictionary() {
+	dictionaryLoad ||= fetch(wordsUrl)
+		.then((r) => (r.ok ? r.text() : ""))
+		.then((t) => t && predictor.setDictionary(t))
+		.catch(() => (dictionaryLoad = null));
+	return dictionaryLoad;
+}
+
+// ---------- derived ----------
+
+export const activeBuffer = computed(() => state.buffers[state.active] || null);
+
+// Panes and windows of closed conversations go too
+watch(
+	() => Object.keys(state.buffers).length,
+	() => {
+		if (state.auth === "authed" && Object.keys(state.buffers).length) pruneLayout((id) => !!state.buffers[id]);
+	},
+);
+export const activeNetwork = computed(() => (activeBuffer.value ? state.networks[activeBuffer.value.netId] : null));
+
+export const totalUnread = computed(() => {
+	let unread = 0;
+	let highlights = 0;
+	for (const b of Object.values(state.buffers)) {
+		if (b.muted) continue;
+		// A DM counts its unread messages; a mention in one isn't counted a second time.
+		if (b.type === "query") unread += b.unread || 0;
+		else highlights += b.highlights || 0;
+	}
+	return { unread, highlights };
+});
+
+/** Ordered buffers for the sidebar: per network, server first, pinned, channels, queries. */
+/** "Delete for me": removes messages from your own history on every device. Others still see them. */
+export function hideMessages(bufId, msgids) {
+	const buf = state.buffers[bufId];
+	if (!buf || !msgids.length) return;
+	const unsent = new Set();
+	for (const m of state.messages[bufId] || []) if (msgids.includes(m.id) && (m.pending || m.failed)) unsent.add(m.id);
+	if (unsent.size) state.messages[bufId] = state.messages[bufId].filter((m) => !unsent.has(m.id));
+	const stored = msgids.filter((id) => !unsent.has(id));
+	if (stored.length) send({ t: "hide", netId: buf.netId, bufId, msgids: stored });
+}
+
+/** Rearrange networks in the sidebar (saved on the server, so every device gets the same order). */
+export function setNetworkOrder(ids) {
+	state.networkOrder = ids;
+	send({ t: "network-order", ids });
+}
+export function moveNetwork(netId, delta) {
+	const ids = orderedNetworkIds();
+	const i = ids.indexOf(netId);
+	const j = i + delta;
+	if (i === -1 || j < 0 || j >= ids.length) return;
+	[ids[i], ids[j]] = [ids[j], ids[i]];
+	setNetworkOrder(ids);
+}
+function orderedNetworkIds() {
+	const ids = state.networkOrder.filter((id) => state.networks[id]);
+	for (const id of Object.keys(state.networks)) if (!ids.includes(id)) ids.push(id);
+	return ids;
+}
+
+export const sidebarTree = computed(() => {
+	return orderedNetworkIds().map((id) => state.networks[id]).map((net) => {
+		const bufs = Object.values(state.buffers).filter((b) => b.netId === net.id);
+		const server = bufs.find((b) => b.type === "server");
+		// Your arrangement first (Network config bufferOrder), anything not placed yet after it, A–Z
+		const order = net.config?.bufferOrder || [];
+		const rank = (b) => {
+			const i = order.indexOf(bufKey(b));
+			return i === -1 ? Infinity : i;
+		};
+		const byName = (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+		const pinned = bufs.filter((b) => b.pinned && b.type !== "server").sort(byName);
+		const channels = bufs.filter((b) => b.type === "channel" && !b.pinned).sort(byName);
+		const queries = bufs.filter((b) => b.type === "query" && !b.pinned).sort(byName);
+		return { net, server, pinned, channels, queries };
+	});
+});
+
+const bufKey = (b) => b.id.slice(b.netId.length + 1);
+
+/** Save a new sidebar order for one group (pinned, channels or DMs) of a network. */
+export function setGroupOrder(netId, groupIds) {
+	const g = sidebarTree.value.find((x) => x.net.id === netId);
+	if (!g) return;
+	const groups = [g.pinned, g.channels, g.queries].map((list) => list.map((b) => b.id));
+	const gi = groups.findIndex((ids) => groupIds.length === ids.length && groupIds.every((id) => ids.includes(id)));
+	if (gi === -1) return;
+	groups[gi] = groupIds;
+	const keys = groups.flat().map((id) => id.slice(netId.length + 1));
+	const net = state.networks[netId];
+	if (net) net.config = { ...(net.config || {}), bufferOrder: keys }; // show it straight away
+	send({ t: "buffer-order", netId, keys });
+}
+
+/** Move a channel / DM one place up (-1) or down (+1) within its group. */
+export function moveBuffer(bufId, delta) {
+	const b = state.buffers[bufId];
+	const g = b && sidebarTree.value.find((x) => x.net.id === b.netId);
+	if (!g) return;
+	const list = [g.pinned, g.channels, g.queries].find((l) => l.some((x) => x.id === bufId)).map((x) => x.id);
+	const i = list.indexOf(bufId);
+	const j = i + delta;
+	if (j < 0 || j >= list.length) return;
+	[list[i], list[j]] = [list[j], list[i]];
+	setGroupOrder(b.netId, list);
+}
+export function groupPosition(bufId) {
+	const b = state.buffers[bufId];
+	const g = b && sidebarTree.value.find((x) => x.net.id === b.netId);
+	const list = g && [g.pinned, g.channels, g.queries].find((l) => l.some((x) => x.id === bufId));
+	return list ? { index: list.findIndex((x) => x.id === bufId), size: list.length } : { index: 0, size: 1 };
+}
+
+export const flatBufferOrder = computed(() =>
+	sidebarTree.value.flatMap((g) => [g.server, ...g.pinned, ...g.channels, ...g.queries].filter(Boolean).map((b) => b.id)),
+);
+
+/** The name shown top-left and in the browser tab: config "title", else the network's name for guests, else config "name" (Orivel). */
+export function brandName() {
+	return state.server?.title || state.title || (state.guest ? state.guest.network : null) || appName();
+}

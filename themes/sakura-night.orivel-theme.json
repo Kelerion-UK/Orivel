@@ -1,0 +1,21 @@
+{
+	"$schema": "orivel-theme/1",
+	"name": "Sakura Night",
+	"author": "alice",
+	"dark": true,
+	"radius": 16,
+	"fontSize": 15,
+	"nickSaturation": 70,
+	"nickLightness": 74,
+	"wallpaper": "radial-gradient(circle at 80% 10%, #5b2a4a 0%, rgba(91,42,74,0) 45%), linear-gradient(180deg, #1b1220, #120c16)",
+	"wallpaperDim": 0,
+	"blur": 6,
+	"colors": {
+		"bg": "#1d1320dd", "bgSidebar": "#150e18cc", "bgElevated": "#271a2bf0", "bgInput": "#2a1c2ecc", "bgHover": "#2c1e31aa", "bgActive": "#4a2843cc",
+		"border": "#3a2638", "text": "#fbeef5", "textMuted": "#d7b5c8", "textFaint": "#9a7a8c", "link": "#ffb3d1",
+		"accent": "#ff8fbf", "accentText": "#1d1320", "mentionBg": "#4b2340cc", "mentionBorder": "#ff8fbf", "unread": "#7a5670", "highlightBadge": "#ff5c8a",
+		"selfBubble": "#5a2a4ccc", "otherBubble": "#2a1c2ecc", "eventText": "#9a7a8c", "codeBg": "#120c16",
+		"success": "#8fe3b0", "warning": "#ffd28f", "danger": "#ff6b8b"
+	},
+	"customCSS": ".sidebar-brand::after { content: ' 🌸'; }"
+}

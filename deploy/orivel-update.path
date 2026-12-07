@@ -1,0 +1,12 @@
+# Installs any Orivel release zip dropped into @PREFIX@/inbox (root-only folder).
+[Unit]
+Description=Watch the Orivel update inbox
+
+[Path]
+PathExistsGlob=@PREFIX@/inbox/*.zip
+PathExistsGlob=@PREFIX@/inbox/*.tar.gz
+MakeDirectory=yes
+DirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

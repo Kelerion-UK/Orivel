@@ -1,0 +1,96 @@
+{
+	"host": "0.0.0.0",
+	"port": 9000,
+	"publicUrl": "",
+	"trustProxy": false,
+	"https": {
+		"key": "",
+		"cert": "",
+		"acme": {
+			"enabled": false,
+			"domains": [],
+			"email": "",
+			"staging": false
+		},
+		"redirectHttp": {
+			"enabled": false,
+			"port": 80
+		},
+		"hsts": true
+	},
+	"uploads": {
+		"enabled": true,
+		"maxSizeMB": 25
+	},
+	"prefetch": {
+		"enabled": true,
+		"proxyImages": true,
+		"maxSizeMB": 50,
+		"allowPrivateAddresses": false
+	},
+	"history": {
+		"maxAgeDays": 0
+	},
+	"logs": {
+		"text": true,
+		"dir": "logs"
+	},
+	"lockNetwork": false,
+	"defaultNetwork": {
+		"name": "Libera.Chat",
+		"host": "irc.libera.chat",
+		"port": 6697,
+		"tls": true,
+		"autojoin": [
+			"#orivel"
+		]
+	},
+	"presets": [
+		{
+			"name": "Libera.Chat",
+			"host": "irc.libera.chat",
+			"port": 6697,
+			"tls": true
+		},
+		{
+			"name": "OFTC",
+			"host": "irc.oftc.net",
+			"port": 6697,
+			"tls": true
+		},
+		{
+			"name": "Ergo Testnet",
+			"host": "testnet.ergo.chat",
+			"port": 6697,
+			"tls": true
+		},
+		{
+			"name": "UnrealIRCd test",
+			"host": "irc.unrealircd.org",
+			"port": 6697,
+			"tls": true
+		},
+		{
+			"name": "IRCCloud Team",
+			"host": "irc.irccloud.com",
+			"port": 6697,
+			"tls": true
+		}
+	],
+	"webirc": {},
+	"theme": {
+		"default": "midnight",
+		"allowCustomCSS": true
+	},
+	"thumbnails": false,
+	"securityCheck": true,
+	"guest": {
+		"enabled": false,
+		"port": 5001,
+		"channels": [
+			"#chat"
+		],
+		"maxPerIp": 3,
+		"uploads": false
+	}
+}

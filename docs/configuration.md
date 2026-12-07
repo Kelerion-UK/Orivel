@@ -1,0 +1,137 @@
+# Configuration
+
+Every setting in `config.json`. Back to the [README](../README.md).
+
+
+Data lives in `$ORIVEL_HOME` (default `~/.orivel`): `config.json`, `users/*.json` and `messages.sqlite`. On first run, `config.json` is created from [`defaults/config.json`](../defaults/config.json).
+
+| Key | Meaning |
+|---|---|
+| `host`, `port` | Where to listen (default `0.0.0.0:9000`) |
+| `publicUrl` | The public URL of your Orivel. Set this so uploaded avatars and files get links that other people can open. |
+| `https.acme` | `{ "enabled": true, "domains": ["irc.example.com"], "email": "…" }` turns on automatic Let's Encrypt certificates (see below) |
+| `https.key` / `https.cert` | Use your own certificate files (paths can be relative to the data directory). They are reloaded automatically when they change. |
+| `https.redirectHttp` | `{ "enabled": true, "port": 80 }` adds a plain-HTTP listener that redirects to HTTPS (and answers ACME challenges) |
+| `https.hsts` | Send `Strict-Transport-Security` (default `true`) |
+| `uploads.enabled`, `uploads.maxSizeMB` | File and avatar uploads |
+| `prefetch.enabled` | Link previews, fetched server-side with SSRF protection |
+| `prefetch.proxyImages` | Load avatars, preview images, video and audio through Orivel, so remote sites never see your users' IPs |
+| `defaultNetwork.tlsServername` | Connect to `host` (for example an IRC server's own IP address) but check its TLS certificate as this name, such as the network's round-robin name. Only for the primary server, not the fallbacks. |
+| `prefetch.maxSizeMB` | Hard limit (default 50) for any image/video/audio Orivel will relay. Users choose their own lower limit in Settings → Appearance |
+| `prefetch.allowPrivateAddresses` | Allow previews of LAN/loopback URLs (default false — leave off unless you trust every user) |
+| `history.maxAgeDays` | Prune local logs (0 = keep forever) |
+| `lockNetwork`, `defaultNetwork`, `presets` | Limit users to a single network, or pre-fill the quick-start buttons |
+| `webirc` | `{ "irc.example.net": "password" }` to pass real user IPs to your own ircd |
+| `layouts` | `true` (everyone) or `"registered"` (account users, and guests while logged in to their registered nick) offers Settings → Appearance → Windows: one conversation at a time (the default), **tiled** panes (drag a conversation onto a pane's edge to split it, drag the dividers to resize) or **floating** windows (move, resize, minimise, maximise, with a window bar). Each device chooses its own; phones always show one at a time. |
+| `ctcpVersion` | The answer to CTCP VERSION. `{version}` is replaced with Orivel's version; `""` sends no answer. Guests use `guest.ctcpVersion` if it's set, otherwise this. A reload applies it. |
+| `name` | Your installation's name, used everywhere people would otherwise see "Orivel": the page title, the installed app's name, the interface text, and the defaults for CTCP VERSION, the quit message and the IRC real name, plus the link-preview fetcher's User-Agent. CTCP CLIENTINFO lists `ORIVEL` only on networks that send over-IRC delete signals. Default `"Orivel"`. A reload applies it. |
+| `title` | The name shown top-left and in the browser tab, if it should differ from `name` (guests: default the network's name) |
+| `sourceUrl` | A link to your Orivel's source code, shown in Settings → About. The licence (AGPL-3.0) requires it if you run a **modified** Orivel for other people; unset, no link is shown. |
+| `debug.push` | `true` writes each push delivery and "conversation read" event to the system log, for troubleshooting. Off by default: those lines name the people you talk to and when you were active. Failures are always logged (without names). |
+| `theme.default`, `theme.allowCustomCSS` | Instance theming policy |
+
+### HTTPS without a reverse proxy
+
+Orivel serves HTTPS itself. There are two ways to set it up.
+
+**1. Automatic Let's Encrypt** (simplest). In `config.json`:
+
+```json
+"port": 443,
+"https": {
+  "acme": { "enabled": true, "domains": ["irc.example.com"], "email": "you@example.com" },
+  "redirectHttp": { "enabled": true, "port": 80 }
+}
+```
+
+- Orivel gets a certificate when it starts, using the http-01 challenge on port 80.
+- It checks twice a day and renews certificates within 30 days of expiry, then swaps the new certificate in live.
+- The domain must point at this server, and ports 80 and 443 must be reachable from the internet.
+- Set `"staging": true` while testing, to avoid Let's Encrypt's rate limits.
+- Certificates and the account key are stored in `tls/` inside the data directory.
+
+**2. Your own certificate files** (certbot, an internal CA, a wildcard certificate…):
+
+```json
+"https": { "cert": "tls/fullchain.pem", "key": "tls/privkey.pem", "redirectHttp": { "enabled": true, "port": 80 } }
+```
+
+When the files change, Orivel swaps the new certificate in automatically (it checks every 30 seconds), and on every `systemctl reload orivel`, `orivel reload` or `SIGHUP`. Existing connections are not dropped. If a replacement file is broken or half-written, Orivel keeps serving the previous certificate and reports the error in `orivel status` and `orivel reload`.
+
+With certbot, `deploy/certbot-deploy-hook.sh` (installed as `/usr/local/lib/orivel-certbot-hook`) copies renewed certificates to where the `orivel` user can read them and triggers a reload:
+
+```sh
+sudo certbot certonly --standalone -d irc.example.com --deploy-hook /usr/local/lib/orivel-certbot-hook
+```
+
+Ports below 1024 need `CAP_NET_BIND_SERVICE`. The installer enables it in the unit automatically when your config uses them.
+
+### Behind a reverse proxy (optional)
+
+If you'd rather terminate TLS in nginx, Caddy or similar, keep Orivel on plain HTTP and set `"trustProxy": true`. Orivel then takes the client's address from the **last** `X-Forwarded-For` entry, the one your proxy adds. Earlier entries come from the client and can't be trusted:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:9000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+```
+
+## HTTPS without a reverse proxy
+
+Orivel serves HTTPS itself. There are two ways to set it up.
+
+**1. Automatic Let's Encrypt** (simplest). In `config.json`:
+
+```json
+"port": 443,
+"https": {
+  "acme": { "enabled": true, "domains": ["irc.example.com"], "email": "you@example.com" },
+  "redirectHttp": { "enabled": true, "port": 80 }
+}
+```
+
+- Orivel gets a certificate when it starts, using the http-01 challenge on port 80.
+- It checks twice a day and renews certificates within 30 days of expiry, then swaps the new certificate in live.
+- The domain must point at this server, and ports 80 and 443 must be reachable from the internet.
+- Set `"staging": true` while testing, to avoid Let's Encrypt's rate limits.
+- Certificates and the account key are stored in `tls/` inside the data directory.
+
+**2. Your own certificate files** (certbot, an internal CA, a wildcard certificate…):
+
+```json
+"https": { "cert": "tls/fullchain.pem", "key": "tls/privkey.pem", "redirectHttp": { "enabled": true, "port": 80 } }
+```
+
+When the files change, Orivel swaps the new certificate in automatically (it checks every 30 seconds), and on every `systemctl reload orivel`, `orivel reload` or `SIGHUP`. Existing connections are not dropped. If a replacement file is broken or half-written, Orivel keeps serving the previous certificate and reports the error in `orivel status` and `orivel reload`.
+
+With certbot, `deploy/certbot-deploy-hook.sh` (installed as `/usr/local/lib/orivel-certbot-hook`) copies renewed certificates to where the `orivel` user can read them and triggers a reload:
+
+```sh
+sudo certbot certonly --standalone -d irc.example.com --deploy-hook /usr/local/lib/orivel-certbot-hook
+```
+
+Ports below 1024 need `CAP_NET_BIND_SERVICE`. The installer enables it in the unit automatically when your config uses them.
+
+## Behind a reverse proxy (optional)
+
+If you'd rather terminate TLS in nginx, Caddy or similar, keep Orivel on plain HTTP and set `"trustProxy": true`. Orivel then takes the client's address from the **last** `X-Forwarded-For` entry, the one your proxy adds. Earlier entries come from the client and can't be trusted:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:9000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+```

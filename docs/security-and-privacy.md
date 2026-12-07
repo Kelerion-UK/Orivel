@@ -1,0 +1,38 @@
+# Security and privacy
+
+What Orivel protects, what it stores, and what it sends to whom. Back to the [README](../README.md).
+
+## Security
+
+- Passwords are hashed with scrypt.
+- Sessions are HttpOnly SameSite cookies, and WebSocket upgrades are checked against the page's origin.
+- Login attempts are rate-limited.
+- Uploads are served with `Content-Security-Policy: sandbox`, and only safe types are shown inline.
+- Link previews and the image proxy refuse private and loopback addresses on every redirect hop.
+- Network passwords, SASL secrets and client keys stay on the server and are never sent to the browser.
+- The service can't write its own code: `/opt/orivel` is root-owned and read-only to it (systemd `ProtectSystem=strict`). Updates are installed by root, self-tested as the unprivileged user first, and trust settings live in root-owned `/etc/orivel/update.json`.
+- Web Push endpoints must be public HTTPS, and Orivel connects to the address it checked, so a changed DNS answer can't redirect it.
+- The web app's Content-Security-Policy allows scripts only from Orivel itself; IRC text is never inserted as HTML.
+- Link-preview pages are parsed with linear-time searches, so a hostile page can't stall the server.
+
+## Privacy: what other people and services can learn
+
+| Who | What they can learn | Why, and how to change it |
+|---|---|---|
+| Websites linked in a chat | Your **Orivel server's** IP address and that the link was shown | Link previews are fetched by the server, never by your browser. Images, video and avatars go through Orivel too (`prefetch.proxyImages`), so remote sites never see your users' addresses. Turn previews off with `prefetch.enabled: false`. |
+| Someone who DMs you a link | Nothing, unless you click "Show preview" | In a DM with someone you've never written to (and who isn't on your notify list), previews wait for a click. Otherwise a unique link would work as a read receipt. |
+| Push services (Google, Mozilla, Apple) | When a notification is sent, and its size | Payloads are end-to-end encrypted (RFC 8291). Only devices you turn notifications on for are used. |
+| Other IRC users | What any IRC client reveals: your nick, ident, real name, host (as your server shows it) and, if you allow it, typing notifications (Settings → Behaviour) | CTCP replies: VERSION (configurable, `ctcpVersion`), PING, TIME (in UTC) and CLIENTINFO, at most 4 replies per 10 seconds. |
+| The IRC server, for guests | The guest's real IP address, via WEBIRC, if you configure it | That's what WEBIRC is for: bans and limits then apply to the real person, not to Orivel's address. |
+| nodejs.org and the npm registry | That an Orivel server exists (a daily security check) | `"securityCheck": false` turns it off, `"offline"` uses the built-in table only. |
+
+## What Orivel stores
+
+| What | Where | How long |
+|---|---|---|
+| Messages of account users | `messages.sqlite` (and plain-text logs if `logs.text` is on, the default) | Forever by default. `history.maxAgeDays` prunes the database; text logs are yours to rotate. `orivel del <user> --purge` deletes a user's history and logs. |
+| Guests' messages | Memory only | Until the guest leaves. Guests are never written to the database or text logs. |
+| Guests' notify lists | A file per registered account | Kept for that account, only if the guest logged in to their registered nick. |
+| Uploads | `uploads/` | Until deleted. Anyone with an upload's link can open it (links are random and unguessable). |
+| The system log | journald | Guests joining and leaving, with nick and IP address, for abuse handling. Routine push activity (it names who you talk to) is only logged with `"debug": { "push": true }`. |
+| Passwords | `users/*.json` | scrypt hashes. IRC network passwords and SASL secrets are stored as given (Orivel needs them to connect) and never sent to the browser. |

@@ -1,0 +1,2459 @@
+// Stateful IRC network: channels, users, buffers and the IRCv3 feature layer
+// (metadata avatars, chathistory, read markers, typing, reactions, replies,
+// redaction, multiline, channel rename, monitor, standard replies, ...).
+import { IrcConnection, splitText, randomId } from "./irc/connection.js";
+import { compileHighlighter, rulesFromWords } from "./highlight.js";
+import { handleCommand } from "./commands.js";
+import { globToRegExp } from "./util.js";
+import { makeCasefold } from "./irc/parser.js";
+import nodeNet from "node:net";
+
+const HISTORY_LIMIT = 200;
+const IRCCLOUD_IDENT = /^~?[us]id(\d+)$/;
+
+/** Public avatar URL for IRCCloud users (https://blog.irccloud.com/avatars). */
+export function irccloudAvatar(ident) {
+	const m = ident && IRCCLOUD_IDENT.exec(ident);
+	return m ? `https://static.irccloud-cdn.com/avatar-redirect/${m[1]}` : null;
+}
+
+/** IRCd aliases for services, as typed (/cs, /chanserv…) → the service that answers. */
+const SERVICE_ALIASES = {
+	cs: "ChanServ", chanserv: "ChanServ",
+	ns: "NickServ", nickserv: "NickServ",
+	ms: "MemoServ", memoserv: "MemoServ",
+	os: "OperServ", operserv: "OperServ",
+	bs: "BotServ", botserv: "BotServ",
+	hs: "HostServ", hostserv: "HostServ",
+	as: "AuthServ", authserv: "AuthServ",
+};
+
+export class Network {
+	/**
+	 * @param {import('./session.js').UserSession} session
+	 * @param {object} config persisted network config
+	 */
+	constructor(session, config) {
+		this.session = session;
+		this.config = {
+			id: config.id || randomId(),
+			name: config.name || config.host,
+			host: config.host,
+			port: config.port ?? 6697,
+			tls: config.tls ?? true,
+			servers: Array.isArray(config.servers) ? config.servers : [], // fallbacks: [{host, port, tls}], tried in turn
+			rejectUnauthorized: config.rejectUnauthorized ?? true,
+			tlsServername: config.tlsServername || undefined, // verify the certificate as this name (admin-set, e.g. defaultNetwork)
+			password: config.password || "",
+			nick: config.nick || "orivel-user",
+			username: config.username || "",
+			realname: config.realname || `${session.server?.config?.name ? session.server.appName() : "Orivel IRC"} user`,
+			sasl: config.sasl || { mechanism: "AUTO", account: "", password: "" },
+			autojoin: [...(config.autojoin || [])],
+			bufferOrder: Array.isArray(config.bufferOrder) ? config.bufferOrder.map(String).slice(0, 1000) : [], // sidebar order (buffer keys)
+			parted: config.parted || [], // channels shown (with history) but not joined
+			logFolder: config.logFolder || null, // text-log folder; fixed once chosen
+			queries: config.queries || [],
+			notify: Array.isArray(config.notify) ? config.notify.map(String).slice(0, 500) : [], // notify list ("tell me when they're online")
+			commands: config.commands || [],
+			metadata: config.metadata || {},
+			ignores: config.ignores || [],
+			buffers: config.buffers || {},
+			stsPolicy: config.stsPolicy || null,
+			autoconnect: config.autoconnect ?? true,
+			orivelSignals: config.orivelSignals === true || undefined,
+			ipLookupUrl: typeof config.ipLookupUrl === "string" ? config.ipLookupUrl : undefined, // "" = off; unset = ipinfo.io
+			ircNetwork: config.ircNetwork || undefined,
+			casemapping: config.casemapping || undefined, // the server's CASEMAPPING, remembered for when we're offline
+			casemapChecked: config.casemapChecked || undefined, // the server's NETWORK name, remembered for when we're offline
+			clientCert: config.clientCert || null,
+		};
+		this.id = this.config.id;
+		this.status = "disconnected";
+		this.buffers = new Map(); // key -> buffer
+		this.users = new Map(); // casefolded nick -> user
+		this.whoisPending = new Map();
+		this.silentWhois = new Set();
+		this.whoisOpen = new Map(); // /whois <nick> with no window yet: opened on the reply, not if they're offline
+		this.presencePending = new Map(); // folded nick -> conversation window waiting for an ISON answer
+		this.chathistoryPending = new Map();
+		this.chanlist = null;
+		this.labelToTemp = new Map();
+		this.lastTypingSent = new Map();
+		this.multilineSeq = 0;
+		this.ensureBuffer("*server*", "server");
+		for (const name of this.config.autojoin) this.ensureBuffer(name, "channel");
+		for (const name of this.config.parted) this.ensureBuffer(name, "channel");
+		for (const name of this.config.queries) this.ensureBuffer(name, "query");
+		this.compileIgnores();
+	}
+
+	get uid() {
+		return this.session.username;
+	}
+	get store() {
+		return this.session.store;
+	}
+	get irc() {
+		return this.conn;
+	}
+	fold(s) {
+		// Before the server has told us (ISUPPORT CASEMAPPING), use what it said last time, so a
+		// window opened from config gets the same key it will have once we're connected.
+		if (this.conn?.isupport?.has("CASEMAPPING")) return this.conn.casefold(s);
+		return (this.offlineFold ||= makeCasefold(this.config.casemapping || "rfc1459"))(String(s));
+	}
+
+	/**
+	 * Once the server's CASEMAPPING is known, make every window, setting and stored message use
+	 * keys folded that way. History imported from The Lounge was keyed with rfc1459 folding
+	 * ([ ] \ ~ = { } | ^), but e.g. UnrealIRCd uses ascii, where "[Kel]" and "{Kel}" are different
+	 * nicks — so "[Kel]"'s history was filed under "{kel}" and never found.
+	 */
+	syncCasemapping() {
+		const mapping = this.conn?.isupport?.get("CASEMAPPING") || "rfc1459";
+		if (this.config.casemapping === mapping && this.config.casemapChecked) return 0;
+		const fold = this.conn.casefold;
+		const rfc = makeCasefold("rfc1459");
+		const names = new Map(); // old key -> display name
+		for (const n of [...this.config.autojoin, ...this.config.parted, ...this.config.queries]) {
+			for (const f of [rfc, (x) => String(x).toLowerCase(), fold]) names.set(f(n), n);
+		}
+		for (const b of this.buffers.values()) if (b.key !== "*server*") names.set(b.key, b.name);
+		let moved = 0;
+		const rekey = (oldKey, name) => {
+			const newKey = fold(name);
+			if (newKey === oldKey) return;
+			this.store?.renameBuffer(this.uid, this.id, oldKey, newKey);
+			if (this.config.buffers[oldKey] && !this.config.buffers[newKey]) this.config.buffers[newKey] = this.config.buffers[oldKey];
+			delete this.config.buffers[oldKey];
+			const o = this.config.bufferOrder.indexOf(oldKey);
+			if (o !== -1) this.config.bufferOrder[o] = newKey;
+			moved++;
+		};
+		// Stored history whose key only differs in the characters the two foldings disagree on.
+		if (this.store?.bufferKeys) {
+			for (const key of this.store.bufferKeys(this.uid, this.id)) {
+				if (key === "*server*" || !/[[\]\\~{}|^]/.test(key)) continue;
+				let name = names.get(key);
+				if (!name && !(this.conn.chanTypes || "#&").includes(key[0])) {
+					// A conversation with someone: their nick as they wrote it.
+					name = this.store.nicksIn(this.uid, this.id, key).find((n) => rfc(n) === rfc(key) && !this.isMe(n));
+				}
+				if (name) rekey(key, name);
+			}
+		}
+		// Open windows.
+		for (const b of [...this.buffers.values()]) {
+			if (b.key === "*server*") continue;
+			const k = fold(b.name);
+			if (k === b.key) continue;
+			if (this.buffers.has(k) && this.buffers.get(k) !== b) {
+				// Two windows are now the same conversation: keep the one that's already right.
+				this.buffers.delete(b.key);
+				this.session.broadcast({ t: "buffer-remove", netId: this.id, bufId: b.id });
+				continue;
+			}
+			const oldId = b.id;
+			this.buffers.delete(b.key);
+			b.key = k;
+			b.id = `${this.id}/${k}`;
+			this.buffers.set(k, b);
+			const c = this.store?.unreadSince(this.uid, this.id, k, b.lastRead);
+			if (c) Object.assign(b, { unread: c.unread, highlights: c.highlights });
+			this.session.broadcast({ t: "buffer-rename", netId: this.id, oldId, buffer: this.bufferView(b) });
+		}
+		// People and channel members we already know (a connection that learns CASEMAPPING late,
+		// e.g. after ISUPPORT was missed) are keyed by the old folding too.
+		const oldUsers = this.users;
+		this.users = new Map([...oldUsers.values()].map((u) => [fold(u.nick), u]));
+		for (const b of this.buffers.values()) {
+			if (!b.members?.size) continue;
+			b.members = new Map([...b.members].map(([k, modes]) => [oldUsers.get(k) ? fold(oldUsers.get(k).nick) : k, modes]));
+		}
+		this.config.casemapping = mapping;
+		this.config.casemapChecked = true;
+		this.offlineFold = null;
+		this.session.save();
+		if (moved) console.log(`[casemap] ${this.session.username}/${this.config.name}: moved ${moved} conversation(s) to ${mapping} keys`);
+		return moved;
+	}
+	get nick() {
+		return this.conn?.nick || this.config.nick;
+	}
+	isMe(nick) {
+		return !!nick && this.fold(nick) === this.fold(this.nick);
+	}
+
+	// ---------------- connection lifecycle ----------------
+
+	connect() {
+		// Replace any previous connection properly — just dropping its listeners left the socket
+		// open (and answering PINGs) forever, one more per reconnect.
+		if (this.conn) {
+			const old = this.conn;
+			old.removeAllListeners();
+			try {
+				old.quit?.("Reconnecting");
+			} catch {}
+			setTimeout(() => old.socket?.destroy?.(), 2000).unref?.();
+		}
+		const c = this.config;
+		const metadata = Object.fromEntries(Object.entries(c.metadata).filter(([, v]) => v));
+		this.conn = new IrcConnection({
+			host: c.host,
+			port: c.port,
+			tls: c.tls,
+			servers: c.servers,
+			rejectUnauthorized: c.rejectUnauthorized,
+			nick: c.nick,
+			username: c.username || c.nick,
+			realname: c.realname,
+			password: c.password,
+			sasl: c.sasl?.account || c.sasl?.mechanism === "EXTERNAL" ? c.sasl : null,
+			clientCert: c.clientCert,
+			webirc: this.session.server.webircFor(this),
+			metadata,
+			stsPolicy: c.stsPolicy,
+			tlsServername: c.tlsServername || undefined,
+			stopOnRefusal: !!this.session.guest,
+		});
+		this.bindEvents();
+		this.conn.connect();
+	}
+
+	disconnect(message) {
+		if (!this.conn) return;
+		this.conn.quit(this.session.quitText?.(message) || message || "Orivel — a modern IRC client");
+		this.setStatus("disconnected");
+	}
+
+	setStatus(status, detail) {
+		this.status = status;
+		this.statusDetail = detail || null;
+		this.pushNetwork();
+	}
+
+	/** The channel mode for a NAMES prefix symbol: from the server's PREFIX, else the usual meaning. */
+	prefixModeFor(sym) {
+		const known = this.conn?.prefixModes?.find((x) => x.symbol === sym);
+		if (known) return known.mode;
+		return { "~": "q", "&": "a", "@": "o", "%": "h", "+": "v" }[sym] || null;
+	}
+
+	/** Modes ordered highest rank first (server's PREFIX order, then q a o h v). */
+	rankModes(modes) {
+		const std = ["q", "a", "o", "h", "v"];
+		const srv = (this.conn?.prefixModes || []).map((x) => x.mode);
+		// The server's PREFIX order when it lists the high ranks; otherwise the standard order.
+		const order = [...new Set(srv.some((m) => m === "q" || m === "a") ? [...srv, ...std] : [...std, ...srv])];
+		return order.filter((m) => modes.includes(m)).join("");
+	}
+
+	/**
+	 * Repair member entries recorded as "~@nick" (prefix symbols kept as part of the nick) — then
+	 * show them under the right rank.
+	 */
+	fixMemberPrefixes() {
+		for (const b of this.buffers.values()) {
+			if (b.type !== "channel" || !b.members?.size) continue;
+			let changed = false;
+			for (const [key, modes] of [...b.members]) {
+				let i = 0;
+				let extra = "";
+				for (let m; i < key.length && (m = this.prefixModeFor(key[i])); i++) extra += m;
+				if (!i || i === key.length) continue;
+				b.members.delete(key);
+				const real = key.slice(i);
+				b.members.set(real, this.rankModes((b.members.get(real) || "") + modes + extra));
+				const u = this.users?.get(key);
+				if (u) {
+					u.nick = u.nick.replace(/^[~&@%+]+/, "");
+					this.users.delete(key);
+					if (!this.users.has(real)) this.users.set(real, u);
+				}
+				changed = true;
+			}
+			if (changed) this.session.broadcast({ t: "members", netId: this.id, bufId: b.id, members: this.membersView(b) });
+		}
+	}
+
+	/** Called by server/hot.js after this object's code was replaced: re-register the IRC event handlers. */
+	hotAttach() {
+		if (!this.conn) return;
+		this.conn.removeAllListeners();
+		this.bindEvents();
+		this.fixMemberPrefixes();
+	}
+
+	bindEvents() {
+		const conn = this.conn;
+		conn.on("connecting", ({ host, port, tls }) => {
+			this.setStatus("connecting");
+			this.info(`Connecting to ${host}:${port}${tls ? " (TLS)" : ""}…`);
+		});
+		conn.on("socket-connected", () => this.info("Connected. Negotiating capabilities…"));
+		conn.on("socket-error", (e) => this.info(`Connection error: ${e.message}`, "error"));
+		conn.on("notice-local", (t) => this.info(t));
+		conn.on("server-error", (t) => this.info(`Server closed the connection: ${t}`, "error"));
+		conn.on("sasl", ({ success, reason }) =>
+			this.info(success ? "SASL authentication succeeded" : `SASL authentication failed: ${reason}`, success ? "info" : "error"),
+		);
+		conn.on("sts", ({ port, duration }) => {
+			if (duration === 0) this.config.stsPolicy = null;
+			else if (duration) this.config.stsPolicy = { port, duration, expires: Date.now() + duration * 1000 };
+			this.session.save();
+		});
+		conn.on("close", () => {
+			// STS: the policy's expiry is rescheduled at disconnect, to then + the last advertised duration (MUST)
+			const sts = this.config.stsPolicy;
+			if (sts?.duration && sts.expires > Date.now()) {
+				sts.expires = Date.now() + sts.duration * 1000;
+				this.session.save();
+			}
+			for (const b of this.buffers.values()) {
+				if (b.type === "channel") {
+					b.joined = false;
+					b.members.clear();
+					this.pushBuffer(b);
+				}
+			}
+			this.oper = false;
+			this.userModes = "";
+			this.setStatus("disconnected");
+			this.info("Disconnected.");
+		});
+		conn.on("reconnecting", ({ delay, refused }) => {
+			this.setStatus("reconnecting");
+			const s = Math.round(delay / 1000);
+			this.info(refused ? `The server refused the connection — trying again in ${s >= 120 ? Math.round(s / 60) + " min" : s + "s"}.` : `Reconnecting in ${s}s…`);
+		});
+		conn.on("refused", ({ reason }) => {
+			this.setStatus("disconnected", reason);
+			this.info(`The server refused the connection: ${reason}`, "error");
+		});
+		conn.on("caps-changed", () => this.pushNetwork());
+		conn.on("account", () => this.onLoggedIn());
+		conn.on("isupport", () => {
+			this.ircNetworkName(); // remember the network name
+			if (this.conn?.isupport?.has("CASEMAPPING")) this.syncCasemapping();
+			if (this.conn?.isupport?.has("PREFIX")) this.fixMemberPrefixes();
+			this.pushNetwork();
+		});
+		conn.on("registered", () => this.onRegistered());
+		conn.on("message", (msg) => this.handle(msg));
+		conn.on("batch", (b) => this.handleBatch(b));
+		conn.on("label", (label, payload) => this.onLabel(label, payload));
+		conn.on("raw-in", (l) => this.session.raw(this.id, "in", l));
+		// Never show secrets in the raw log (WEBIRC carries Orivel's gateway password).
+		conn.on("raw-out", (l) => this.session.raw(this.id, "out", /^(?:@\S+ )?(PASS|AUTHENTICATE|OPER|WEBIRC|NICKSERV|NS) /i.test(l) ? l.replace(/^((?:@\S+ )?\S+) .*/, "$1 ******") : l));
+	}
+
+	onRegistered() {
+		this.setStatus("connected");
+		const me = this.getUser(this.nick, true);
+		me.self = true;
+		this.conn.raw("MODE", [this.nick]);
+		Object.assign(me.meta, this.config.metadata);
+		if (!this.session.hasClients() && this.session.settings.autoAway) {
+			this.conn.raw("AWAY", [this.session.settings.awayMessage || "Away"]);
+		}
+		for (const raw of this.config.commands) {
+			const line = raw.trim();
+			if (line) handleCommand(this, this.buffers.get("*server*"), line.startsWith("/") ? line : "/" + line);
+		}
+		// Join in batches of channels (fewer lines, less flood).
+		const chans = [...this.buffers.values()].filter((b) => b.type === "channel").map((b) => ({ name: b.name, key: b.key || "" }));
+		for (let i = 0; i < chans.length; i += 10) {
+			const group = chans.slice(i, i + 10);
+			const keys = group.map((c) => c.key);
+			this.conn.raw("JOIN", keys.some(Boolean) ? [group.map((c) => c.name).join(","), keys.join(",")] : [group.map((c) => c.name).join(",")]);
+		}
+		// Monitor people we have open queries with.
+		this.syncMonitor();
+		// Discover DMs we missed while disconnected.
+		if (this.conn.chathistoryCap) {
+			const since = this.lastSeen || Date.now() - 7 * 86400_000;
+			this.conn.raw("CHATHISTORY", ["TARGETS", "timestamp=" + new Date(since).toISOString(), "timestamp=" + new Date(Date.now() + 60_000).toISOString(), "50"]);
+			for (const b of this.buffers.values()) if (b.type === "query") this.fetchLatestHistory(b);
+		}
+	}
+
+	syncMonitor() {
+		if (!this.conn?.isupport.has("MONITOR")) return;
+		// The notify list comes first (if the server's MONITOR limit is reached, DMs lose out), then DMs.
+		const seen = new Set();
+		const nicks = [...this.notifyList, ...[...this.buffers.values()].filter((b) => b.type === "query").map((b) => b.name)].filter((n) => {
+			const k = this.fold(n);
+			return !seen.has(k) && seen.add(k);
+		});
+		this.notifySeen = new Map(); // what we've announced on this connection: folded nick -> online
+		this.conn.raw("MONITOR", ["C"]);
+		const max = parseInt(this.conn.isupport.get("MONITOR"), 10) || 100;
+		const list = nicks.slice(0, max);
+		for (let i = 0; i < list.length; i += 20) this.conn.raw("MONITOR", ["+", list.slice(i, i + 20).join(",")]);
+	}
+
+	// ---------------- notify list (mIRC's "notify": tell me when friends come and go) ----------------
+
+	get notifyList() {
+		return (this.config.notify ||= []); // ||= for objects from before 1.4.46 (hot updates)
+	}
+
+	/** Accounts: saved with the user's networks. Guests: saved by the server for their registered account. */
+	saveNotify() {
+		if (this.session.guest) this.session.server?.saveGuestNotify?.(this, this.notifyList);
+		else this.session.save();
+	}
+
+	isOnNotify(nick) {
+		const k = this.fold(nick);
+		return this.notifyList.some((n) => this.fold(n) === k);
+	}
+
+	/** Add a nick: kept with the network, watched with MONITOR. Returns an error string or null. */
+	notifyAdd(nick) {
+		const guest = this.session.guest;
+		if (guest && !this.guestAccount()) return "Log in to your registered nickname first (its password when joining, or /msg NickServ IDENTIFY <password>). Your notify list is then kept for that account.";
+		if (!nick || /[\s,*?!@]/.test(nick) || nick.length > 64) return "That isn't a nickname";
+		if (this.isOnNotify(nick)) return `${nick} is already on your notify list`;
+		const max = guest ? 100 : 500;
+		if (this.notifyList.length >= max) return `Your notify list is full (${max})`;
+		if (guest && this.session.guestAllow?.("notify", 30, 60_000) === false) return "Too many changes — wait a minute";
+		this.notifyList.push(nick);
+		this.saveNotify();
+		this.pushNetwork();
+		if (this.conn?.registered && this.conn.isupport.has("MONITOR")) this.conn.raw("MONITOR", ["+", nick]);
+		return null;
+	}
+
+	notifyRemove(nick) {
+		if (!this.isOnNotify(nick)) return `${nick} isn't on your notify list`;
+		const k = this.fold(nick);
+		this.config.notify = this.notifyList.filter((n) => this.fold(n) !== k);
+		this.notifySeen?.delete(k);
+		this.saveNotify();
+		this.pushNetwork();
+		// Still watched while there's a DM with them (presence dot), otherwise let it go.
+		if (this.conn?.registered && this.conn.isupport.has("MONITOR") && !this.buffers.has(k)) this.conn.raw("MONITOR", ["-", nick]);
+		return null;
+	}
+
+	/** MONITOR said someone came online / went offline: announce it if they're on the notify list. */
+	notifyPresence(nick, online) {
+		if (!this.isOnNotify(nick)) return;
+		const k = this.fold(nick);
+		const seen = (this.notifySeen ||= new Map());
+		const before = seen.get(k);
+		seen.set(k, online);
+		if (before === online || (before === undefined && !online)) return; // only changes (and "online" when we connect)
+		const server = this.buffers.get("*server*");
+		if (!server) return;
+		// Online is a highlight (sound, desktop and phone notifications); offline is just noted.
+		this.addMessage(server, { time: Date.now(), type: "notify", nick, text: online ? `${nick} is online` : `${nick} has gone offline`, highlight: online || undefined });
+	}
+
+	// ---------------- buffers & users ----------------
+
+	bufferKey(name) {
+		return this.fold(name);
+	}
+
+	ensureBuffer(name, type) {
+		const key = name === "*server*" ? "*server*" : this.bufferKey(name);
+		let b = this.buffers.get(key);
+		if (b) return b;
+		const saved = this.config.buffers[key] || {};
+		b = {
+			id: `${this.id}/${key}`,
+			key,
+			name,
+			type,
+			topic: "",
+			topicBy: null,
+			modes: "",
+			members: new Map(), // folded nick -> prefix modes string
+			joined: false,
+			lastRead: saved.lastRead || 0,
+			muted: !!saved.muted,
+			pinned: !!saved.pinned,
+			meta: {},
+			unread: 0,
+			highlights: 0,
+		};
+		if (this.store && this.uid) {
+			const counts = this.store.unreadSince(this.uid, this.id, key, b.lastRead);
+			b.unread = counts.unread;
+			b.highlights = counts.highlights;
+		}
+		this.buffers.set(key, b);
+		if (type === "query" && !this.config.queries.some((q) => this.fold(q) === key)) {
+			this.config.queries.push(name);
+			this.session.save();
+			if (this.conn?.registered && this.conn.isupport.has("MONITOR")) this.conn.raw("MONITOR", ["+", name]);
+		}
+		this.pushBuffer(b);
+		return b;
+	}
+
+	/**
+	 * Logged in to an account. A guest has no profile of their own between visits, so put back the
+	 * avatar they uploaded for this account last time (see OrivelServer.apiAvatar).
+	 */
+	onLoggedIn() {
+		this.pushNetwork(); // the page shows the account (and, for guests, whether the notify list is available)
+		this.session.layoutsChanged?.(); // "layouts": "registered" offers them once a guest is logged in
+		if (!this.session.guest) return;
+		// SASL logs in before registration completes; publish once we're registered.
+		if (!this.conn?.registered) return void this.conn?.once("registered", () => this.onLoggedIn());
+		this.loadGuestNotify();
+		if (this.config.metadata?.avatar) return;
+		const url = this.session.server?.storedAvatar?.(this);
+		if (url) this.setMetadata("avatar", url);
+	}
+
+	/** A guest's registered account, or null (guests only keep things, like the notify list, per account). */
+	guestAccount() {
+		const a = this.conn?.account;
+		return a && a !== "*" ? a : null;
+	}
+
+	/**
+	 * Guests logged in to a registered nick get the notify list they kept for that account last time
+	 * (stored by the server per account, like their avatar). Logging out, or into another account,
+	 * swaps it.
+	 */
+	loadGuestNotify() {
+		const account = this.guestAccount();
+		if (account === (this.notifyAccount || null)) return;
+		this.notifyAccount = account;
+		this.config.notify = account ? this.session.server?.loadGuestNotify?.(this) || [] : [];
+		this.pushNetwork();
+		if (this.conn?.registered) this.syncMonitor();
+	}
+
+	getBuffer(name) {
+		return this.buffers.get(this.bufferKey(name));
+	}
+
+	/**
+	 * Guests: may they open a new conversation called `name`? Returns why not, or null. Buffers live
+	 * in memory with no IRC traffic needed to make one, so without a cap a single guest could fill the
+	 * process's memory and take every user's connection down with it.
+	 */
+	guestNewBufferError(name) {
+		if (!this.session.guest || this.getBuffer(name)) return null;
+		if (String(name).length > 64) return "That name is too long";
+		const max = this.session.server?.config?.guest?.maxConversations ?? 30;
+		if ([...this.buffers.values()].filter((b) => b.type !== "server").length >= max) return `Guest chat is limited to ${max} conversations — close one first`;
+		if (this.session.guestAllow?.("open", 10, 10_000) === false) return "You're opening conversations too quickly — wait a moment";
+		return null;
+	}
+
+	removeBuffer(b) {
+		this.buffers.delete(b.key);
+		if (b.type === "channel") {
+			this.config.autojoin = this.config.autojoin.filter((c) => this.fold(c) !== b.key);
+			this.config.parted = this.config.parted.filter((c) => this.fold(c) !== b.key);
+		}
+		if (b.type === "query") {
+			this.config.queries = this.config.queries.filter((c) => this.fold(c) !== b.key);
+			if (this.conn?.registered && this.conn.isupport.has("MONITOR") && !this.isOnNotify(b.name)) this.conn.raw("MONITOR", ["-", b.name]); // the notify list keeps watching
+		}
+		delete this.config.buffers[b.key];
+		this.session.save();
+		this.session.broadcast({ t: "buffer-remove", netId: this.id, bufId: b.id });
+	}
+
+	/**
+	 * Close many direct-message buffers at once. History stays in the database (and search);
+	 * reopening a DM brings it back. Returns { count, names }.
+	 */
+	closeQueries({ olderThanDays = 0, keepPinned = true, keepUnread = true, dryRun = false } = {}) {
+		const cutoff = olderThanDays > 0 ? Date.now() - olderThanDays * 86400_000 : Infinity;
+		const victims = [...this.buffers.values()].filter((b) => {
+			if (b.type !== "query") return false;
+			if (keepPinned && b.pinned) return false;
+			if (keepUnread && (b.unread > 0 || b.highlights > 0)) return false;
+			if (cutoff !== Infinity) {
+				const last = this.store.latestTime(this.uid, this.id, b.key) || 0;
+				if (last >= cutoff) return false;
+			}
+			return true;
+		});
+		if (dryRun || !victims.length) return { count: victims.length, names: victims.map((b) => b.name) };
+		const keys = new Set(victims.map((b) => b.key));
+		for (const b of victims) this.buffers.delete(b.key);
+		this.config.queries = this.config.queries.filter((q) => !keys.has(this.fold(q)));
+		// keep each DM's read position so reopening one doesn't mark its history unread
+		this.session.save();
+		for (const b of victims) this.session.broadcast({ t: "buffer-remove", netId: this.id, bufId: b.id });
+		if (this.conn?.registered) this.syncMonitor();
+		return { count: victims.length, names: victims.map((b) => b.name) };
+	}
+
+	getUser(nick, create = false) {
+		const key = this.fold(nick);
+		let u = this.users.get(key);
+		if (!u && create) {
+			u = { nick, user: null, host: null, account: null, realname: null, away: null, bot: false, meta: {}, online: null };
+			this.users.set(key, u);
+		}
+		return u;
+	}
+
+	/** Update a user from a message prefix + account-tag. */
+	touchUser(msg) {
+		if (!msg.nick || (msg.prefix && !msg.prefix.includes("!") && !msg.prefix.includes("@") && msg.prefix.includes("."))) return null;
+		const u = this.getUser(msg.nick, true);
+		let changed = false;
+		if (msg.user && u.user !== msg.user) {
+			u.user = msg.user;
+			changed = true;
+		}
+		if (msg.host && u.host !== msg.host) {
+			u.host = msg.host;
+			changed = true;
+		}
+		if (this.conn?.has("account-tag") && "account" in msg.tags && u.account !== msg.tags.account) {
+			u.account = msg.tags.account;
+			changed = true;
+		}
+		const bot = "bot" in msg.tags || "draft/bot" in msg.tags;
+		if (bot && !u.bot) {
+			u.bot = true;
+			changed = true;
+		}
+		if (changed) this.pushUser(u);
+		return u;
+	}
+
+	userView(u) {
+		// IRC gave no avatar: another Orivel user here may be this nick (see peerMetadata in index.js).
+		let meta = u.meta;
+		let fromPeer = false;
+		if (!meta.avatar && !this.isMe(u.nick)) {
+			const peer = this.session.server?.peerMetadata?.(this, u.nick);
+			if (peer) {
+				meta = { ...Object.fromEntries(Object.entries(peer).filter(([, v]) => v)), ...u.meta };
+				fromPeer = !!meta.avatar;
+			}
+		}
+		return {
+			nick: u.nick,
+			user: u.user,
+			host: u.host,
+			ip: u.ip || undefined,
+			realHost: u.realHost || undefined,
+			account: u.account,
+			realname: u.realname,
+			away: u.away,
+			bot: u.bot,
+			online: u.online,
+			oper: !!u.oper,
+			meta,
+			avatar: this.session.server.avatarUrl(meta.avatar || irccloudAvatar(u.user)),
+			avatarSource: fromPeer ? "orivel" : meta.avatar ? "metadata" : irccloudAvatar(u.user) ? "irccloud" : null,
+			self: this.isMe(u.nick),
+		};
+	}
+
+	/** Remove users that share no buffer with us (keeps memory bounded on big networks). */
+	gcUser(nick) {
+		const key = this.fold(nick);
+		if (this.isMe(nick)) return;
+		if (this.isOnNotify(nick)) return; // MONITOR keeps telling us about them: keep their online/offline
+		for (const b of this.buffers.values()) {
+			if (b.members.has(key) || (b.type === "query" && b.key === key)) return;
+		}
+		this.users.delete(key);
+	}
+
+	// ---------------- push to browser clients ----------------
+
+	summary() {
+		const c = this.conn;
+		return {
+			id: this.id,
+			name: this.config.name,
+			status: this.status,
+			statusDetail: this.statusDetail,
+			oper: !!this.oper,
+			userModes: this.userModes || "",
+			ircd: this.ircdVersion || null,
+			nick: this.nick,
+			account: c?.account || null,
+			caps: c ? [...c.caps.enabled].sort() : [],
+			availableCaps: c ? Object.fromEntries(c.caps.available) : {},
+			isupport: c ? Object.fromEntries(c.isupport) : {},
+			metadataCap: c?.metadataCap || null,
+			features: this.features(),
+			config: this.publicConfig(),
+		};
+	}
+
+	features() {
+		const c = this.conn;
+		if (!c) return {};
+		const tagsOk = c.has("message-tags");
+		return {
+			avatars: !!c.metadataCap,
+			typing: tagsOk && this.canSendTag("typing"),
+			reactions: tagsOk && this.canSendTag("draft/react"),
+			replies: tagsOk && this.canSendTag("draft/reply"),
+			redaction: c.has("draft/message-redaction"),
+			// "Delete for everyone" between Orivel users when the server has no message-redaction
+			orivelDelete: !c.has("draft/message-redaction"),
+			readMarker: c.has("draft/read-marker"),
+			chathistory: !!c.chathistoryCap,
+			multiline: c.has("draft/multiline"),
+			monitor: c.isupport.has("MONITOR"),
+			registration: c.caps.available.has("draft/account-registration"),
+			bot: c.isupport.get("BOT") || null,
+		};
+	}
+
+	publicConfig() {
+		const { sasl, password, clientCert, ...rest } = this.config;
+		return {
+			...rest,
+			buffers: undefined,
+			sasl: { mechanism: sasl?.mechanism || "AUTO", account: sasl?.account || "", hasPassword: !!sasl?.password },
+			hasPassword: !!password,
+			hasClientCert: !!clientCert,
+		};
+	}
+
+	bufferView(b) {
+		return {
+			id: b.id,
+			netId: this.id,
+			name: b.name,
+			type: b.type,
+			topic: b.topic,
+			topicBy: b.topicBy,
+			modes: b.modes,
+			joined: b.joined,
+			lastRead: b.lastRead,
+			unread: b.unread,
+			highlights: b.highlights,
+			muted: b.muted,
+			pinned: b.pinned,
+			memberCount: b.members.size,
+			meta: b.meta,
+			avatar: b.meta.avatar ? this.session.server.avatarUrl(b.meta.avatar) : null,
+		};
+	}
+
+	membersView(b) {
+		const out = [];
+		for (const [key, modes] of b.members) {
+			const u = this.users.get(key);
+			if (u) out.push({ ...this.userView(u), modes });
+		}
+		return out;
+	}
+
+	pushNetwork() {
+		this.session.broadcast({ t: "network", network: this.summary() });
+	}
+	pushBuffer(b) {
+		this.session.broadcast({ t: "buffer", netId: this.id, buffer: this.bufferView(b) });
+	}
+	pushMembers(b) {
+		this.session.broadcast({ t: "members", netId: this.id, bufId: b.id, members: this.membersView(b) });
+	}
+	pushUser(u) {
+		if (this.users.size > 5000) return; // avoid storms on huge channels; members refresh covers it
+		this.session.broadcast({ t: "user", netId: this.id, user: this.userView(u) });
+	}
+
+	// ---------------- message creation ----------------
+
+	/** Create, store and broadcast a message in a buffer. */
+	addMessage(b, m, { history = false, silent = false } = {}) {
+		const msg = {
+			id: m.id || "l-" + randomId(),
+			time: m.time ?? Date.now(),
+			type: m.type,
+			nick: m.nick ?? null,
+			user: m.user ?? undefined,
+			host: m.host ?? undefined,
+			account: m.account ?? undefined,
+			text: m.text ?? "",
+			self: m.self || undefined,
+			highlight: m.highlight || undefined,
+			replyTo: m.replyTo || undefined,
+			bot: m.bot || undefined,
+			extra: m.extra || undefined,
+			tempId: m.tempId || undefined,
+			statusmsg: m.statusmsg || undefined,
+		};
+		const isNew = this.store.insert(this.uid, this.id, b.key, msg);
+		if (!isNew) return null;
+		this.session.textLog?.(this, b.key, msg);
+		if (history && msg.time <= b.lastRead) {
+			// already read — don't count
+		} else if (["message", "action", "notice"].includes(msg.type) && !msg.self) {
+			if (msg.time > b.lastRead) {
+				b.unread++;
+				if (msg.highlight) b.highlights++;
+			}
+		}
+		if (!silent) {
+			this.session.broadcast({ t: "msg", netId: this.id, bufId: b.id, msg, history });
+			if ((msg.highlight || (b.type === "query" && ["message", "action"].includes(msg.type))) && !msg.self && !b.muted && !history) this.session.notifyHighlight(this, b, msg);
+		}
+		this.lastSeen = Math.max(this.lastSeen || 0, msg.time);
+		if (!silent) this.shownCount = (this.shownCount || 0) + 1;
+		return msg;
+	}
+
+	/** Say in a conversation window whether that person is online right now (quietly, with ISON). */
+	checkPresence(buf) {
+		if (!this.conn?.registered || buf.type !== "query") return;
+		this.presencePending.set(this.fold(buf.name), buf);
+		this.conn.raw("ISON", [buf.name]);
+	}
+
+	info(text, type = "info", b = null) {
+		const buf = b || this.buffers.get("*server*");
+		return this.addMessage(buf, { type, text });
+	}
+
+	isHighlight(text, nick, buf = null, msg = null, { rulesOnly = false } = {}) {
+		if (!text || this.isMe(nick)) return false;
+		const st = this.session.settings || {};
+		const match = (this.session.highlighter ||= compileHighlighter({
+			rules: st.highlightRules?.length ? st.highlightRules : rulesFromWords(st.highlightWords),
+			exceptions: st.highlightExceptions,
+			highlightNick: st.highlightNick !== false,
+		}));
+		return match(text, {
+			myNick: this.nick,
+			fromNick: nick,
+			fromMask: msg ? `${nick}!${msg.user || "*"}@${msg.host || "*"}` : null,
+			channel: buf?.name,
+			networkId: this.id,
+			rulesOnly,
+		}).length > 0;
+	}
+
+	compileIgnores() {
+		this.config.ignores = this.config.ignores.slice(0, 200);
+		this.ignoreRes = this.config.ignores.map((p) => globToRegExp(p.includes("!") || p.includes("@") ? p : `${p}!*@*`));
+	}
+
+	isIgnored(msg) {
+		if (!this.ignoreRes.length || !msg.nick) return false;
+		const mask = `${msg.nick}!${msg.user || "*"}@${msg.host || "*"}`;
+		return this.ignoreRes.some((re) => re.test(mask));
+	}
+
+	canSendTag(tag) {
+		const deny = this.conn?.isupport.get("CLIENTTAGDENY");
+		if (!deny) return true;
+		const name = tag.replace(/^\+/, "");
+		let allowed = true;
+		for (const tok of deny.split(",")) {
+			if (tok === "*") allowed = false;
+			else if (tok === "-" + name) allowed = true;
+			else if (tok === name) allowed = false;
+		}
+		return allowed;
+	}
+
+	// ---------------- batches ----------------
+
+	handleBatch(b, opts = {}) {
+		const type = b.type;
+		if (type === "chathistory" || type === "draft/chathistory") {
+			this.importHistory(b);
+			return;
+		}
+		if (type === "draft/chathistory-targets") {
+			for (const m of b.messages) {
+				if (m.command === "CHATHISTORY" && m.params[0] === "TARGETS") {
+					const target = m.params[1];
+					if (!this.conn.isChannel(target) && !this.isMe(target) && !this.getBuffer(target)) {
+						const buf = this.ensureBuffer(target, "query");
+						this.fetchLatestHistory(buf);
+					}
+				}
+			}
+			return;
+		}
+		if (type === "draft/multiline") {
+			this.handleMultiline(b, opts);
+			return;
+		}
+		// netsplit, netjoin, labeled-response, metadata, etc: process in order
+		const inner = b.type === "labeled-response" ? { ...opts, label: b.label } : opts;
+		for (const m of b.messages) {
+			if (m.batch) this.handleBatch(m.batch, inner);
+			else this.handle(m, inner);
+		}
+	}
+
+	handleMultiline(b, opts) {
+		const lines = b.messages.filter((m) => !m.batch && (m.command === "PRIVMSG" || m.command === "NOTICE"));
+		if (!lines.length) return;
+		let text = "";
+		lines.forEach((m, i) => {
+			if (i > 0 && !("draft/multiline-concat" in m.tags)) text += "\n";
+			text += m.params[1] ?? "";
+		});
+		const first = lines[0];
+		const combined = {
+			...first,
+			tags: { ...first.tags, ...b.tags, msgid: b.tags.msgid || first.tags.msgid, time: b.tags.time || first.tags.time },
+			params: [b.params[0] || first.params[0], text],
+			time: b.tags.time ? new Date(b.tags.time) : first.time,
+		};
+		this.handle(combined, { ...opts, label: b.label });
+	}
+
+	importHistory(b) {
+		const target = b.params[0];
+		const pending = target ? this.chathistoryPending.get(this.fold(target)) : null;
+		let count = 0;
+		const collected = [];
+		const walk = (batch) => {
+			for (const m of batch.messages) {
+				if (m.batch) {
+					if (m.batch.type === "draft/multiline") {
+						const before = collected.length;
+						this.handleMultiline(m.batch, { history: true, collect: collected });
+						count += collected.length - before;
+					} else walk(m.batch);
+					continue;
+				}
+				const before = collected.length;
+				this.handle(m, { history: true, collect: collected });
+				count += collected.length - before;
+			}
+		};
+		walk(b);
+		// Send history as one chunk per buffer
+		const byBuf = new Map();
+		for (const { buf, msg } of collected) {
+			if (!byBuf.has(buf)) byBuf.set(buf, []);
+			byBuf.get(buf).push(msg);
+		}
+		for (const [buf, msgs] of byBuf) {
+			this.session.broadcast({ t: "msgs", netId: this.id, bufId: buf.id, msgs, history: true });
+			this.pushBuffer(buf);
+		}
+		if (pending) {
+			this.chathistoryPending.delete(this.fold(target));
+			pending.resolve(count);
+		}
+	}
+
+	fetchLatestHistory(b) {
+		if (!this.conn?.chathistoryCap || b.type === "server") return;
+		if (this.session.guestAllow?.("history", 30, 60_000) === false) return;
+		const latest = this.store.latestTime(this.uid, this.id, b.key);
+		const limit = parseInt(this.conn.isupport.get("CHATHISTORY"), 10) || HISTORY_LIMIT;
+		const ref = latest ? "timestamp=" + new Date(latest).toISOString() : "*";
+		this.conn.raw("CHATHISTORY", ["LATEST", b.name, ref, String(Math.min(limit, HISTORY_LIMIT))]);
+	}
+
+	/** Ask the server for history older than `before`. Resolves with number of new messages. */
+	fetchOlderHistory(b, before) {
+		if (!this.conn?.chathistoryCap || !this.conn.registered || b.type === "server") return Promise.resolve(0);
+		const key = this.fold(b.name);
+		if (this.chathistoryPending.has(key)) return this.chathistoryPending.get(key).promise;
+		if (this.session.guestAllow?.("history", 30, 60_000) === false) return Promise.resolve(0);
+		let resolve;
+		const promise = new Promise((r) => (resolve = r));
+		const timer = setTimeout(() => {
+			this.chathistoryPending.delete(key);
+			resolve(0);
+		}, 10_000);
+		this.chathistoryPending.set(key, {
+			promise,
+			resolve: (n) => {
+				clearTimeout(timer);
+				resolve(n);
+			},
+		});
+		const limit = parseInt(this.conn.isupport.get("CHATHISTORY"), 10) || 100;
+		this.conn.raw("CHATHISTORY", ["BEFORE", b.name, "timestamp=" + new Date(before).toISOString(), String(Math.min(limit, 100))]);
+		return promise;
+	}
+
+	onLabel(label, payload) {
+		const req = this.requests?.get(label);
+		if (req) this.finishRequest(req, payload);
+		const temp = this.labelToTemp.get(label);
+		if (!temp) return;
+		this.labelToTemp.delete(label);
+		// If the echo arrived inside a labeled batch the tempId was already attached in handle().
+	}
+
+	// ---------------- every command gets a result ----------------
+	// A command typed by the user is tagged (IRCv3 labeled-response) so we know which replies are
+	// its answer. Replies Orivel normally absorbs (WHO, NAMES, MODE, ban lists…) are then shown too,
+	// "accepted, no reply" is said when the server only acknowledges, and silence is reported.
+	// Without labeled-response, replies within a few seconds are treated the same way.
+
+	/** Call when sending a user's command; returns tags to send with it. */
+	trackRequest(what, buf) {
+		this.requests ||= new Map();
+		const req = { what: what.trim().slice(0, 120), buf: buf || this.buffers.get("*server*"), shown: false, started: Date.now() };
+		// Commands for services (/cs, /ns… — IRCd aliases): the answer is a notice from the service,
+		// which carries no label (the IRCd forwards the command; services reply on their own).
+		const cmd = (/^\/(\S+)/.exec(req.what)?.[1] || "").toLowerCase();
+		req.service = SERVICE_ALIASES[cmd] || (/^[a-z]+serv$/.test(cmd) ? cmd : null);
+		let tags = null;
+		if (this.conn?.has("labeled-response")) {
+			req.label = "U" + (++this.conn.labelCounter).toString(36);
+			this.requests.set(req.label, req);
+			tags = { label: req.label };
+		} else {
+			req.until = Date.now() + 8000;
+			this.unlabeledRequest = req;
+		}
+		req.timer = setTimeout(() => this.finishRequest(req, null), this.requestTimeoutMs ?? 8000);
+		req.timer.unref?.();
+		return tags;
+	}
+
+	requestFor(msg, opts) {
+		const label = msg.tags?.label || opts.label;
+		if (label) return this.requests?.get(label) || null;
+		if ((msg.command === "NOTICE" || msg.command === "PRIVMSG") && msg.nick && !opts.history) {
+			const from = this.fold(msg.nick);
+			for (const r of [...(this.requests?.values() || []), this.unlabeledRequest]) {
+				if (r?.service && !r.done && this.fold(r.service) === from) return r;
+			}
+		}
+		const u = this.unlabeledRequest;
+		if (u && Date.now() < u.until && /^\d{3}$/.test(msg.command) && !opts.history) return u;
+		return null;
+	}
+
+	finishRequest(req, payload) {
+		if (req.done) return;
+		req.done = true;
+		clearTimeout(req.timer);
+		if (req.label) this.requests?.delete(req.label);
+		if (this.unlabeledRequest === req) this.unlabeledRequest = null;
+		if (req.shown) return;
+		const buf = this.buffers.get(req.buf?.key) || this.buffers.get("*server*");
+		if (payload?.command === "ACK") this.info(`✓ ${req.what} — done (the server sent no reply)`, "info", buf);
+		else if (payload && !payload.type) this.info(`${req.what}: ${replyText(payload, this.nick)}`, "info", buf);
+		else if (payload) this.info(`✓ ${req.what} — done`, "info", buf);
+		else if (!this.conn?.registered) this.info(`${req.what}: no reply — the connection was lost`, "error", buf);
+		// No answer at all: say nothing. Commands passed through to the server (custom modules,
+		// services) often don't answer in a way that can be matched to the command, so "No reply"
+		// was mostly noise.
+	}
+
+	/** Show a reply that the normal handling absorbed without displaying anything. */
+	showReply(req, msg) {
+		const buf = this.buffers.get(req.buf?.key) || this.buffers.get("*server*");
+		const n = parseInt(msg.command, 10);
+		this.addMessage(buf, { time: msg.time?.getTime?.() ?? Date.now(), type: n >= 400 && n < 600 ? "error" : "info", text: replyText(msg, this.nick) });
+	}
+
+	// ---------------- incoming message dispatch ----------------
+
+	handle(msg, opts = {}) {
+		const req = this.requestFor(msg, opts);
+		if (!req) return this.handleInner(msg, opts);
+		const before = this.shownCount || 0;
+		const replyBuf = this.buffers.get(req.buf?.key);
+		this.collected = false;
+		this.handleInner(msg, replyBuf ? { ...opts, replyBuf } : opts);
+		// Gathered into something shown later (the whois card): not a reply of its own.
+		if (this.collected) {
+			this.collected = false;
+			return;
+		}
+		const numeric = /^\d{3}$/.test(msg.command);
+		// A service's notice is the whole answer to a /cs, /ns… command.
+		if (req.service && !numeric && this.fold(msg.nick || "") === this.fold(req.service)) {
+			req.shown = true;
+			this.finishRequest(req, msg);
+			return;
+		}
+		if ((this.shownCount || 0) > before) {
+			req.shown = true;
+			// The command's own result showed (a JOIN, MODE, NICK…): the background replies after it
+			// (names list, topic details) stay as quiet as usual
+			if (!numeric) req.eventShown = true;
+		} else if ((numeric && !req.eventShown) || msg.command === "PONG") {
+			this.showReply(req, msg);
+			req.shown = true;
+		}
+	}
+
+	handleInner(msg, opts = {}) {
+		const p = msg.params;
+		const time = msg.time.getTime();
+		const history = !!opts.history;
+		const emit = (buf, m) => {
+			const stored = this.addMessage(buf, { time, ...m }, { history, silent: !!opts.collect });
+			if (stored && opts.collect) opts.collect.push({ buf, msg: stored });
+			return stored;
+		};
+		if (!history) this.touchUser(msg);
+
+		switch (msg.command) {
+			case "PRIVMSG":
+			case "NOTICE": {
+				if (this.isIgnored(msg)) return;
+				let target = p[0];
+				let text = p[1] ?? "";
+				let statusmsg = null;
+				const statusChars = this.conn.isupport.get("STATUSMSG") || "";
+				if (statusChars.includes(target[0]) && this.conn.isChannel(target.slice(1))) {
+					statusmsg = target[0];
+					target = target.slice(1);
+				}
+				const fromMe = this.isMe(msg.nick);
+				const serverNotice = !msg.nick || (!msg.user && !msg.host && msg.nick.includes("."));
+				let type = msg.command === "NOTICE" ? "notice" : "message";
+				// CTCP
+				if (text[0] === "\x01") {
+					const body = text.slice(1).replace(/\x01$/, "");
+					const sp = body.indexOf(" ");
+					const verb = (sp === -1 ? body : body.slice(0, sp)).toUpperCase();
+					const arg = sp === -1 ? "" : body.slice(sp + 1);
+					if (verb === "ACTION") {
+						type = "action";
+						text = arg;
+					} else if (verb === "ORIVEL" || verb === "LUMEN") { // LUMEN: installations from before the rename
+						// Orivel-to-Orivel signal (e.g. "DELETE <msgid>") — handled quietly, never displayed or answered
+						const [sub, id] = arg.split(" ");
+						if (sub?.toUpperCase() === "DELETE" && id && msg.command === "PRIVMSG") {
+							const bufFor = this.conn.isChannel(target) ? this.getBuffer(target) : this.getBuffer(fromMe ? target : msg.nick);
+							if (bufFor) this.applyRemoteDelete(bufFor, id, msg, { history });
+						}
+						return;
+					} else {
+						if (msg.command === "PRIVMSG" && !fromMe && !history) this.replyCtcp(msg.nick, verb, arg);
+						emit(this.buffers.get("*server*"), {
+							type: "ctcp",
+							nick: msg.nick,
+							text: `${msg.command === "NOTICE" ? "CTCP reply" : "CTCP"} ${verb}${arg ? " " + arg : ""}`,
+						});
+						return;
+					}
+				}
+				let buf;
+				if (serverNotice || target === "*" || (!this.conn.registered && !this.conn.isChannel(target))) buf = this.buffers.get("*server*");
+				else if (this.conn.isChannel(target)) buf = this.ensureBuffer(target, "channel");
+				else if (fromMe) buf = this.ensureBuffer(target, "query");
+				else if (type === "notice" && !this.getBuffer(msg.nick) && (buf = this.serviceReplyBuffer(msg.nick))) {
+					// answering a /ns, /cs… typed in another window: shown there
+				} else if (type === "notice" && !this.getBuffer(msg.nick) && this.session.settings.noticesToServer !== false) buf = this.buffers.get("*server*");
+				else buf = this.ensureBuffer(msg.nick, "query");
+
+				let tempId;
+				if (fromMe && msg.tags.label && this.labelToTemp.has(msg.tags.label)) {
+					tempId = this.labelToTemp.get(msg.tags.label);
+					this.labelToTemp.delete(msg.tags.label);
+				} else if (fromMe && opts.label && this.labelToTemp.has(opts.label)) {
+					tempId = this.labelToTemp.get(opts.label);
+					this.labelToTemp.delete(opts.label);
+				}
+				const u = this.getUser(msg.nick || "", false);
+				emit(buf, {
+					id: msg.tags.msgid,
+					type,
+					nick: msg.nick || msg.prefix,
+					user: msg.user,
+					host: msg.host,
+					account: msg.tags.account,
+					text,
+					self: fromMe,
+					// Server window and notices in a DM: only your own highlight rules count (your nick is in
+					// half of all server notices). A DM message itself always notifies anyway.
+					highlight:
+						!fromMe &&
+						(buf.type === "server"
+							? this.isHighlight(text, msg.nick, buf, msg, { rulesOnly: true })
+							: buf.type === "query"
+								? type !== "notice" || this.isHighlight(text, msg.nick, buf, msg, { rulesOnly: true })
+								: this.isHighlight(text, msg.nick, buf, msg)),
+					replyTo: msg.tags["+draft/reply"] || msg.tags["+reply"],
+					bot: "bot" in msg.tags || "draft/bot" in msg.tags || u?.bot,
+					tempId,
+					statusmsg,
+				});
+				if (!history) this.clearTyping(buf, msg.nick);
+				return;
+			}
+			case "TAGMSG": {
+				if (this.isIgnored(msg)) return;
+				const target = p[0];
+				const buf = this.conn.isChannel(target) ? this.getBuffer(target) : this.isMe(target) ? this.getBuffer(msg.nick) : this.getBuffer(target);
+				const typing = msg.tags["+typing"] ?? msg.tags["+draft/typing"];
+				if (typing && buf && !history && !this.isMe(msg.nick)) {
+					this.session.broadcast({ t: "typing", netId: this.id, bufId: buf.id, nick: msg.nick, state: typing });
+				}
+				const orivelDelete = msg.tags["+orivel/delete"] || msg.tags["+lumen/delete"]; // +lumen/: before the rename
+				if (orivelDelete && this.isMe(msg.nick) && this.conn.orivelTagProbe?.msgid === orivelDelete) {
+					// Our tag survived the trip: the server passes it through, keep using it
+					clearTimeout(this.conn.orivelTagProbe.timer);
+					this.conn.orivelTagProbe = null;
+					this.conn.orivelTagOk = true;
+				}
+				if (orivelDelete) {
+					const t = msg.params[0];
+					const b = this.conn.isChannel(t) ? this.getBuffer(t) : this.getBuffer(this.isMe(msg.nick) ? t : msg.nick);
+					if (b) this.applyRemoteDelete(b, orivelDelete, msg, { history });
+				}
+				const react = msg.tags["+draft/react"] ?? msg.tags["+react"];
+				const unreact = msg.tags["+draft/unreact"];
+				const replyTo = msg.tags["+draft/reply"] ?? msg.tags["+reply"];
+				if ((react || unreact) && replyTo) this.applyReaction(replyTo, msg.nick, react || unreact, !!unreact && !react);
+				return;
+			}
+			case "REDACT": {
+				// REDACT <target> <msgid> [:reason]
+				const [, msgid, reason] = p;
+				const res = this.store.mutate(this.uid, this.id, msgid, (m) => {
+					m.redacted = { by: msg.nick, reason: reason || null };
+					m.text = "";
+				});
+				if (res) {
+					const buf = this.buffers.get(res.buf);
+					if (buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+				}
+				return;
+			}
+			case "MARKREAD": {
+				// MARKREAD <target> timestamp=... | *
+				const buf = this.getBuffer(p[0]);
+				const ts = (p[1] || "").startsWith("timestamp=") ? Date.parse(p[1].slice(10)) : null;
+				if (buf && ts && ts > buf.lastRead) this.setRead(buf, ts, { fromServer: true });
+				return;
+			}
+			case "JOIN": {
+				const chan = p[0];
+				const buf = this.ensureBuffer(chan, "channel");
+				const u = this.getUser(msg.nick, true);
+				if (this.conn.has("extended-join") && p.length >= 3) {
+					u.account = p[1] === "*" ? null : p[1];
+					u.realname = p[2];
+				}
+				if (!history) buf.members.set(this.fold(msg.nick), buf.members.get(this.fold(msg.nick)) || "");
+				if (this.isMe(msg.nick) && !history) {
+					buf.joined = true;
+					buf.members.clear();
+					buf.members.set(this.fold(msg.nick), "");
+					if (!this.config.autojoin.some((c) => this.fold(c) === buf.key)) {
+						this.config.autojoin.push(chan);
+						this.config.parted = this.config.parted.filter((c) => this.fold(c) !== buf.key);
+						this.session.save();
+					}
+					this.pushBuffer(buf);
+					if (this.conn.hasAny("no-implicit-names", "draft/no-implicit-names")) this.conn.raw("NAMES", [chan]);
+				} else if (!history) {
+					this.pushUser(u);
+					this.session.broadcast({ t: "member", netId: this.id, bufId: buf.id, nick: msg.nick, modes: "", user: this.userView(u) });
+				}
+				emit(buf, { type: "join", nick: msg.nick, user: msg.user, host: msg.host, account: u.account, self: this.isMe(msg.nick) });
+				return;
+			}
+			case "PART": {
+				const buf = this.getBuffer(p[0]);
+				if (!buf) return;
+				emit(buf, { type: "part", nick: msg.nick, user: msg.user, host: msg.host, text: p[1] || "", self: this.isMe(msg.nick) });
+				if (history) return;
+				if (this.isMe(msg.nick)) {
+					buf.joined = false;
+					buf.members.clear();
+					// Keep the buffer (and its history) but don't rejoin on reconnect.
+					this.config.autojoin = this.config.autojoin.filter((c) => this.fold(c) !== buf.key);
+					if (!this.config.parted.some((c) => this.fold(c) === buf.key)) this.config.parted.push(buf.name);
+					this.session.save();
+					this.pushBuffer(buf);
+				} else {
+					buf.members.delete(this.fold(msg.nick));
+					this.session.broadcast({ t: "member-remove", netId: this.id, bufId: buf.id, nick: msg.nick });
+					this.gcUser(msg.nick);
+				}
+				return;
+			}
+			case "KICK": {
+				const buf = this.getBuffer(p[0]);
+				if (!buf) return;
+				emit(buf, { type: "kick", nick: msg.nick, text: p[2] || "", extra: { target: p[1] }, self: this.isMe(p[1]), highlight: this.isMe(p[1]) });
+				if (history) return;
+				if (this.isMe(p[1])) {
+					buf.joined = false;
+					buf.members.clear();
+					this.pushBuffer(buf);
+				} else {
+					buf.members.delete(this.fold(p[1]));
+					this.session.broadcast({ t: "member-remove", netId: this.id, bufId: buf.id, nick: p[1] });
+				}
+				return;
+			}
+			case "QUIT": {
+				const key = this.fold(msg.nick);
+				for (const buf of this.buffers.values()) {
+					if (buf.members.has(key) || (buf.type === "query" && buf.key === key)) {
+						emit(buf, { type: "quit", nick: msg.nick, user: msg.user, host: msg.host, text: p[0] || "" });
+						if (!history && buf.members.delete(key)) this.session.broadcast({ t: "member-remove", netId: this.id, bufId: buf.id, nick: msg.nick });
+					}
+				}
+				if (!history) this.gcUser(msg.nick);
+				return;
+			}
+			case "NICK": {
+				const oldKey = this.fold(msg.nick);
+				const newNick = p[0];
+				const newKey = this.fold(newNick);
+				if (history) return;
+				const u = this.users.get(oldKey);
+				if (u) {
+					this.users.delete(oldKey);
+					u.nick = newNick;
+					// They just changed nick, so they're online. The record carries the old nick's state, which
+					// may be MONITOR's "offline" for it, and replaces whatever MONITOR just said for the new one.
+					if (u.online === false) u.online = true;
+					this.users.set(newKey, u);
+				}
+				for (const buf of this.buffers.values()) {
+					if (buf.members.has(oldKey)) {
+						const modes = buf.members.get(oldKey);
+						buf.members.delete(oldKey);
+						buf.members.set(newKey, modes);
+						emit(buf, { type: "nick", nick: msg.nick, text: newNick, self: this.isMe(newNick) });
+					}
+				}
+				// Rename the query buffer if any
+				// Only seen when we share a channel: UnrealIRCd sends NICK to common channels, and MONITOR
+				// says just "old nick offline" / "new nick online" (src/modules/monitor.c, nick.c).
+				const q = this.buffers.get(oldKey);
+				if (q && q.type === "query" && oldKey !== newKey) {
+					emit(q, { type: "nick", nick: msg.nick, text: newNick });
+					if (!this.buffers.has(newKey)) {
+						this.renameBuffer(q, newNick);
+						// Watch the new nick for the window's presence; the old one only if it's on the notify list
+						if (this.conn?.registered && this.conn.isupport.has("MONITOR")) {
+							this.conn.raw("MONITOR", ["+", newNick]);
+							if (!this.isOnNotify(msg.nick)) this.conn.raw("MONITOR", ["-", msg.nick]);
+						}
+					} else emit(this.buffers.get(newKey), { type: "nick", nick: msg.nick, text: newNick }); // both windows say so
+				}
+				if (this.isMe(newNick)) {
+					this.emitServerNickChange(msg.nick, newNick);
+					this.pushNetwork();
+				}
+				this.session.broadcast({ t: "nick", netId: this.id, from: msg.nick, to: newNick, user: u ? this.userView(u) : null });
+				return;
+			}
+			case "TOPIC": {
+				const buf = this.getBuffer(p[0]);
+				if (!buf) return;
+				emit(buf, { type: "topic", nick: msg.nick, text: p[1] || "" });
+				if (!history) {
+					buf.topic = p[1] || "";
+					buf.topicBy = msg.nick;
+					this.pushBuffer(buf);
+				}
+				return;
+			}
+			case "MODE":
+				if (!history) this.handleMode(msg, emit);
+				return;
+			case "INVITE": {
+				const text = this.isMe(p[0]) ? `invited you to ${p[1]}` : `invited ${p[0]} to ${p[1]}`;
+				const buf = this.getBuffer(p[1]) || this.buffers.get("*server*");
+				emit(buf, { type: "invite", nick: msg.nick, text, extra: { channel: p[1], target: p[0] }, highlight: this.isMe(p[0]) });
+				return;
+			}
+			case "AWAY": {
+				const u = this.getUser(msg.nick, true);
+				u.away = p[0] || null;
+				this.pushUser(u);
+				return;
+			}
+			case "ACCOUNT": {
+				const u = this.getUser(msg.nick, true);
+				u.account = p[0] === "*" ? null : p[0];
+				this.pushUser(u);
+				return;
+			}
+			case "CHGHOST": {
+				const u = this.getUser(msg.nick, true);
+				u.user = p[0];
+				u.host = p[1];
+				this.pushUser(u);
+				return;
+			}
+			case "SETNAME": {
+				const u = this.getUser(msg.nick, true);
+				u.realname = p[0];
+				this.pushUser(u);
+				return;
+			}
+			case "RENAME": {
+				// draft/channel-rename: RENAME <old> <new> :<reason>
+				const buf = this.getBuffer(p[0]);
+				if (!buf) return;
+				emit(buf, { type: "rename", nick: msg.nick, text: p[2] || "", extra: { from: p[0], to: p[1] } });
+				this.renameBuffer(buf, p[1]);
+				return;
+			}
+			case "METADATA":
+				// METADATA <Target> <Key> <Visibility> [:<Value>]
+				this.applyMetadata(p[0], p[1], p.length >= 4 ? p[3] : null);
+				return;
+			case "FAIL":
+			case "WARN":
+			case "NOTE": {
+				// Standard replies: <command> <code> [<context>...] :<description>
+				const [command, code, ...rest] = p;
+				const description = rest.pop();
+				if (command === "METADATA" && code === "KEY_NO_PERMISSION") return;
+				emit(this.currentOrServer(), {
+					type: msg.command === "FAIL" ? "error" : "info",
+					text: `${msg.command} ${command} ${code}${rest.length ? " (" + rest.join(" ") + ")" : ""}: ${description}`,
+				});
+				return;
+			}
+			case "REGISTER":
+			case "VERIFY": {
+				emit(this.buffers.get("*server*"), { type: "info", text: `${msg.command} ${p.slice(0, 2).join(" ")}: ${p[p.length - 1]}` });
+				return;
+			}
+		}
+		if (/^\d{3}$/.test(msg.command)) this.handleNumeric(msg, emit, opts);
+	}
+
+	currentOrServer() {
+		return this.buffers.get("*server*");
+	}
+
+	emitServerNickChange(from, to) {
+		this.info(`You are now known as ${to}`);
+	}
+
+	renameBuffer(buf, newName) {
+		const newKey = this.bufferKey(newName);
+		const oldId = buf.id;
+		this.buffers.delete(buf.key);
+		this.store.renameBuffer(this.uid, this.id, buf.key, newKey);
+		if (this.config.logFolder) this.session.server.textlog?.renameConversation(this.uid, this.config.logFolder, buf.key, newKey);
+		if (this.config.buffers[buf.key]) {
+			this.config.buffers[newKey] = this.config.buffers[buf.key];
+			delete this.config.buffers[buf.key];
+		}
+		const list = buf.type === "channel" ? this.config.autojoin : this.config.queries;
+		const i = list.findIndex((n) => this.fold(n) === buf.key);
+		if (i !== -1) list[i] = newName;
+		const o = this.config.bufferOrder.indexOf(buf.key);
+		if (o !== -1) this.config.bufferOrder[o] = newKey; // keeps its place in the sidebar
+		buf.key = newKey;
+		buf.name = newName;
+		buf.id = `${this.id}/${newKey}`;
+		this.buffers.set(newKey, buf);
+		this.session.save();
+		this.session.broadcast({ t: "buffer-rename", netId: this.id, oldId, buffer: this.bufferView(buf) });
+	}
+
+	/** The CTCP VERSION answer: config "ctcpVersion" (guests: "guest.ctcpVersion" first), "{version}" is
+	 *  Orivel's version. "" or false: no answer. */
+	ctcpVersion() {
+		const c = this.session.server?.config || {};
+		const pick = this.session.guest && c.guest && "ctcpVersion" in c.guest ? c.guest.ctcpVersion : c.ctcpVersion;
+		if (pick === false || pick === "") return null;
+		const text = typeof pick === "string" ? pick : c.name ? this.session.server.appName() : "Orivel IRC";
+		return text.replace(/\{version\}/g, this.session.server?.version || "").replace(/[\x00-\x1f]/g, "").slice(0, 300) || null;
+	}
+
+	replyCtcp(nick, verb, arg) {
+		if (!["VERSION", "PING", "TIME", "CLIENTINFO"].includes(verb)) return;
+		// Flood protection (as mIRC has): a burst of CTCPs from many people would otherwise make us send as many
+		// replies, and the IRC server disconnects a client that sends too fast. 4 replies per 10 s, the rest ignored.
+		const now = Date.now();
+		this.ctcpReplies = (this.ctcpReplies || []).filter((t) => now - t < 10_000);
+		if (this.ctcpReplies.length >= 4) return;
+		this.ctcpReplies.push(now);
+		const reply = (body) => this.conn.raw("NOTICE", [nick, `\x01${verb} ${body}\x01`]);
+		const version = this.ctcpVersion();
+		if (verb === "VERSION") version && reply(version);
+		else if (verb === "PING") reply(String(arg || "").slice(0, 64));
+		// UTC: the server's own clock and time zone say nothing about the person, and shouldn't be given away
+		else if (verb === "TIME") reply(new Date().toUTCString());
+		// ORIVEL only when this network sends Orivel's over-IRC delete signals (off by default)
+		else if (verb === "CLIENTINFO") reply(`ACTION CLIENTINFO${this.config.orivelSignals === true ? " ORIVEL" : ""} PING TIME${version ? " VERSION" : ""}`);
+	}
+
+	clearTyping(buf, nick) {
+		this.session.broadcast({ t: "typing", netId: this.id, bufId: buf.id, nick, state: "done" });
+	}
+
+	applyReaction(msgid, nick, emoji, remove) {
+		const res = this.store.mutate(this.uid, this.id, msgid, (m) => {
+			m.reactions = m.reactions || {};
+			const list = new Set(m.reactions[emoji] || []);
+			if (remove) list.delete(nick);
+			else list.add(nick);
+			if (list.size) m.reactions[emoji] = [...list];
+			else delete m.reactions[emoji];
+		});
+		if (res) {
+			const buf = this.buffers.get(res.buf);
+			if (buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+		}
+	}
+
+	applyMetadata(target, key, value) {
+		if (!target || !key) return;
+		const isChan = this.conn.isChannel(target);
+		if (isChan) {
+			const buf = this.getBuffer(target);
+			if (!buf) return;
+			if (value === null) delete buf.meta[key];
+			else buf.meta[key] = value;
+			this.pushBuffer(buf);
+			return;
+		}
+		const nick = target === "*" ? this.nick : target;
+		const u = this.getUser(nick, true);
+		if (value === null) delete u.meta[key];
+		else u.meta[key] = value;
+		if (this.isMe(nick)) {
+			if (value === null) delete this.config.metadata[key];
+			else this.config.metadata[key] = value;
+			this.session.save();
+			this.pushNetwork();
+			this.session.server?.peerMetadataChanged?.(this);
+		}
+		this.pushUser(u);
+	}
+
+	setRead(buf, time, { fromServer = false, by = null } = {}) {
+		if (time <= buf.lastRead) {
+			// Already read up to here — but if the counts still say otherwise, correct them
+			if (buf.unread || buf.highlights) {
+				const counts = this.store.unreadSince(this.uid, this.id, buf.key, buf.lastRead);
+				buf.unread = counts.unread;
+				buf.highlights = counts.highlights;
+				this.pushBuffer(buf);
+				this.session.pushRead?.(buf, fromServer ? "IRC read marker" : by);
+			}
+			return;
+		}
+		buf.lastRead = time;
+		const counts = this.store.unreadSince(this.uid, this.id, buf.key, time);
+		buf.unread = counts.unread;
+		buf.highlights = counts.highlights;
+		this.config.buffers[buf.key] = { ...(this.config.buffers[buf.key] || {}), lastRead: time };
+		this.session.saveSoon();
+		this.pushBuffer(buf);
+		this.session.pushRead?.(buf, fromServer ? "IRC read marker" : by);
+		if (!fromServer && this.conn?.registered && this.conn.has("draft/read-marker") && buf.type !== "server") {
+			// The timestamp MUST be a real message's time tag (ircv3.net/specs/extensions/read-marker), not "now":
+			// the newest stored message at or before the read time (its time came from the server's time tag).
+			const last = this.store.before(this.uid, this.id, buf.key, time + 1, 1)[0];
+			if (last?.time) this.conn.raw("MARKREAD", [buf.name, "timestamp=" + new Date(last.time).toISOString()]);
+		}
+	}
+
+	setBufferFlag(buf, flag, value) {
+		buf[flag] = !!value;
+		this.config.buffers[buf.key] = { ...(this.config.buffers[buf.key] || {}), [flag]: !!value };
+		this.session.save();
+		this.pushBuffer(buf);
+	}
+
+	// ---------------- MODE ----------------
+
+	/** Track our own user modes; +o / +O means we're an IRC operator. */
+	applyUserModes(modestr) {
+		let modes = new Set(this.userModes || "");
+		let adding = true;
+		for (const ch of modestr) {
+			if (ch === "+") adding = true;
+			else if (ch === "-") adding = false;
+			else if (adding) modes.add(ch);
+			else modes.delete(ch);
+		}
+		this.userModes = [...modes].sort().join("");
+		const wasOper = !!this.oper;
+		this.oper = modes.has("o") || modes.has("O");
+		if (wasOper !== this.oper) this.info(this.oper ? "You are now an IRC operator" : "You are no longer an IRC operator");
+		this.pushNetwork();
+	}
+
+	handleMode(msg, emit) {
+		const [target, modestr = "", ...args] = msg.params;
+		if (!this.conn.isChannel(target)) {
+			if (this.isMe(target)) this.applyUserModes(modestr);
+			emit(this.buffers.get("*server*"), { type: "mode", nick: msg.nick, text: [modestr, ...args].join(" ") });
+			return;
+		}
+		const buf = this.getBuffer(target);
+		if (!buf) return;
+		const prefixes = this.conn.prefixModes;
+		const chanmodes = (this.conn.isupport.get("CHANMODES") || "beI,k,l,imnpst").split(",");
+		let adding = true;
+		let ai = 0;
+		let membersChanged = false;
+		for (const ch of modestr) {
+			if (ch === "+") adding = true;
+			else if (ch === "-") adding = false;
+			else {
+				const prefix = prefixes.find((x) => x.mode === ch);
+				const takesArg =
+					!!prefix || chanmodes[0]?.includes(ch) || chanmodes[1]?.includes(ch) || (adding && chanmodes[2]?.includes(ch));
+				const arg = takesArg ? args[ai++] : undefined;
+				if (prefix && arg) {
+					const key = this.fold(arg);
+					if (buf.members.has(key)) {
+						let modes = buf.members.get(key).replace(ch, "");
+						if (adding) modes += ch;
+						// keep modes ordered by rank
+						modes = prefixes.map((x) => x.mode).filter((m) => modes.includes(m)).join("");
+						buf.members.set(key, modes);
+						membersChanged = true;
+					}
+				}
+			}
+		}
+		emit(buf, { type: "mode", nick: msg.nick, text: [modestr, ...args].join(" ") });
+		if (membersChanged) this.pushMembers(buf);
+		this.conn.raw("MODE", [target]); // refresh channel modes (cheap)
+	}
+
+	// ---------------- numerics ----------------
+
+	handleNumeric(msg, emit, opts) {
+		const p = msg.params;
+		const n = msg.command;
+		const server = this.buffers.get("*server*");
+		const rest = p.slice(1);
+		switch (n) {
+			case "001":
+			case "002":
+			case "003":
+			case "004":
+			case "005":
+				if (n === "005") return;
+				if (n === "004") {
+					this.ircdVersion = p[2] || null;
+					this.pushNetwork();
+				}
+				emit(server, { type: "info", text: n === "004" ? rest.join(" ") : rest[rest.length - 1] });
+				return;
+			case "375":
+			case "372":
+			case "376":
+				emit(server, { type: "motd", text: rest[rest.length - 1].replace(/^- ?/, "") });
+				return;
+			case "221": // RPL_UMODEIS
+				this.userModes = "";
+				this.applyUserModes(p[1] || "");
+				return;
+			case "381": // RPL_YOUREOPER
+				this.oper = true;
+				this.pushNetwork();
+				emit(server, { type: "info", text: p[p.length - 1] });
+				this.conn.raw("MODE", [this.nick]);
+				return;
+			case "324": {
+				// RPL_CHANNELMODEIS
+				const buf = this.getBuffer(p[1]);
+				if (buf) {
+					buf.modes = p.slice(2).join(" ");
+					this.pushBuffer(buf);
+				}
+				return;
+			}
+			case "329":
+				return;
+			case "331":
+			case "332": {
+				const buf = this.getBuffer(p[1]);
+				if (buf) {
+					buf.topic = n === "332" ? p[2] : "";
+					this.pushBuffer(buf);
+				}
+				return;
+			}
+			case "333": {
+				const buf = this.getBuffer(p[1]);
+				if (buf) {
+					buf.topicBy = (p[2] || "").split("!")[0];
+					buf.topicTime = parseInt(p[3], 10) * 1000;
+					this.pushBuffer(buf);
+				}
+				return;
+			}
+			case "353": {
+				// RPL_NAMREPLY <me> <sym> <chan> :names
+				const buf = this.getBuffer(p[2]);
+				if (!buf) return;
+				if (!buf.namesInProgress) {
+					buf.namesInProgress = true;
+					buf.members.clear();
+				}
+				for (const tok of (p[3] || "").split(" ")) {
+					if (!tok) continue;
+					let i = 0;
+					let modes = "";
+					// multi-prefix: "~@nick". Symbols from PREFIX, plus the usual ones in case PREFIX
+					// hasn't been seen (yet) — a nick can never start with these characters.
+					for (let m; i < tok.length && (m = this.prefixModeFor(tok[i])); i++) if (!modes.includes(m)) modes += m;
+					modes = this.rankModes(modes);
+					const mask = tok.slice(i);
+					const bang = mask.indexOf("!");
+					const at = mask.indexOf("@");
+					const nick = bang !== -1 ? mask.slice(0, bang) : at !== -1 ? mask.slice(0, at) : mask;
+					const u = this.getUser(nick, true);
+					if (bang !== -1) u.user = mask.slice(bang + 1, at !== -1 ? at : undefined);
+					if (at !== -1) u.host = mask.slice(at + 1);
+					buf.members.set(this.fold(nick), modes);
+				}
+				return;
+			}
+			case "366": {
+				const buf = this.getBuffer(p[1]);
+				if (!buf) return;
+				buf.namesInProgress = false;
+				this.pushBuffer(buf);
+				this.pushMembers(buf);
+				// WHOX for accounts / away / realnames on reasonably sized channels
+				if (buf.members.size <= 500) {
+					if (this.conn.isupport.has("WHOX")) this.conn.raw("WHO", [buf.name, "%tcuhnfar,042"]);
+					else this.conn.raw("WHO", [buf.name]);
+				}
+				this.conn.raw("MODE", [buf.name]);
+				this.fetchLatestHistory(buf);
+				return;
+			}
+			case "352": {
+				// RPL_WHOREPLY <me> <chan> <user> <host> <server> <nick> <flags> :<hop> <realname>
+				const u = this.getUser(p[5], true);
+				u.user = p[2];
+				u.host = p[3];
+				u.away = p[6]?.includes("G") ? u.away || "Away" : null;
+				u.oper = !!p[6]?.includes("*");
+				if (this.conn.isupport.get("BOT") && p[6]?.includes(this.conn.isupport.get("BOT"))) u.bot = true;
+				u.realname = (p[7] || "").replace(/^\d+ /, "");
+				this.whoDirty = true;
+				return;
+			}
+			case "354": {
+				// WHOX: <me> 042 <chan> <user> <host> <nick> <flags> <account> :<realname>
+				if (p[1] !== "042") return;
+				const u = this.getUser(p[5], true);
+				u.user = p[3];
+				u.host = p[4];
+				u.away = p[6]?.includes("G") ? u.away || "Away" : null;
+				u.oper = !!p[6]?.includes("*");
+				if (this.conn.isupport.get("BOT") && p[6]?.includes(this.conn.isupport.get("BOT"))) u.bot = true;
+				u.account = p[7] === "0" ? null : p[7];
+				u.realname = p[8] || "";
+				this.whoDirty = true;
+				return;
+			}
+			case "315": {
+				// end of WHO: refresh members with richer data
+				const buf = this.getBuffer(p[1]);
+				if (buf && this.whoDirty) this.pushMembers(buf);
+				this.whoDirty = false;
+				return;
+			}
+			case "301": {
+				// RPL_AWAY (in whois or on PRIVMSG)
+				const u = this.getUser(p[1], true);
+				u.away = p[2] || "Away";
+				const w = this.whoisPending.get(this.fold(p[1]));
+				// No "<nick> is away: …" line in the chat: away shows on the avatar,
+				// the member list, the DM's header and in WHOIS instead.
+				if (w) {
+					w.away = p[2];
+					this.collected = true;
+				}
+				return;
+			}
+			case "305":
+			case "306":
+				// RPL_UNAWAY / RPL_NOWAWAY: no "You have been marked as being away" lines either.
+				return;
+			case "311":
+			case "312":
+			case "313":
+			case "317":
+			case "319":
+			case "330":
+			case "338":
+			case "378":
+			case "379":
+			case "671":
+			case "276":
+			case "320":
+			case "335":
+			case "760":
+			case "307":
+			case "310":
+			case "344":
+			case "569":
+				this.collectWhois(msg);
+				return;
+			case "318": {
+				const key = this.fold(p[1]);
+				const w = this.whoisPending.get(key);
+				this.whoisPending.delete(key);
+				const open = this.whoisOpen?.get(key);
+				this.whoisOpen?.delete(key);
+				const from = this.whoisFrom?.get(key);
+				this.whoisFrom?.delete(key);
+				if (w) {
+					if (open && !this.guestNewBufferError?.(w.nick)) {
+						const b = this.ensureBuffer(w.nick, "query");
+						this.pushBuffer(b);
+						this.session.focus?.(b, open.ws);
+					}
+					this.session.broadcast({ t: "whois", netId: this.id, whois: w });
+					if (this.silentWhois.delete(key)) return;
+					// The browser shows w as a card; this text is for logs, search and notifications
+					const parts = [`${w.nick} (${w.user}@${w.host})`];
+					if (w.realname) parts.push(`"${w.realname}"`);
+					if (w.account) parts.push(`logged in as ${w.account}`);
+					if (w.channels) parts.push(`on ${w.channels}`);
+					if (w.server) parts.push(`via ${w.server}`);
+					if (w.idle != null) parts.push(`idle ${formatDuration(w.idle)}`);
+					if (w.secure) parts.push("using a secure connection");
+					const asked = from && this.buffers.get(from.key) === from ? from : null; // still open?
+					emit(this.buffers.get(key) || asked || server, { type: "whois", text: parts.join(" · "), extra: w });
+				}
+				return;
+			}
+			case "321":
+				this.chanlist = [];
+				return;
+			case "322":
+				if (!this.chanlist) this.chanlist = [];
+				if (this.chanlist.length < 10000) this.chanlist.push({ name: p[1], users: parseInt(p[2], 10) || 0, topic: p[3] || "" });
+				return;
+			case "323":
+				this.session.broadcast({ t: "chanlist", netId: this.id, list: (this.chanlist || []).sort((a, b) => b.users - a.users) });
+				this.chanlist = null;
+				return;
+			case "730":
+			case "731": {
+				// MONITOR online/offline: :server 730 me :nick!user@host,nick2...
+				for (const target of (p[1] || "").split(",")) {
+					if (!target) continue;
+					const nick = target.split("!")[0];
+					const u = this.getUser(nick, true);
+					u.online = n === "730";
+					this.pushUser(u);
+					this.notifyPresence(nick, u.online);
+				}
+				return;
+			}
+			case "732":
+			case "733":
+			case "734":
+				return;
+			case "761": {
+				// RPL_KEYVALUE <me> <Target> <Key> <Visibility> :<Value>
+				this.applyMetadata(p[1], p[2], p[4] ?? "");
+				return;
+			}
+			case "766": // RPL_KEYNOTSET
+				this.applyMetadata(p[1], p[2], null);
+				return;
+			case "770":
+			case "771":
+			case "772":
+				return;
+			case "774": {
+				// RPL_METADATASYNCLATER <me> <Target> [<RetryAfter>]
+				const target = p[1];
+				const retry = Math.max(1, parseInt(p[2], 10) || 5);
+				setTimeout(() => this.conn?.registered && this.conn.raw("METADATA", [target, "SYNC"]), retry * 1000);
+				return;
+			}
+			case "762": // legacy end of metadata
+			case "900":
+			case "903":
+				emit(server, { type: "info", text: rest[rest.length - 1] });
+				return;
+			case "433":
+				emit(this.currentOrServer(), { type: "error", text: `Nickname ${p[1]} is already in use` });
+				return;
+			case "401": {
+				// ERR_NOSUCHNICK: show it in their conversation window if one is open
+				const qb = p[1] && !this.conn.isChannel(p[1]) ? this.getBuffer(p[1]) : null;
+				const open = p[1] && this.whoisOpen?.get(this.fold(p[1]));
+				if (open) {
+					// /whois for someone who isn't online: no window, just say so where they asked.
+					this.whoisOpen.delete(this.fold(p[1]));
+					emit(qb || (open.from && this.buffers.get(open.from.key) === open.from ? open.from : server), { type: "info", text: `${p[1]} is no longer online` });
+					return;
+				}
+				emit(qb || server, { type: "error", text: `${p[1]}: ${p[p.length - 1]}` });
+				return;
+			}
+			case "303": {
+				// RPL_ISON: answer to checkPresence()
+				const online = new Set(String(p[1] || "").split(/\s+/).filter(Boolean).map((n) => this.fold(n)));
+				for (const [key, buf] of this.presencePending) {
+					emit(buf, { type: "info", text: `${buf.name} is ${online.has(key) ? "online" : "offline"}` });
+				}
+				this.presencePending.clear();
+				return;
+			}
+			case "421": // ERR_UNKNOWNCOMMAND — from the IRC server, not Orivel
+				emit(opts.replyBuf || server, { type: "error", text: `The server doesn't know the command ${p[1]}: ${p[p.length - 1]}` });
+				return;
+			case "481": // ERR_NOPRIVILEGES
+				emit(opts.replyBuf || server, { type: "error", text: `Permission denied: ${p[p.length - 1]} — you may need to /oper first` });
+				return;
+			case "442":
+			case "403":
+			case "404":
+			case "471":
+			case "473":
+			case "474":
+			case "475":
+			case "477":
+			case "482": {
+				const buf = (p[1] && this.getBuffer(p[1])) || server;
+				emit(buf, { type: "error", text: `${p[1]}: ${p[p.length - 1]}` });
+				return;
+			}
+		}
+		// Generic numerics
+		const n3 = parseInt(n, 10);
+		// Anything else sent about a nick while its WHOIS is under way belongs in that WHOIS (servers add
+		// their own lines — what IRC operators see especially), so it isn't lost in the server window
+		if (p[1] && this.whoisPending.has(this.fold(p[1])) && ((n3 >= 300 && n3 < 400) || (n3 >= 600 && n3 < 800))) {
+			this.collectWhois(msg);
+			return;
+		}
+		const text = ["329", "333", "367", "346", "348", "352", "324"].includes(n) ? replyText(msg, this.nick) : rest.join(" ");
+		if (!text) return;
+		emit(opts.replyBuf || server, { type: n3 >= 400 && n3 < 600 ? "error" : "info", text });
+	}
+
+	collectWhois(msg) {
+		this.collected = true;
+		const p = msg.params;
+		const key = this.fold(p[1]);
+		let w = this.whoisPending.get(key);
+		if (!w) {
+			w = { nick: p[1], meta: {} };
+			this.whoisPending.set(key, w);
+		}
+		switch (msg.command) {
+			case "311": {
+				Object.assign(w, { user: p[2], host: p[3], realname: p[5] });
+				// Keep the user record current too (right-click actions need user@host, e.g. an
+				// IRCCloud uid for a shun, even for someone we share no channel with).
+				const u = this.getUser(p[1], true);
+				Object.assign(u, { user: p[2], host: p[3], realname: p[5] || u.realname });
+				this.pushUser(u);
+				break;
+			}
+			case "312":
+				Object.assign(w, { server: p[2], serverInfo: p[3] });
+				break;
+			case "313":
+				w.operator = p[2];
+				this.getUser(p[1], true).oper = true;
+				break;
+			case "317":
+				w.idle = parseInt(p[2], 10);
+				if (p[3] && /^\d+$/.test(p[3])) w.signon = parseInt(p[3], 10) * 1000;
+				break;
+			case "319":
+				w.channels = (w.channels ? w.channels + " " : "") + p[2];
+				break;
+			case "330":
+				w.account = p[2];
+				break;
+			case "338":
+				// RPL_WHOISACTUALLY: "<nick> [user@host] <ip> :is actually using host" (formats vary)
+				w.actually = p.slice(2).join(" ");
+				break;
+			case "378": {
+				// RPL_WHOISHOST: ":is connecting from *@host 1.2.3.4"
+				w.connectingFrom = p[p.length - 1].replace(/^is connecting from\s*/i, "");
+				// Remember the real IP/host (opers only see this) for ban/shun mask choices.
+				const parts = w.connectingFrom.split(/\s+/);
+				const ip = parts.find((x) => nodeNet.isIP(x));
+				const real = (parts.find((x) => x.includes("@")) || "").split("@")[1];
+				const u = this.getUser(p[1], true);
+				if (ip) u.ip = ip;
+				if (real && real !== "*") u.realHost = real;
+				if (ip || real) this.pushUser(u);
+				break;
+			}
+			case "379":
+				// RPL_WHOISMODES: ":is using modes +iwx +s ..."
+				w.modes = p[p.length - 1].replace(/^is using modes?\s*/i, "");
+				break;
+			case "671":
+				w.secure = true;
+				if (!/^is using a secure connection$/i.test(p[p.length - 1])) w.secureInfo = p[p.length - 1];
+				break;
+			case "276":
+				w.certfp = p[p.length - 1].replace(/^has client certificate fingerprint\s*/i, "");
+				break;
+			case "307":
+				w.registered = true;
+				break;
+			case "335":
+				w.bot = p[p.length - 1];
+				break;
+			case "344":
+				// RPL_WHOISCOUNTRY (UnrealIRCd): "<nick> <CC> :is connecting from <Country>"
+				w.country = p[p.length - 1].replace(/^is connecting from\s*/i, "") + (p.length > 3 ? ` (${p[2]})` : "");
+				break;
+			case "569":
+				// RPL_WHOISASN (UnrealIRCd): "<nick> <asn> :is connecting from AS<n> [<name>]"
+				w.asn = p[p.length - 1].replace(/^is connecting from\s*/i, "");
+				break;
+			case "310":
+			case "320":
+				w.extra = [...(w.extra || []), p[p.length - 1]];
+				break;
+			case "350":
+				// UnrealIRCd RPL_WHOISGATEWAY ("is connecting via a WebIRC gateway"): it only names Orivel's
+				// own server, so it's never shown.
+				break;
+			default:
+				// anything else the server includes, kept as it was sent — except gateway lines for guests
+				// (they name Orivel's own server, which is nothing a guest needs to see)
+				if (this.session.guest && /webirc|web irc|cgi:?irc|gateway/i.test(p.slice(2).join(" "))) break;
+				w.other = [...(w.other || []), p.slice(2).join(" ")].slice(0, 30);
+				break;
+			case "760":
+				// RPL_WHOISKEYVALUE <me> <Target> <Key> <Visibility> :<Value>
+				w.meta[p[2]] = p[4];
+				this.applyMetadata(p[1], p[2], p[4]);
+				break;
+		}
+		if (w.user) {
+			const ic = irccloudAvatar(w.user);
+			w.avatar = this.session.server.avatarUrl(w.meta.avatar || this.getUser(p[1])?.meta.avatar || ic);
+			w.irccloud = !!ic;
+		}
+	}
+
+	// ---------------- outgoing ----------------
+
+	/** /ns, /cs… typed in a channel or DM: that service's notices go to that window for a few seconds
+	 *  (kept open while it keeps answering, for long lists), not the status window. */
+	expectServiceReplies(service, buf) {
+		const routes = (this.serviceRoutes ||= new Map());
+		if (!buf || buf.type === "server") return routes.delete(this.fold(service));
+		routes.set(this.fold(service), { bufId: buf.id, until: Date.now() + 10_000 });
+	}
+
+	serviceReplyBuffer(nick) {
+		const key = this.fold(nick || "");
+		const r = this.serviceRoutes?.get(key);
+		if (!r) return null;
+		const buf = [...this.buffers.values()].find((b) => b.id === r.bufId);
+		if (!buf || Date.now() > r.until) {
+			this.serviceRoutes.delete(key);
+			return null;
+		}
+		r.until = Math.max(r.until, Date.now() + 3000);
+		return buf;
+	}
+
+	/** Send a PRIVMSG/NOTICE (handles multiline batches, splitting, replies, echo). */
+	sendMessage(buf, text, { command = "PRIVMSG", replyTo = null, tempId = null, action = false } = {}) {
+		if (!this.conn?.registered) {
+			this.info("Not connected", "error", buf);
+			return;
+		}
+		const target = buf.name;
+		// The message ends any typing here: a held-back "paused"/"done" mustn't follow it
+		clearTimeout(this.typingTimers?.get(buf.key));
+		this.typingTimers?.delete(buf.key);
+		// (a message isn't a typing notification: the 3 s still count from the last one actually sent)
+		if (this.lastTypingSent?.has(buf.key)) this.lastTypingSent.get(buf.key).state = "done";
+		const tags = {};
+		if (replyTo && this.conn.has("message-tags") && this.canSendTag("draft/reply")) tags["+draft/reply"] = replyTo;
+		const echo = this.conn.has("echo-message");
+		const label = () => {
+			if (!echo || !this.conn.has("labeled-response") || !tempId) return {};
+			const l = "L" + (++this.conn.labelCounter).toString(36);
+			this.labelToTemp.set(l, tempId);
+			setTimeout(() => this.labelToTemp.delete(l), 60_000).unref?.();
+			return { label: l };
+		};
+		const wrap = (t) => (action ? `\x01ACTION ${t}\x01` : t);
+		const lines = text.replace(/\r\n?/g, "\n").split("\n");
+		while (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+		const maxBytes = this.conn.maxTextBytes(command, target, this.selfMaskLength()) - (action ? 9 : 0);
+		const ml = this.conn.has("draft/multiline") ? parseMultiline(this.conn.caps.available.get("draft/multiline")) : null;
+
+		const sendLocal = (t, extraTags = {}) => {
+			if (echo) return;
+			this.addMessage(buf, {
+				type: action ? "action" : command === "NOTICE" ? "notice" : "message",
+				nick: this.nick,
+				text: t,
+				self: true,
+				replyTo: replyTo || undefined,
+				tempId,
+				...extraTags,
+			});
+		};
+
+		// draft/multiline limits (ircv3.net/specs/extensions/multiline): max-lines counts every line in the
+		// batch, the split (concat) ones too; max-bytes counts the text with one byte per joining newline.
+		const split = lines.map((line) => splitText(line, maxBytes));
+		const batchLines = split.reduce((n, parts) => n + parts.length, 0);
+		const totalBytes = Buffer.byteLength(lines.join("\n"));
+		if (lines.length > 1 && ml && !action && batchLines <= ml.maxLines && totalBytes <= ml.maxBytes) {
+			const ref = "ml" + ++this.multilineSeq;
+			this.conn.raw("BATCH", ["+" + ref, "draft/multiline", target], { ...tags, ...label() });
+			for (const parts of split) {
+				parts.forEach((part, i) => {
+					const t = { batch: ref };
+					if (i > 0) t["draft/multiline-concat"] = "";
+					this.conn.raw(command, [target, part], t);
+				});
+			}
+			this.conn.raw("BATCH", ["-" + ref]);
+			sendLocal(lines.join("\n"));
+			return;
+		}
+		let first = true;
+		for (const line of lines) {
+			for (const part of splitText(line, maxBytes)) {
+				if (!part && lines.length > 1) continue;
+				const t = first ? { ...tags, ...label() } : label();
+				this.conn.raw(command, [target, wrap(part)], Object.keys(t).length ? t : null);
+				sendLocal(part);
+				first = false;
+			}
+		}
+	}
+
+	selfMaskLength() {
+		const me = this.getUser(this.nick);
+		if (me?.user && me?.host) return this.nick.length + 1 + me.user.length + 1 + me.host.length;
+		return 0;
+	}
+
+	sendTyping(buf, state) {
+		if (!this.conn?.registered || !this.features().typing || buf.type === "server") return;
+		if (this.session.settings.sendTyping === false) return;
+		const now = Date.now();
+		const last = this.lastTypingSent.get(buf.key) || { state: "done", time: 0 };
+		this.typingTimers ||= new Map();
+		clearTimeout(this.typingTimers.get(buf.key)); // a newer state replaces one still waiting
+		this.typingTimers.delete(buf.key);
+		if (state === "active" && last.state === "active" && now - last.time < 3000) return;
+		if (state !== "active" && last.state === "done") return;
+		// No typing notification within 3 s of the previous one to the same target (MUST, ircv3.net/specs/
+		// client-tags/typing): a "paused"/"done" that comes sooner waits for the rest of the 3 s.
+		const wait = 3000 - (now - last.time);
+		if (wait > 0) {
+			const t = setTimeout(() => {
+				this.typingTimers.delete(buf.key);
+				if (this.conn?.registered) this.sendTypingNow(buf, state);
+			}, wait);
+			t.unref?.();
+			this.typingTimers.set(buf.key, t);
+			return;
+		}
+		this.sendTypingNow(buf, state);
+	}
+
+	sendTypingNow(buf, state) {
+		this.lastTypingSent.set(buf.key, { state, time: Date.now() });
+		this.conn.raw("TAGMSG", [buf.name], { "+typing": state });
+	}
+
+	sendReaction(buf, msgid, emoji, remove = false) {
+		if (!this.conn?.registered || !this.features().reactions) return;
+		const tags = { "+draft/reply": msgid };
+		tags[remove ? "+draft/unreact" : "+draft/react"] = emoji;
+		this.conn.raw("TAGMSG", [buf.name], tags);
+		if (!this.conn.has("echo-message")) this.applyReaction(msgid, this.nick, emoji, remove);
+	}
+
+	redact(buf, msgid, reason) {
+		if (!this.conn?.registered) return;
+		if (this.conn.has("draft/message-redaction")) {
+			this.conn.raw("REDACT", reason ? [buf.name, msgid, reason] : [buf.name, msgid]);
+			return;
+		}
+		// No server support. First our own copy (this also checks we're allowed to delete it)…
+		if (!this.applyRemoteDelete(buf, msgid, { nick: this.nick, tags: {} }, { local: true })) return { ok: false };
+		// …then everyone else on this Orivel installation who is on the same IRC network. Nothing goes over IRC.
+		const peers = this.session.server?.peerDelete?.(this, buf, msgid) || { candidates: 0, applied: 0, missing: 0, refused: 0 };
+		// Optional: also tell Orivel users on *other* installations, over IRC (network setting, off by default).
+		if (this.config.orivelSignals === true) this.sendDeleteSignal(buf, msgid);
+		return { ok: true, ...peers, overIrc: this.config.orivelSignals === true };
+	}
+
+	/**
+	 * Over-IRC delete signal for Orivel users elsewhere. An invisible tag is preferred, but some servers
+	 * (UnrealIRCd without a module for it) silently strip unknown tags, so the tag is only trusted once its
+	 * echo has come back; until then, and if it never does, a CTCP is sent ("CTCP ORIVEL" in other apps).
+	 */
+	sendDeleteSignal(buf, msgid) {
+		const conn = this.conn;
+		const ctcp = () => conn.raw("PRIVMSG", [buf.name, `\x01ORIVEL DELETE ${msgid}\x01`]);
+		const tagPossible = conn.has("message-tags") && this.canSendTag("+orivel/delete") && conn.orivelTagOk !== false;
+		if (tagPossible && conn.orivelTagOk === true) conn.raw("TAGMSG", [buf.name], { "+orivel/delete": msgid });
+		else if (tagPossible && conn.has("echo-message")) {
+			conn.raw("TAGMSG", [buf.name], { "+orivel/delete": msgid });
+			const probe = { msgid: String(msgid) };
+			probe.timer = setTimeout(() => {
+				if (conn.orivelTagProbe !== probe) return;
+				conn.orivelTagProbe = null;
+				conn.orivelTagOk = false; // stripped by the server
+				ctcp();
+			}, this.tagProbeMs ?? 3000);
+			probe.timer.unref?.();
+			conn.orivelTagProbe = probe;
+		} else ctcp();
+	}
+
+	/** The IRC network's own name (ISUPPORT NETWORK), remembered so it's known while disconnected. */
+	ircNetworkName() {
+		const live = this.conn?.isupport.get("NETWORK");
+		if (live && live !== this.config.ircNetwork) {
+			this.config.ircNetwork = live;
+			this.session.saveSoon?.();
+		}
+		return live || this.config.ircNetwork || null;
+	}
+
+	/**
+	 * Could `other` (another connection on this Orivel installation) be on the same IRC network?
+	 * Different connections often use different server addresses or ports, so the address alone
+	 * isn't enough. Known network names decide; if a name isn't known, the message ID does: server
+	 * message IDs are long and random, so a copy with the same ID is the same message.
+	 */
+	sameIrcNetwork(other, msgid = "") {
+		const a = this.ircNetworkName();
+		const b = other.ircNetworkName();
+		if (a && b) return a.toLowerCase() === b.toLowerCase();
+		if (String(this.config.host).toLowerCase() === String(other.config.host).toLowerCase() && Number(this.config.port) === Number(other.config.port)) return true;
+		return String(msgid).length >= 12;
+	}
+
+	/**
+	 * Someone on this Orivel installation deleted a message for everyone. Apply it to our copy if they
+	 * wrote it (same account when both are known, otherwise same nick) or are an operator of that channel.
+	 */
+	applyPeerDelete(msgid, by, { dryRun = false } = {}) {
+		const found = this.store.get(this.uid, this.id, String(msgid));
+		if (!found) return "missing";
+		const m = found.msg;
+		if (m.type === "hidden" || m.redacted) return "already";
+		const buf = this.buffers.get(found.buf);
+		const author =
+			by.account && m.account ? by.account.toLowerCase() === m.account.toLowerCase() : this.fold(m.nick || "") === this.fold(by.nick || "");
+		const op = by.op && !!by.channel && buf?.type === "channel" && this.fold(buf.name) === this.fold(by.channel);
+		if (!author && !op) return "refused";
+		if (dryRun) return "ok";
+		const res = this.store.mutate(this.uid, this.id, String(msgid), (x) => {
+			x.redacted = { by: by.nick, reason: null };
+			x.text = "";
+		});
+		if (res && buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+		return res ? "ok" : "missing";
+	}
+
+	/** Apply an edit to a stored message (ours or a peer's copy). Keeps earlier versions. */
+	applyEdit(found, text) {
+		const buf = this.buffers.get(found.buf);
+		const res = this.store.mutate(this.uid, this.id, String(found.msg.id), (x) => {
+			x.edits = [...(x.edits || []), { text: x.text, at: x.editedAt || x.time }].slice(-10);
+			x.text = text;
+			x.editedAt = Date.now();
+		});
+		if (res && buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+		return res;
+	}
+
+	/** Edit one of our own messages (here, and in other Orivel users' copies on the same IRC network). */
+	editOwn(msgid, text) {
+		const found = this.store.get(this.uid, this.id, String(msgid));
+		if (!found) return { ok: false, error: "That message isn't in your history any more" };
+		const m = found.msg;
+		if (!m.self || !["message", "action"].includes(m.type) || m.redacted) return { ok: false, error: "Only your own messages can be edited" };
+		if (m.text === text) return { ok: true, applied: 0, unchanged: true };
+		this.applyEdit(found, text);
+		const r = this.session.server.peerEdit?.(this, String(msgid), text) || { applied: 0 };
+		return { ok: true, applied: r.applied, candidates: r.candidates };
+	}
+
+	/** Another Orivel user on this IRC network edited their message: update our copy if it's theirs. */
+	applyPeerEdit(msgid, by, text) {
+		const found = this.store.get(this.uid, this.id, String(msgid));
+		if (!found) return "missing";
+		const m = found.msg;
+		if (m.redacted || m.type === "hidden" || !["message", "action"].includes(m.type)) return "refused";
+		const author = by.account && m.account ? by.account.toLowerCase() === m.account.toLowerCase() : this.fold(m.nick || "") === this.fold(by.nick || "");
+		if (!author) return "refused";
+		return this.applyEdit(found, text) ? "ok" : "missing";
+	}
+
+	/**
+	 * Another Orivel user (or our own echo) asked to delete a message for everyone. Only the person who
+	 * wrote it, or a channel operator at that moment, may do that; everything else is ignored.
+	 */
+	applyRemoteDelete(buf, msgid, msg, { history = false, local = false } = {}) {
+		const found = this.store.get(this.uid, this.id, String(msgid));
+		if (!found || found.buf !== buf.key) return false;
+		const m = found.msg;
+		if (m.type === "hidden" || m.redacted) return false;
+		const by = msg.nick;
+		const fromMe = local || this.isMe(by);
+		const account = msg.tags?.account;
+		const author = fromMe ? m.self : this.fold(m.nick || "") === this.fold(by || "") || (!!account && !!m.account && account === m.account);
+		const op = !history && !fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(by)) || "");
+		const opMe = fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(this.nick)) || "");
+		if (!author && !op && !opMe) return false;
+		const res = this.store.mutate(this.uid, this.id, String(msgid), (x) => {
+			x.redacted = { by, reason: null };
+			x.text = "";
+		});
+		if (res) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+		return !!res;
+	}
+
+	setMetadata(key, value, target = "*") {
+		if (target === "*") {
+			if (value) this.config.metadata[key] = value;
+			else delete this.config.metadata[key];
+			this.session.save();
+			const me = this.getUser(this.nick, true);
+			if (value) me.meta[key] = value;
+			else delete me.meta[key];
+			this.pushUser(me);
+			this.pushNetwork();
+			this.session.server?.peerMetadataChanged?.(this);
+		}
+		if (!this.conn?.registered || !this.conn.metadataCap) return false;
+		this.conn.raw("METADATA", value ? [target, "SET", key, value] : [target, "SET", key]);
+		return true;
+	}
+
+	/** WHOIS for the profile card: the reply is sent to browsers but not printed in a buffer. */
+	whois(nick) {
+		if (!this.conn?.registered || this.session.guestAllow?.("whois", 20, 60_000) === false) return;
+		this.silentWhois.add(this.fold(nick));
+		this.conn.raw("WHOIS", [nick, nick]);
+	}
+
+	listChannels(filter) {
+		if (!this.conn?.registered) return;
+		if (this.session.guestAllow?.("list", 3, 60_000) === false) return this.info("Channel list: wait a minute before asking again", "error");
+		this.chanlist = [];
+		this.conn.raw("LIST", filter ? [filter] : [">1"]);
+	}
+
+	/**
+	 * The user rearranged channels / DMs in the sidebar. `keys` is the new order; channels are also
+	 * joined in that order from now on.
+	 */
+	setBufferOrder(keys) {
+		if (!Array.isArray(keys)) return;
+		const order = [...new Set(keys.map((k) => String(k).slice(0, 200)))].filter((k) => k && k !== "*server*").slice(0, 1000);
+		this.config.bufferOrder = order;
+		const rank = (name) => {
+			const i = order.indexOf(this.fold(name));
+			return i === -1 ? Infinity : i;
+		};
+		this.config.autojoin = this.config.autojoin.map((n, i) => [n, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([n]) => n);
+		this.session.saveSoon?.();
+		this.pushNetwork();
+	}
+
+	updateConfig(patch) {
+		const sensitive = ["password"];
+		for (const [k, v] of Object.entries(patch)) {
+			if (k === "id" || k === "buffers" || k === "metadata" || k === "logFolder") continue;
+			if (sensitive.includes(k) && v === undefined) continue;
+			if (k === "sasl") {
+				this.config.sasl = {
+					mechanism: v.mechanism || "AUTO",
+					account: v.account || "",
+					password: v.password === undefined ? this.config.sasl?.password || "" : v.password,
+				};
+				continue;
+			}
+			this.config[k] = v;
+		}
+		if (!String(this.config.name || "").trim()) this.config.name = this.config.host;
+		this.compileIgnores();
+		this.session.save();
+		this.pushNetwork();
+	}
+
+	toJSON() {
+		return this.config;
+	}
+}
+
+function parseMultiline(value) {
+	const out = { maxBytes: 4096, maxLines: 24 };
+	for (const tok of (value || "").split(",")) {
+		const [k, v] = tok.split("=");
+		if (k === "max-bytes") out.maxBytes = parseInt(v, 10) || out.maxBytes;
+		if (k === "max-lines") out.maxLines = parseInt(v, 10) || out.maxLines;
+	}
+	return out;
+}
+
+/** 93784 → "1 day, 2 hours, 3 minutes, 4 seconds" (largest units first; zero units left out). */
+export function formatDuration(seconds) {
+	let s = Math.max(0, Math.floor(Number(seconds) || 0));
+	const parts = [];
+	for (const [n, unit] of [[86400, "day"], [3600, "hour"], [60, "minute"], [1, "second"]]) {
+		const v = Math.floor(s / n);
+		s -= v * n;
+		if (v) parts.push(`${v} ${unit}${v === 1 ? "" : "s"}`);
+	}
+	return parts.join(", ") || "0 seconds";
+}
+
+/** A readable line for a server reply that Orivel doesn't otherwise display. */
+export function replyText(msg, me = "") {
+	const p = [...(msg.params || [])];
+	if (/^\d{3}$/.test(msg.command) && p.length && p[0] === me) p.shift(); // our own nick
+	const when = (t) => new Date(parseInt(t, 10) * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+	switch (msg.command) {
+		case "352": {
+			// RPL_WHOREPLY <chan> <user> <host> <server> <nick> <flags> :<hops> <realname>
+			const [chan, user, host, server, nick, flags, last = ""] = p;
+			const real = last.replace(/^\d+\s*/, "");
+			return `${nick} (${user}@${host})${chan && chan !== "*" ? ` in ${chan}` : ""} · ${flags} · ${server}${real ? ` · ${real}` : ""}`;
+		}
+		case "354":
+			return p.join(" · ");
+		case "353":
+			return `${p[1]}: ${p[2] || ""}`;
+		case "324":
+			return `${p[0]} modes: ${p.slice(1).join(" ")}`;
+		case "329":
+			return `${p[0]} was created ${when(p[1])}`;
+		case "333":
+			return `${p[0]} topic set by ${p[1]} ${when(p[2])}`;
+		case "367":
+		case "346":
+		case "348":
+			return `${p[0]} ${{ 367: "ban", 346: "invite exception", 348: "ban exception" }[msg.command]}: ${p[1]}${p[2] ? ` (set by ${p[2]}${p[3] ? ` ${when(p[3])}` : ""})` : ""}`;
+		case "PONG":
+			return `PONG ${p[p.length - 1] || ""}`.trim();
+	}
+	return p.join(" ") || msg.command;
+}

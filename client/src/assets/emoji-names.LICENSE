@@ -1,0 +1,5 @@
+emoji-names.json is generated from the Unicode Consortium's emoji-test.txt (Emoji 18.0,
+https://unicode.org/Public/emoji/latest/emoji-test.txt): each emoji mapped to its CLDR short name.
+
+Copyright © 1991-2026 Unicode, Inc. Distributed under the Unicode License v3
+(https://www.unicode.org/license.txt), which permits use and redistribution with this notice.

@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the signed Orivel release feed
+After=network-online.target orivel.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/orivel update --check

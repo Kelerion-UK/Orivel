@@ -1,0 +1,11 @@
+# Does nothing until "feedUrl" (and "publicKeys") are set in /etc/orivel/update.json.
+[Unit]
+Description=Daily check for signed Orivel releases
+
+[Timer]
+OnCalendar=*-*-* 04:17
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

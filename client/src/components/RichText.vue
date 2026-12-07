@@ -1,0 +1,103 @@
+<script setup>
+import { computed } from "vue";
+import { renderModel, styleFor, findIPs, fold } from "../lib/format.js";
+import { hasEmoji, splitEmoji } from "../lib/emoji.js";
+import { state, setActive, openMedia, isImageUrl } from "../store.js";
+
+const props = defineProps({ text: { type: String, default: "" }, netId: String, nick: String });
+
+// IRC operators: IP addresses link to a lookup site (Network settings; empty = off)
+const ipLookup = computed(() => {
+	const net = state.networks[props.netId];
+	const tpl = net?.config?.ipLookupUrl ?? "https://ipinfo.io/{ip}";
+	return tpl && net?.oper ? tpl : null;
+});
+function withIPs(segs) {
+	if (!ipLookup.value) return segs;
+	const out = [];
+	for (const s of segs) {
+		if (s.type !== "text") {
+			out.push(s);
+			continue;
+		}
+		let last = 0;
+		for (const { index, ip } of findIPs(s.text)) {
+			if (index < last) continue;
+			if (index > last) out.push({ ...s, text: s.text.slice(last, index) });
+			out.push({ ...s, type: "ip", text: ip, href: ipLookup.value.replace("{ip}", ip) });
+			last = index + ip.length;
+		}
+		if (last < s.text.length) out.push({ ...s, text: s.text.slice(last) });
+	}
+	return out;
+}
+
+// Channels you're already in just open; anything else asks before joining
+function clickChannel(e, name) {
+	const open = Object.values(state.buffers).find((b) => b.netId === props.netId && b.type === "channel" && b.joined && fold(b.name) === fold(name));
+	if (open) return setActive(open.id);
+	state.ui.chanPrompt = { netId: props.netId, name, x: e.clientX, y: e.clientY };
+}
+
+// Emoji become their own pieces so hovering one shows its name (lib/tooltip.js, data-emoji)
+function withEmoji(segs) {
+	const out = [];
+	for (const s of segs) {
+		if (s.type !== "text" || !hasEmoji(s.text)) {
+			out.push(s);
+			continue;
+		}
+		for (const p of splitEmoji(s.text)) out.push(p.emoji ? { ...s, type: "emoji", text: p.text } : { ...s, text: p.text });
+	}
+	return out;
+}
+
+const segments = computed(() => withEmoji(nickSegments()));
+function nickSegments() {
+	const segs = withIPs(renderModel(props.text));
+	if (!props.nick) return segs;
+	// highlight our own nick in text
+	const re = new RegExp(`(^|[^\\w])(${props.nick.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?=$|[^\\w])`, "gi");
+	const out = [];
+	for (const s of segs) {
+		if (s.type !== "text") {
+			out.push(s);
+			continue;
+		}
+		let last = 0;
+		let m;
+		re.lastIndex = 0;
+		while ((m = re.exec(s.text))) {
+			const start = m.index + m[1].length;
+			if (start > last) out.push({ ...s, text: s.text.slice(last, start) });
+			out.push({ ...s, type: "mention", text: m[2] });
+			last = start + m[2].length;
+		}
+		if (last < s.text.length) out.push({ ...s, text: s.text.slice(last) });
+	}
+	return out;
+}
+
+// Without link previews (the public chat: they'd be fetched from the server's address) a link to an
+// image opens it in the media popup, loaded by the browser as a new tab would, instead of a new tab.
+// With previews on, the preview below is what opens it, so links are left alone (no double entries).
+// Ctrl/Cmd/Shift/middle-click still open it in a tab.
+const inlineImage = (href) => !state.server?.prefetch && isImageUrl(href);
+function openImageLink(e, href) {
+	if (!inlineImage(href) || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+	e.preventDefault();
+	openMedia(href, href, e.currentTarget);
+}
+</script>
+
+<template>
+	<template v-for="(s, i) in segments" :key="i"
+		><a v-if="s.type === 'url'" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :style="styleFor(s.style)" :data-lb-src="inlineImage(s.href) ? s.href : null" :data-lb-href="inlineImage(s.href) ? s.href : null" @click="openImageLink($event, s.href)">{{ s.text }}</a
+		><a v-else-if="s.type === 'ip'" class="ip-link" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :title="$t('Look up {ip}', { ip: s.text })" :style="styleFor(s.style)">{{ s.text }}</a
+		><span v-else-if="s.type === 'channel'" class="channel-link" :style="styleFor(s.style)" @click="clickChannel($event, s.text)">{{ s.text }}</span
+		><span v-else-if="s.type === 'mention'" class="mention">{{ s.text }}</span
+		><span v-else-if="s.type === 'emoji'" class="emo" :data-emoji="s.text" :style="styleFor(s.style)">{{ s.text }}</span
+		><span v-else-if="styleFor(s.style)" :style="styleFor(s.style)">{{ s.text }}</span
+		><template v-else>{{ s.text }}</template></template
+	>
+</template>

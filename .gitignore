@@ -1,0 +1,8 @@
+node_modules/
+client/dist/
+*.sqlite*
+.orivel/
+CLAUDE.local.md
+.env
+*.zip
+.aider*

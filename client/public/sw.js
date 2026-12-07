@@ -1,0 +1,59 @@
+// Service worker: lets Orivel be installed as an app and receive Web Push notifications
+// (sent by the server only when no Orivel tab is visible). Network-first; no offline cache.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener("push", (e) => {
+	let d = {};
+	try {
+		d = e.data ? e.data.json() : {};
+	} catch {
+		d = { title: "Orivel", body: e.data ? e.data.text() : "" };
+	}
+	// The unread count on the app's icon (Badging API: installed apps on iOS/iPadOS 16.4+, macOS,
+	// Windows and ChromeOS; Android shows a dot or count from the notifications instead).
+	if (Number.isInteger(d.badge) && self.navigator.setAppBadge) self.navigator.setAppBadge(d.badge).catch(() => {});
+	// Read on another device: take this conversation's notification down (Android's launcher dot goes
+	// with the last one). Nothing new is shown.
+	// A kind of message this version doesn't know (from a newer server): show nothing rather than a
+	// blank notification.
+	if (d.type && d.type !== "read") return;
+	if (d.type === "read") {
+		if (d.badge === 0 && self.navigator.clearAppBadge) self.navigator.clearAppBadge().catch(() => {});
+		e.waitUntil(self.registration.getNotifications(d.tag ? { tag: d.tag } : {}).then((list) => list.forEach((n) => n.close())));
+		return;
+	}
+	e.waitUntil(
+		self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+			// A visible tab already shows its own notification.
+			if (d.tag !== "orivel-test" && list.some((c) => c.visibilityState === "visible")) return;
+			return self.registration.showNotification(d.title || "Orivel", {
+				body: d.body || "",
+				tag: d.tag || undefined,
+				// Silent: sent while you're using Orivel on another device. It's there (and gives Android's
+				// launcher its dot) without a sound or buzz.
+				renotify: !!d.tag && !d.silent,
+				silent: !!d.silent,
+				icon: "/icon-192.png",
+				// Android draws the small status-bar badge from the alpha channel only, so it must be a silhouette.
+				badge: "/icon-monochrome-512.png",
+				timestamp: d.time || Date.now(),
+				data: { bufId: d.bufId || null },
+			});
+		}),
+	);
+});
+
+self.addEventListener("notificationclick", (e) => {
+	e.notification.close();
+	const target = e.notification.data && e.notification.data.bufId;
+	e.waitUntil(
+		self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+			for (const c of list) {
+				c.postMessage({ type: "open-buffer", bufId: target });
+				return c.focus();
+			}
+			return self.clients.openWindow(target ? "/#" + encodeURIComponent(target) : "/");
+		}),
+	);
+});

@@ -1,0 +1,6 @@
+[Unit]
+Description=Nightly Orivel backup (history, config, users, certificates)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/orivel backup

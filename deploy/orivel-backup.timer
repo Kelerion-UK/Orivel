@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Orivel backup (keeps the last 7 in the data directory's backups/ folder)
+
+[Timer]
+OnCalendar=*-*-* 03:41
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

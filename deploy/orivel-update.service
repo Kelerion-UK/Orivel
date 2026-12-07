@@ -1,0 +1,8 @@
+[Unit]
+Description=Install Orivel releases from the update inbox
+After=orivel.service
+
+[Service]
+Type=oneshot
+# Waits until each zip has stopped growing (an scp may still be running).
+ExecStart=/usr/local/bin/orivel update --inbox
