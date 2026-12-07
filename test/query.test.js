@@ -452,3 +452,72 @@ test("a DM follows its partner's nick change: renamed, watched under the new nic
 		await ircd.close();
 	}
 });
+
+test("channels you left stay left after a reconnect (their windows and history are kept)", async () => {
+	const { ircd, net } = await setup();
+	try {
+		const server = net.buffers.get("*server*");
+		handleCommand(net, server, "/join #stay", {});
+		handleCommand(net, server, "/join #leave", {});
+		await ircd.waitFor((m) => m.command === "JOIN" && /#leave/.test(m.params[0]));
+		ircd.send(":Kestrel!k@host JOIN #stay");
+		ircd.send(":Kestrel!k@host JOIN #leave");
+		await wait();
+		ircd.send(":Kestrel!k@host PART #leave :bye");
+		await wait();
+		assert.ok(net.buffers.has(net.fold("#leave")), "the window stays");
+		assert.deepEqual(net.config.parted, ["#leave"]);
+		// Reconnect: the server sees a new registration and JOINs
+		const joins = [];
+		const seen = ircd.received.length;
+		net.disconnect();
+		await wait(200);
+		net.connect();
+		await ircd.waitFor((m) => m.command === "CAP" && m.params[0] === "END");
+		await wait(400);
+		for (const m of ircd.received.slice(seen)) if (m.command === "JOIN") joins.push(...m.params[0].split(","));
+		assert.ok(joins.includes("#stay"), "rejoined: " + joins);
+		assert.ok(!joins.includes("#leave"), "not rejoined: " + joins);
+	} finally {
+		net.disconnect();
+		await ircd.close();
+	}
+});
+
+test("closing or leaving a channel updates the browser's copy of the lists; channel passwords stay apart", async () => {
+	const { ircd, net, events } = await setup();
+	try {
+		const server = net.buffers.get("*server*");
+		const lastNetwork = () => events.filter((e) => e.t === "network").pop()?.network?.config || events.filter((e) => e.t === "network").pop()?.network;
+		handleCommand(net, server, "/join #gone", {});
+		handleCommand(net, server, "/join #secret hunter2", {});
+		const j = await ircd.waitFor((m) => m.command === "JOIN" && m.params[0] === "#secret");
+		assert.equal(j.params[1], "hunter2", "the password is sent with its channel");
+		assert.equal(net.buffers.get(net.fold("#secret"))?.key, net.fold("#secret"), "the window keeps its identity");
+		ircd.send(":Kestrel!k@host JOIN #gone");
+		ircd.send(":Kestrel!k@host JOIN #secret");
+		await wait();
+		events.length = 0;
+		handleCommand(net, net.buffers.get(net.fold("#gone")), "/close", {});
+		await wait();
+		const n = events.filter((e) => e.t === "network").pop();
+		assert.ok(n, "the browser is sent the network again");
+		assert.ok(!JSON.stringify(n).includes("#gone"), "without the closed channel");
+		// Reconnect: only #secret has a password, and nobody gets their own name as one
+		const seen = ircd.received.length;
+		net.disconnect();
+		await wait(200);
+		net.connect();
+		await ircd.waitFor((m) => m.command === "CAP" && m.params[0] === "END");
+		await wait(400);
+		const rejoin = ircd.received.slice(seen).filter((m) => m.command === "JOIN");
+		const pairs = rejoin.flatMap((m) => { const c = m.params[0].split(","), k = (m.params[1] || "").split(","); return c.map((x, i) => [x, k[i] || ""]); });
+		assert.deepEqual(pairs.filter(([c]) => c === "#secret"), [["#secret", "hunter2"]]);
+		assert.ok(!pairs.some(([c, k]) => k && k === c.toLowerCase()), "no channel sent its own name as a password: " + JSON.stringify(pairs));
+		assert.ok(!pairs.some(([c]) => c === "#gone"), "a closed channel isn't rejoined");
+	} finally {
+		net.disconnect();
+		await ircd.close();
+	}
+});
+

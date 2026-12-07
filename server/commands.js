@@ -108,7 +108,12 @@ export function handleCommand(net, buf, input, opts = {}) {
 			if (connected && !conn.isChannel(name)) name = "#" + name;
 			if (newBufferError(name)) return true;
 			const b = net.ensureBuffer(name, "channel");
-			if (args[1]) b.key = args[1];
+			// The channel's password, remembered for rejoining (b.key is the window's own identity: never overwrite it)
+			if (args[1]) {
+				b.joinKey = args[1];
+				net.config.buffers[b.key] = { ...(net.config.buffers[b.key] || {}), joinKey: args[1] };
+				net.session.save();
+			}
 			raw("JOIN", args[1] ? [name, args[1]] : [name]);
 			net.session.focus?.(b, opts.ws);
 			return true;

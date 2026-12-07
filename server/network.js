@@ -362,8 +362,10 @@ export class Network {
 			const line = raw.trim();
 			if (line) handleCommand(this, this.buffers.get("*server*"), line.startsWith("/") ? line : "/" + line);
 		}
-		// Join in batches of channels (fewer lines, less flood).
-		const chans = [...this.buffers.values()].filter((b) => b.type === "channel").map((b) => ({ name: b.name, key: b.key || "" }));
+		// Join in batches of channels (fewer lines, less flood). Not the ones you left: their windows stay, with
+		// their history, but parting means "don't rejoin" (config.parted), including after a reconnect or restart.
+		const parted = new Set(this.config.parted.map((c) => this.fold(c)));
+		const chans = [...this.buffers.values()].filter((b) => b.type === "channel" && !parted.has(b.key)).map((b) => ({ name: b.name, key: b.joinKey || this.config.buffers[b.key]?.joinKey || "" }));
 		for (let i = 0; i < chans.length; i += 10) {
 			const group = chans.slice(i, i + 10);
 			const keys = group.map((c) => c.key);
@@ -563,6 +565,9 @@ export class Network {
 		delete this.config.buffers[b.key];
 		this.session.save();
 		this.session.broadcast({ t: "buffer-remove", netId: this.id, bufId: b.id });
+		// The browser's copy of the network (Settings → network → "Channels to join") must lose it too: saving that
+		// form with a stale list used to put a closed channel back on the auto-join list.
+		this.pushNetwork();
 	}
 
 	/**
@@ -1250,6 +1255,7 @@ export class Network {
 						this.config.autojoin.push(chan);
 						this.config.parted = this.config.parted.filter((c) => this.fold(c) !== buf.key);
 						this.session.save();
+						this.pushNetwork(); // keep the browser's copy of the lists current (network settings form)
 					}
 					this.pushBuffer(buf);
 					if (this.conn.hasAny("no-implicit-names", "draft/no-implicit-names")) this.conn.raw("NAMES", [chan]);
@@ -1273,6 +1279,7 @@ export class Network {
 					if (!this.config.parted.some((c) => this.fold(c) === buf.key)) this.config.parted.push(buf.name);
 					this.session.save();
 					this.pushBuffer(buf);
+					this.pushNetwork(); // the browser's copy of the lists (network settings form) changes too
 				} else {
 					buf.members.delete(this.fold(msg.nick));
 					this.session.broadcast({ t: "member-remove", netId: this.id, bufId: buf.id, nick: msg.nick });
