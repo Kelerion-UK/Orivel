@@ -73,7 +73,9 @@ git pull
 sudo ./deploy/install.sh
 ```
 
-The installer upgrades in place: your settings, users and history are kept. The new version is tested in a separate process first, then loaded into the running server. IRC connections stay open, and open browser tabs reload by themselves. If anything looks wrong afterwards, Orivel rolls back on its own; `sudo orivel rollback` does it by hand. Other ways to update (a folder or zip with `sudo orivel update`, an update inbox, signed releases) are covered in [Running an Orivel server](docs/administration.md#updates-without-disconnecting-anyone).
+Or download `orivel-X.Y.Z.zip` from [Releases](https://github.com/Kelerion-UK/Orivel/releases) (check it with its `.sha256` file) and run `sudo orivel update orivel-X.Y.Z.zip`.
+
+Either way, your settings, users and history are kept. The new version is tested in a separate process first, then loaded into the running server. IRC connections stay open, and open browser tabs reload by themselves. If anything looks wrong afterwards, Orivel rolls back on its own; `sudo orivel rollback` does it by hand. Other ways to update (a folder or zip with `sudo orivel update`, an update inbox, signed releases) are covered in [Running an Orivel server](docs/administration.md#updates-without-disconnecting-anyone).
 
 ## Settings
 
