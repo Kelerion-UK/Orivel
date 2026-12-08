@@ -285,6 +285,9 @@ export class Network {
 		this.conn.removeAllListeners();
 		this.bindEvents();
 		this.fixMemberPrefixes();
+		// Connections made by 1.5.4 or earlier after a restart never sent their MONITOR list (see onRegistered)
+		// (a re-send: only real changes are announced, not everyone already known to be online)
+		if (this.conn.registered && this.monitorSynced === undefined) this.syncMonitor({ keepSeen: true });
 	}
 
 	bindEvents() {
@@ -339,6 +342,8 @@ export class Network {
 			this.ircNetworkName(); // remember the network name
 			if (this.conn?.isupport?.has("CASEMAPPING")) this.syncCasemapping();
 			if (this.conn?.isupport?.has("PREFIX")) this.fixMemberPrefixes();
+			// 005 comes after 001, so on a fresh connection MONITOR support is only known now
+			if (this.conn?.registered && !this.monitorSynced) this.syncMonitor();
 			this.pushNetwork();
 		});
 		conn.on("registered", () => this.onRegistered());
@@ -372,7 +377,9 @@ export class Network {
 			const keys = group.map((c) => c.key);
 			this.conn.raw("JOIN", keys.some(Boolean) ? [group.map((c) => c.name).join(","), keys.join(",")] : [group.map((c) => c.name).join(",")]);
 		}
-		// Monitor people we have open queries with.
+		// Monitor the notify list and people we have open queries with. Usually ISUPPORT isn't known yet (it
+		// follows 001); then the "isupport" handler does it. It's known here only on a reconnect.
+		this.monitorSynced = false;
 		this.syncMonitor();
 		// Discover DMs we missed while disconnected.
 		if (this.conn.chathistoryCap) {
@@ -382,7 +389,7 @@ export class Network {
 		}
 	}
 
-	syncMonitor() {
+	syncMonitor({ keepSeen = false } = {}) {
 		if (!this.conn?.isupport.has("MONITOR")) return;
 		// The notify list comes first (if the server's MONITOR limit is reached, DMs lose out), then DMs.
 		const seen = new Set();
@@ -390,7 +397,8 @@ export class Network {
 			const k = this.fold(n);
 			return !seen.has(k) && seen.add(k);
 		});
-		this.notifySeen = new Map(); // what we've announced on this connection: folded nick -> online
+		if (!keepSeen || !this.notifySeen) this.notifySeen = new Map(); // what we've announced on this connection: folded nick -> online
+		this.monitorSynced = true;
 		this.conn.raw("MONITOR", ["C"]);
 		const max = parseInt(this.conn.isupport.get("MONITOR"), 10) || 100;
 		const list = nicks.slice(0, max);
