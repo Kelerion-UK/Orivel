@@ -315,6 +315,18 @@ const ircd = net.createServer((sock) => {
 
 	// ambient life in #orivel
 	const timers = [];
+	// DEMO_FLOOD=<per second>: a steady stream of lines into #ircv3 (in the background) and #orivel, like a busy
+	// opers' channel, to measure how the page copes with constant traffic
+	const flood = parseInt(process.env.DEMO_FLOOD, 10) || 0;
+	if (flood > 0) {
+		let n = 0;
+		const iv = setInterval(() => {
+			n++;
+			const chan = n % 3 ? "#ircv3" : "#orivel";
+			w(`@${t()};msgid=${mid()} :${mask("bob")} PRIVMSG ${chan} :flood line ${n}: someone joined #somewhere from 203.0.113.${n % 250} https://example.com/${n} 😂`);
+		}, 1000 / flood);
+		sock.on("close", () => clearInterval(iv));
+	}
 	timers.push(setTimeout(() => w(`@+typing=active :${mask("frank")} TAGMSG #orivel`), 4000));
 	timers.push(setTimeout(() => w(`@${t()};msgid=${mid()} :${mask("frank")} PRIVMSG #orivel :${nick}: welcome! right-click a conversation to pin or mute it 📌`), 9000));
 	// a DM from a stranger with a link: its preview waits for a click (loading it would tell them you'd seen it)

@@ -1,10 +1,12 @@
 <script setup>
 import { computed } from "vue";
-import { renderModel, styleFor, findIPs, fold } from "../lib/format.js";
+import { renderModel, styleFor, findIPs, fold, stripFormatting } from "../lib/format.js";
 import { hasEmoji, splitEmoji } from "../lib/emoji.js";
-import { state, setActive, openMedia, isImageUrl } from "../store.js";
+import { addons, addonNicks, withAddonNicks } from "../lib/addons.js";
+import { state, setActive, openMedia, isImageUrl, openUserMenu } from "../store.js";
 
-const props = defineProps({ text: { type: String, default: "" }, netId: String, nick: String });
+// sender/bufferName: who sent this line and where (for optional add-ons, lib/addons.js)
+const props = defineProps({ text: { type: String, default: "" }, netId: String, nick: String, sender: String, bufferName: String });
 
 // IRC operators: IP addresses link to a lookup site (Network settings; empty = off)
 const ipLookup = computed(() => {
@@ -52,7 +54,15 @@ function withEmoji(segs) {
 	return out;
 }
 
-const segments = computed(() => withEmoji(nickSegments()));
+// Nicks that installation add-ons mark in this line get a nick menu (lib/addons.js; none in a plain install)
+const addonMarks = computed(() => (addons.length && props.sender ? addonNicks({ text: stripFormatting(props.text), sender: props.sender, bufferName: props.bufferName }) : []));
+const segments = computed(() => withEmoji(withAddonNicks(nickSegments(), addonMarks.value)));
+function addonNickMenu(e, s) {
+	openUserMenu(e, props.netId, s.text, undefined, s.extra);
+}
+function addonNickCard(e, s) {
+	state.ui.userCard = { netId: props.netId, nick: s.text, x: e.clientX, y: e.clientY };
+}
 function nickSegments() {
 	const segs = withIPs(renderModel(props.text));
 	if (!props.nick) return segs;
@@ -96,6 +106,7 @@ function openImageLink(e, href) {
 		><a v-else-if="s.type === 'ip'" class="ip-link" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :title="$t('Look up {ip}', { ip: s.text })" :style="styleFor(s.style)">{{ s.text }}</a
 		><span v-else-if="s.type === 'channel'" class="channel-link" :style="styleFor(s.style)" @click="clickChannel($event, s.text)">{{ s.text }}</span
 		><span v-else-if="s.type === 'mention'" class="mention">{{ s.text }}</span
+		><span v-else-if="s.type === 'addon-nick'" class="msg-nick addon-nick" :style="styleFor(s.style)" @click.stop="addonNickCard($event, s)" @contextmenu="addonNickMenu($event, s)">{{ s.text }}</span
 		><span v-else-if="s.type === 'emoji'" class="emo" :data-emoji="s.text" :style="styleFor(s.style)">{{ s.text }}</span
 		><span v-else-if="styleFor(s.style)" :style="styleFor(s.style)">{{ s.text }}</span
 		><template v-else>{{ s.text }}</template></template

@@ -217,7 +217,7 @@ function openUser(e) {
 				<template v-if="actionInHead"></template>
 				<template v-else-if="msg.redacted">{{ msg.redacted.by && msg.redacted.by !== msg.nick ? $t("message deleted by {nick}", { nick: msg.redacted.by }) : $t("message deleted") }}{{ msg.redacted.reason ? `: ${msg.redacted.reason}` : "" }}</template>
 				<template v-else>
-					<span v-if="inlineActionNick" class="msg-nick action-nick" :style="nickStyle">* {{ displayName || msg.nick }}</span>{{ inlineActionNick ? " " : "" }}<RichText :text="msg.text" :net-id="buffer.netId" :nick="msg.self ? null : net?.nick" /><span v-if="msg.editedAt && !actionInHead" class="edited-mark" :title="editedTitle"> {{ $t("(edited)") }}</span>
+					<span v-if="inlineActionNick" class="msg-nick action-nick" :style="nickStyle">* {{ displayName || msg.nick }}</span>{{ inlineActionNick ? " " : "" }}<RichText :text="msg.text" :net-id="buffer.netId" :nick="msg.self ? null : net?.nick" :sender="msg.nick" :buffer-name="buffer.name" /><span v-if="msg.editedAt && !actionInHead" class="edited-mark" :title="editedTitle"> {{ $t("(edited)") }}</span>
 				</template>
 				<span v-if="msg.failed" class="faint" style="font-size: 0.78em"> {{ $t("— not confirmed by server") }}</span>
 			</div>

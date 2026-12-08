@@ -7,6 +7,7 @@ import { handleCommand } from "./commands.js";
 import { globToRegExp } from "./util.js";
 import { makeCasefold } from "./irc/parser.js";
 import nodeNet from "node:net";
+import { channelMessage } from "./addons.js";
 
 const HISTORY_LIMIT = 200;
 const IRCCLOUD_IDENT = /^~?[us]id(\d+)$/;
@@ -1190,6 +1191,8 @@ export class Network {
 					statusmsg,
 				});
 				if (!history) this.clearTyping(buf, msg.nick);
+				if (!history && buf.type === "channel")
+					channelMessage({ net: this, buffer: buf, nick: msg.nick, user: msg.user, host: msg.host, type, text });
 				return;
 			}
 			case "TAGMSG": {
@@ -1338,18 +1341,7 @@ export class Network {
 				// Rename the query buffer if any
 				// Only seen when we share a channel: UnrealIRCd sends NICK to common channels, and MONITOR
 				// says just "old nick offline" / "new nick online" (src/modules/monitor.c, nick.c).
-				const q = this.buffers.get(oldKey);
-				if (q && q.type === "query" && oldKey !== newKey) {
-					emit(q, { type: "nick", nick: msg.nick, text: newNick });
-					if (!this.buffers.has(newKey)) {
-						this.renameBuffer(q, newNick);
-						// Watch the new nick for the window's presence; the old one only if it's on the notify list
-						if (this.conn?.registered && this.conn.isupport.has("MONITOR")) {
-							this.conn.raw("MONITOR", ["+", newNick]);
-							if (!this.isOnNotify(msg.nick)) this.conn.raw("MONITOR", ["-", msg.nick]);
-						}
-					} else emit(this.buffers.get(newKey), { type: "nick", nick: msg.nick, text: newNick }); // both windows say so
-				}
+				this.followQueryNick(msg.nick, newNick, emit);
 				if (this.isMe(newNick)) {
 					this.emitServerNickChange(msg.nick, newNick);
 					this.pushNetwork();
@@ -1442,6 +1434,27 @@ export class Network {
 
 	emitServerNickChange(from, to) {
 		this.info(`You are now known as ${to}`);
+	}
+
+	/**
+	 * The person in the DM with oldNick is now newNick: the window follows them (or, if a window for the new nick
+	 * is already open, both say so). Also used by installation add-ons that learn of a nick change some other way.
+	 */
+	followQueryNick(oldNick, newNick, emit = (buf, m) => this.addMessage(buf, { time: Date.now(), ...m })) {
+		const oldKey = this.fold(oldNick);
+		const newKey = this.fold(newNick);
+		const q = this.buffers.get(oldKey);
+		if (!q || q.type !== "query" || oldKey === newKey) return false;
+		emit(q, { type: "nick", nick: oldNick, text: newNick });
+		if (!this.buffers.has(newKey)) {
+			this.renameBuffer(q, newNick);
+			// Watch the new nick for the window's presence; the old one only if it's on the notify list
+			if (this.conn?.registered && this.conn.isupport.has("MONITOR")) {
+				this.conn.raw("MONITOR", ["+", newNick]);
+				if (!this.isOnNotify(oldNick)) this.conn.raw("MONITOR", ["-", oldNick]);
+			}
+		} else emit(this.buffers.get(newKey), { type: "nick", nick: oldNick, text: newNick }); // both windows say so
+		return true;
 	}
 
 	renameBuffer(buf, newName) {
