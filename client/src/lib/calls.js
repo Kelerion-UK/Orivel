@@ -69,7 +69,13 @@ function stopTone() {
 	tone = null;
 }
 
+/** Take the "X is calling" notification down once the call is answered, declined or over. */
+function clearCallNotice() {
+	navigator.serviceWorker?.ready?.then((r) => r.getNotifications({ tag: "orivel-call" }).then((l) => l.forEach((n) => n.close()))).catch(() => {});
+}
+
 function cleanup() {
+	clearCallNotice();
 	clearTimeout(ringTimer);
 	clearTimeout(dropTimer);
 	stopTone();
@@ -189,6 +195,7 @@ export async function acceptCall(withVideo = true) {
 	const id = call.id;
 	call.video = call.offeredVideo && withVideo && videoSupported();
 	call.status = "connecting";
+	clearCallNotice();
 	clearTimeout(ringTimer);
 	stopTone();
 	try {
@@ -255,7 +262,7 @@ export function onCallSignal(m) {
 		ringTimer = setTimeout(() => call.id === s.id && call.status === "ringing" && (signal(m.from, m.netId, { id: s.id, k: "decline", reason: "timeout" }), finish(t("Missed call from {name}", { name: m.from }))), 45000);
 		if (document.hidden && state.prefs.notifyDesktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
 			try {
-				new Notification(t("{name} is calling", { name: m.from }), { tag: "orivel-call", requireInteraction: true });
+				new Notification(call.offeredVideo ? t("{name} is video calling", { name: m.from }) : t("{name} is calling", { name: m.from }), { tag: "orivel-call", requireInteraction: true });
 			} catch {}
 		}
 		return;

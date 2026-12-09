@@ -230,6 +230,50 @@ export class UserSession {
 		}
 		this.send(ws, this.initPayload());
 		if (!this.settings.autoAway) this.clearOldAutoAway();
+		// A call that came in while no window was open (and pushed a notification to the phone): ring now.
+		const pc = this.pendingCall;
+		this.pendingCall = null;
+		if (pc && pc.until > Date.now()) this.send(ws, pc.msg);
+	}
+
+	/** May this person ring you? Same rule as the browser's Settings → Voice calls, so a push never shows a call it would decline. */
+	callWelcome(net, from) {
+		const who = this.settings.client?.callsFrom || "known";
+		if (who === "everyone") return true;
+		if (who === "nobody") return false;
+		return (this.settings.callAllow || []).some((e) => e.net === net.id && net.fold(e.nick) === net.fold(from));
+	}
+
+	/**
+	 * A call offer for this user. Open windows get it over the socket. With none open it is kept for a minute (the
+	 * first window to connect rings), and phones with notifications get a push, unless a window is on screen.
+	 */
+	callIncoming(net, from, account, signal, ringSeconds = 45) {
+		const msg = { t: "call-signal", netId: net.id, from, account, signal };
+		const video = /^m=video /m.test(signal.sdp || "");
+		if (!this.sockets.size && this.callWelcome(net, from)) this.pendingCall = { msg, until: Date.now() + ringSeconds * 1000 };
+		this.broadcast(msg);
+		const now = Date.now();
+		if (!(this.data.push || []).length || this.settings.pushEnabled === false || !this.callWelcome(net, from)) return;
+		if ([...this.sockets].some((ws) => this.inUse(ws, now))) return; // the window in use shows its own call bar
+		const named = this.settings.pushPreview !== false;
+		(this.callPushed ||= new Set()).add(signal.id);
+		if (this.callPushed.size > 20) this.callPushed.delete(this.callPushed.values().next().value);
+		this.server.push?.(this, {
+			title: named ? (video ? `${from} is video calling` : `${from} is calling`) : "Incoming call",
+			body: video ? "Open Orivel to answer the video call" : "Open Orivel to answer",
+			tag: "orivel-call",
+			call: true,
+			bufId: net.getBuffer?.(from)?.id || null,
+			network: net.config?.name,
+			time: now,
+		}, { urgency: "high", ttl: ringSeconds });
+	}
+
+	/** The call with this id is answered, declined or over: nothing left to ring, and take the notification down. */
+	callSettled(id) {
+		if (this.pendingCall?.msg.signal.id === id) this.pendingCall = null;
+		if (this.callPushed?.delete(id) && (this.data.push || []).length) this.server.push?.(this, { type: "read", tag: "orivel-call", badge: this.badgeCount() }, { urgency: "normal", ttl: 60 });
 	}
 
 	detach(ws) {

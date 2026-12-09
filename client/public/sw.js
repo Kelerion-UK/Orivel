@@ -26,13 +26,16 @@ self.addEventListener("push", (e) => {
 	e.waitUntil(
 		self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
 			// A visible tab already shows its own notification.
-			if (d.tag !== "orivel-test" && list.some((c) => c.visibilityState === "visible")) return;
+			if (d.tag !== "orivel-test" && !d.call && list.some((c) => c.visibilityState === "visible")) return;
 			return self.registration.showNotification(d.title || "Orivel", {
 				body: d.body || "",
 				tag: d.tag || undefined,
 				// Silent: sent while you're using Orivel on another device. It's there (and gives Android's
 				// launcher its dot) without a sound or buzz.
 				renotify: !!d.tag && !d.silent,
+				// An incoming call stays up until it's dealt with, and buzzes like a call.
+				requireInteraction: !!d.call,
+				vibrate: d.call ? [400, 200, 400, 200, 400] : undefined,
 				silent: !!d.silent,
 				icon: "/icon-192.png",
 				// Android draws the small status-bar badge from the alpha channel only, so it must be a silhouette.

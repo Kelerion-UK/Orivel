@@ -76,9 +76,12 @@ export function relaySignal(server, fromSession, fromNet, to, rawSignal) {
 			if (net.conn?.registered && net.fold(net.nick || "") === want && net.sameIrcNetwork(fromNet)) target = net;
 		}
 	}
+	if (!isOffer) fromSession.callSettled?.(signal.id);
 	if (!target) return signal.k === "offer" ? { ok: false, error: `${to} isn't using this Orivel server (or isn't online): they can't be called from here` } : { ok: true };
 	if (isOffer && !accountOf(target)) return { ok: false, error: `${to} isn't a registered nick, so they can't be called` };
 	if (target.isIgnored({ nick: fromNet.nick })) return { ok: true };
-	target.session.broadcast({ t: "call-signal", netId: target.id, from: fromNet.nick, account: accountOf(fromNet), signal });
+	if (!isOffer) target.session.callSettled?.(signal.id);
+	if (isOffer && target.session.callIncoming) target.session.callIncoming(target, fromNet.nick, accountOf(fromNet), signal, callsConfig(server.config).ringSeconds);
+	else target.session.broadcast({ t: "call-signal", netId: target.id, from: fromNet.nick, account: accountOf(fromNet), signal });
 	return { ok: true };
 }

@@ -1138,13 +1138,13 @@ export class OrivelServer {
 	}
 
 	/** Web Push to a user's devices; forgets subscriptions the push service says are gone. */
-	async push(session, data, { only, urgency } = {}) {
+	async push(session, data, { only, urgency, ttl } = {}) {
 		if (this.config.push === false) return [];
 		const subs = (session.data.push || []).filter((x) => !only || x.endpoint === only);
 		const subject = /^https:/.test(this.config.publicUrl || "") ? this.config.publicUrl : "mailto:orivel@" + (this.config.publicUrl ? new URL(this.config.publicUrl).hostname : "localhost");
 		const results = await Promise.all(
 			// A device with its sound off gets its notifications silently (still shown, still badged).
-			subs.map((sub) => sendPush(sub, sub.noSound && !data.type ? { ...data, silent: true } : data, { vapid: this.vapidKeys(), subject, ...(urgency ? { urgency } : {}), allowPrivate: !!this.config.push?.allowPrivate, ca: this.pushCA }).then((r) => ({ ...r, endpoint: sub.endpoint }))),
+			subs.map((sub) => sendPush(sub, sub.noSound && !data.type ? { ...data, silent: true } : data, { vapid: this.vapidKeys(), subject, ...(urgency ? { urgency } : {}), ...(ttl ? { ttl } : {}), allowPrivate: !!this.config.push?.allowPrivate, ca: this.pushCA }).then((r) => ({ ...r, endpoint: sub.endpoint }))),
 		);
 		const gone = new Set(results.filter((r) => r.gone).map((r) => r.endpoint));
 		if (gone.size) {

@@ -145,3 +145,43 @@ test("video is its own switch: off unless config calls.video", () => {
 	assert.equal(iceFor(server.config, "ann").video, true);
 	assert.equal(callsConfig({ calls: { video: true, videoKbps: 99999 } }).videoKbps, 2500, "bitrate is capped");
 });
+
+test("an incoming call is pushed to phones when no window is on screen, kept for the first window to open, and taken down when over", async () => {
+	const pushes = [];
+	const server = { config, sessions: new Map(), push: async (s, data, opts) => pushes.push({ data, opts }) };
+	const mk = (settings = {}) => {
+		const s = Object.create(UserSession.prototype);
+		Object.assign(s, { server, sockets: new Set(), data: { push: [{ endpoint: "https://push.example/x" }] }, settings, networks: new Map(), badgeCount: () => 0, got: [], broadcast(e) { this.got.push(e); } });
+		return s;
+	};
+	const net = { id: "n1", fold: (x) => x.toLowerCase(), getBuffer: () => ({ id: "buf1" }), config: { name: "Net" } };
+	const offer = { id: "abcdef123456", k: "offer", sdp: SDP + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n" };
+
+	let s = mk({ callAllow: [{ net: "n1", nick: "Ann" }], client: { callsFrom: "known" } });
+	s.callIncoming(net, "ann", "ann", offer, 45);
+	assert.equal(pushes.length, 1);
+	assert.match(pushes[0].data.title, /ann is video calling/);
+	assert.equal(pushes[0].data.call, true);
+	assert.equal(pushes[0].opts.ttl, 45, "a stale call isn't delivered later");
+	assert.equal(s.pendingCall.msg.signal.id, offer.id, "kept for the first window");
+	const ws = { readyState: 1, sent: [] };
+	Object.assign(s, { initPayload: () => ({ t: "init" }), clearOldAutoAway() {}, send: (w, o) => w.sent.push(o) });
+	s.attach(ws, "1.2.3.4");
+	assert.deepEqual(ws.sent.map((o) => o.t), ["init", "call-signal"]);
+	assert.equal(s.pendingCall, null, "only the first window rings");
+	s.callSettled(offer.id);
+	assert.equal(pushes.at(-1).data.type, "read", "the notification comes down");
+
+	pushes.length = 0;
+	s = mk({ client: { callsFrom: "nobody" } });
+	s.callIncoming(net, "ann", "ann", offer, 45);
+	assert.equal(pushes.length + (s.pendingCall ? 1 : 0), 0, "calls you don't accept make no notification");
+	s = mk({ client: { callsFrom: "everyone" }, pushPreview: false });
+	s.callIncoming(net, "ann", "ann", { ...offer, sdp: SDP }, 45);
+	assert.equal(pushes[0].data.title, "Incoming call", "no name when previews are off");
+	pushes.length = 0;
+	s = mk({ client: { callsFrom: "everyone" } });
+	s.sockets.add({ readyState: 1, hidden: false, focused: true, seenAt: Date.now() });
+	s.callIncoming(net, "ann", "ann", offer, 45);
+	assert.equal(pushes.length, 0, "a window on screen shows the call itself");
+});
