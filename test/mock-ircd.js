@@ -107,7 +107,7 @@ export class MockIrcd {
 		}
 		if (m.command === "CAP" && m.params[0] === "END") {
 			w(`${S} 001 ${state.nick} :Welcome to the mock network`);
-			w(`${S} 005 ${state.nick} CASEMAPPING=${this.casemapping || "rfc1459"} CHANTYPES=# PREFIX=${this.prefix || "(ov)@+"} CHANMODES=b,k,l,imnst MONITOR=100 WHOX BOT=B CHATHISTORY=100 :are supported`);
+			w(`${S} 005 ${state.nick} CASEMAPPING=${this.casemapping || "rfc1459"} CHANTYPES=# PREFIX=${this.prefix || "(ov)@+"} CHANMODES=b,k,l,imnst MONITOR=100 WHOX BOT=B CHATHISTORY=100${this.networkName ? " NETWORK=" + this.networkName : ""} :are supported`);
 			w(`${S} 376 ${state.nick} :End of MOTD`);
 		}
 	}

@@ -288,6 +288,9 @@ export class Network {
 		// Connections made by 1.5.4 or earlier after a restart never sent their MONITOR list (see onRegistered)
 		// (a re-send: only real changes are announced, not everyone already known to be online)
 		if (this.conn.registered && this.monitorSynced === undefined) this.syncMonitor({ keepSeen: true });
+		// Guests connected by 1.5.8 or earlier: their saved avatar and notify list were looked up too early (see
+		// restoreGuestProfile). Their notify key lacks the network name, which is how this recognises them.
+		if (this.session.guest && this.guestAccount() && this.notifyAccount && !this.notifyAccount.includes("\0")) this.restoreGuestProfile({ force: true });
 	}
 
 	bindEvents() {
@@ -344,6 +347,7 @@ export class Network {
 			if (this.conn?.isupport?.has("PREFIX")) this.fixMemberPrefixes();
 			// 005 comes after 001, so on a fresh connection MONITOR support is only known now
 			if (this.conn?.registered && !this.monitorSynced) this.syncMonitor();
+			if (this.guestRestorePending) this.restoreGuestProfile(); // …and so is the network name (see there)
 			this.pushNetwork();
 		});
 		conn.on("registered", () => this.onRegistered());
@@ -357,6 +361,7 @@ export class Network {
 
 	onRegistered() {
 		this.setStatus("connected");
+		this.welcomeOver = false; // until 376/422 (see restoreGuestProfile)
 		const me = this.getUser(this.nick, true);
 		me.self = true;
 		this.conn.raw("MODE", [this.nick]);
@@ -517,6 +522,23 @@ export class Network {
 		if (!this.session.guest) return;
 		// SASL logs in before registration completes; publish once we're registered.
 		if (!this.conn?.registered) return void this.conn?.once("registered", () => this.onLoggedIn());
+		this.restoreGuestProfile();
+	}
+
+	/**
+	 * The avatar and notify list a guest kept for this account are filed under the account AND the IRC network's
+	 * name (ISUPPORT NETWORK). That arrives in 005, after 001 ("registered"), so on a fresh connection the lookup
+	 * has to wait for it; looking up too early used the server's hostname instead and found nothing, so a guest's
+	 * saved avatar and notify list never came back. `force` = the welcome burst ended (376/422) and there's still
+	 * no NETWORK: a server that doesn't send one, so the hostname is the right key after all.
+	 */
+	restoreGuestProfile({ force = false } = {}) {
+		if (!this.session.guest || !this.conn?.registered || !this.guestAccount()) return;
+		if (!this.ircNetworkName() && !force && !this.welcomeOver) {
+			this.guestRestorePending = true;
+			return;
+		}
+		this.guestRestorePending = false;
 		this.loadGuestNotify();
 		if (this.config.metadata?.avatar) return;
 		const url = this.session.server?.storedAvatar?.(this);
@@ -536,8 +558,9 @@ export class Network {
 	 */
 	loadGuestNotify() {
 		const account = this.guestAccount();
-		if (account === (this.notifyAccount || null)) return;
-		this.notifyAccount = account;
+		const key = account ? account + "\0" + (this.ircNetworkName() || this.config.host) : null;
+		if (key === (this.notifyAccount || null)) return;
+		this.notifyAccount = key;
 		this.config.notify = account ? this.session.server?.loadGuestNotify?.(this) || [] : [];
 		this.pushNetwork();
 		if (this.conn?.registered) this.syncMonitor();
@@ -1661,6 +1684,10 @@ export class Network {
 		const n = msg.command;
 		const server = this.buffers.get("*server*");
 		const rest = p.slice(1);
+		if (n === "422") {
+			this.welcomeOver = true; // no MOTD: the welcome burst is over
+			if (this.guestRestorePending) this.restoreGuestProfile({ force: true });
+		}
 		switch (n) {
 			case "001":
 			case "002":
@@ -1677,6 +1704,10 @@ export class Network {
 			case "375":
 			case "372":
 			case "376":
+				if (n === "376") {
+					this.welcomeOver = true;
+					if (this.guestRestorePending) this.restoreGuestProfile({ force: true });
+				}
 				emit(server, { type: "motd", text: rest[rest.length - 1].replace(/^- ?/, "") });
 				return;
 			case "221": // RPL_UMODEIS
