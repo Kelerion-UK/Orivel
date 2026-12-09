@@ -16,6 +16,7 @@ import { TextLogWriter } from "./textlog.js";
 import { rateOk, safeFetch, deviceLabel, setFetchName } from "./util.js";
 import { HOT_ABI } from "./abi.js";
 import { GuestSession, guestConfig, ipBucket, ipSite, makeGuestNick } from "./guest.js";
+import { Transcriber, sttReady } from "./transcribe.js";
 import { loadVapid, sendPush, checkEndpoint } from "./push.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -319,6 +320,7 @@ export class OrivelServer {
 			uploads: !!this.config.uploads?.enabled,
 			avatarUploads: !!this.config.uploads?.enabled, // guests: see GuestSession.initPayload
 			voiceNotes: !!this.config.voiceNotes, // microphone button in the message box (needs uploads; HTTPS in the browser)
+			speechToText: sttReady(this.config), // voice notes can be turned into text (Settings → Chat); accounts only
 			prefetch: !!this.config.prefetch?.enabled,
 			mediaMaxMB: this.mediaCapMB(),
 			thumbnails: !!this.config.thumbnails,
@@ -515,6 +517,7 @@ export class OrivelServer {
 				return json(res, auth ? 200 : 401, auth ? { user: auth.session.username, title: this.config.title || null, name: this.appName() } : { error: "unauthorized", title: this.config.title || null, name: this.appName() });
 			}
 			if (p === "/api/upload" && req.method === "POST") return await this.apiUpload(req, res);
+			if (p === "/api/transcribe" && req.method === "POST") return await this.apiTranscribe(req, res);
 			if (p === "/api/avatar" && req.method === "POST") return await this.apiAvatar(req, res, url);
 			if (p === "/api/preview") return await this.apiPreview(req, res, url);
 			if (p === "/img") return await this.imageProxy(req, res, url);
@@ -725,6 +728,20 @@ export class OrivelServer {
 		}
 		res.setHeader("Set-Cookie", ["orivel_token=; Path=/; HttpOnly; Max-Age=0", "lumen_token=; Path=/; HttpOnly; Max-Age=0"]);
 		json(res, 200, { ok: true });
+	}
+
+	/** POST a recording, get {text}: the audio is not kept. Accounts only (it costs CPU); one at a time per user. */
+	async apiTranscribe(req, res) {
+		const auth = this.sessionFromRequest(req);
+		if (!auth || !this.sameOrigin(req)) return json(res, 401, { error: "unauthorized" });
+		if (auth.session.guest || !sttReady(this.config)) return json(res, 403, { error: "Speech to text isn't available here" });
+		const body = await readBody(req, (this.config.uploads?.maxSizeMB || 25) * 1024 * 1024);
+		this.transcriber ||= new Transcriber(() => this.config);
+		try {
+			json(res, 200, { text: await this.transcriber.transcribe(body, auth.session.username) });
+		} catch (e) {
+			json(res, e.status || 500, { error: e.message });
+		}
 	}
 
 	async apiUpload(req, res) {

@@ -83,6 +83,9 @@
 		"allowCustomCSS": true
 	},
 	"voiceNotes": false,
+	"speechToText": {
+		"enabled": false
+	},
 	"thumbnails": false,
 	"securityCheck": true,
 	"guest": {

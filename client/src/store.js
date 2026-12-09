@@ -38,6 +38,7 @@ export const DEFAULT_PREFS = {
 	nickColorOverrides: {}, // folded nick -> "#rrggbb": your own pick for someone (right-click → Colour); yours only
 	showDisplayNames: true,
 	showTyping: true,
+	voiceMode: "link", // what a voice note becomes: "link" (the recording, as an audio link) or "text" (speech to text, where the server offers it)
 	enterSends: true,
 	autocorrect: true, // "Did you mean …?" before sending a likely typo (commands, services, nicks, channels)
 	predictive: "off", // word suggestions: "strip" (3 above the box), "inline" or "off". Per device: see DEVICE_PREFS
@@ -992,6 +993,14 @@ export async function uploadAvatarFile(file, netId) {
 	const j = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(j.error || t("Upload failed"));
 	return j;
+}
+
+/** Speech to text: the recording goes to the server, the words come back; the audio itself is not kept. */
+export async function transcribeFile(file) {
+	const r = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || t("Couldn't turn that into text"));
+	return j.text || "";
 }
 
 export async function uploadFile(file) {

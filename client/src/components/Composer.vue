@@ -1,7 +1,7 @@
 <script setup>
 import { t, tn } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { state, sendText, send, getUser, uploadFile, toast, request, predictor, ensureDictionary } from "../store.js";
+import { state, sendText, send, getUser, uploadFile, transcribeFile, toast, request, predictor, ensureDictionary } from "../store.js";
 import { applySuggestion } from "../lib/predict.js";
 import { fold, stripFormatting, nickColor, nickStyle } from "../lib/format.js";
 import { searchEmoji, replaceShortcodes } from "../lib/emoji.js";
@@ -519,7 +519,9 @@ async function toggleRecording() {
 		rec = null;
 		if (!wanted || !chunks.length) return;
 		const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
-		await handleFiles([new File(chunks, `voice-${stamp}.${fmt.ext}`, { type: (fmt.mime || "audio/webm").split(";")[0] })]);
+		const file = new File(chunks, `voice-${stamp}.${fmt.ext}`, { type: (fmt.mime || "audio/webm").split(";")[0] });
+		if (state.prefs.voiceMode === "text" && state.server.speechToText) await speak(file);
+		else await handleFiles([file]);
 	};
 	mr.start();
 	recSeconds.value = 0;
@@ -527,6 +529,23 @@ async function toggleRecording() {
 	recTimer = setInterval(() => {
 		if (++recSeconds.value >= MAX_VOICE_SECONDS) endRecording(true);
 	}, 1000);
+}
+// "Speech to text": the words go into the message box (nothing is sent until you press Enter).
+const transcribing = ref(false);
+async function speak(file) {
+	transcribing.value = true;
+	try {
+		const words = await transcribeFile(file);
+		if (!words) return toast(t("Couldn't hear any speech in that"), "error");
+		text.value = (text.value ? text.value.replace(/\s*$/, " ") : "") + words;
+		saveDraft();
+		nextTick(autoSize);
+	} catch (e) {
+		toast(e.message, "error");
+	} finally {
+		transcribing.value = false;
+	}
+	ta.value?.focus();
 }
 onBeforeUnmount(() => endRecording(false));
 const recClock = computed(() => Math.floor(recSeconds.value / 60) + ":" + String(recSeconds.value % 60).padStart(2, "0"));
@@ -649,7 +668,7 @@ onMounted(() => {
 			</div>
 			<div class="composer-row">
 				<button v-if="state.server.uploads" class="icon-btn" :title="$t('Upload a file')" @click="fileInput.click()"><Icon name="paperclip" /></button>
-				<button v-if="voiceOK && !recording" class="icon-btn" :title="$t('Record a voice note')" @click="toggleRecording"><Icon name="mic" /></button>
+				<button v-if="voiceOK && !recording" class="icon-btn" :title="state.prefs.voiceMode === 'text' && state.server.speechToText ? $t('Record a voice note: it becomes text') : $t('Record a voice note')" @click="toggleRecording"><Icon name="mic" /></button>
 				<template v-if="recording">
 					<button class="icon-btn rec-stop" :title="$t('Stop and attach')" @click="toggleRecording"><Icon name="square" /></button>
 					<span class="rec-clock">● {{ recClock }}</span>
@@ -662,7 +681,7 @@ onMounted(() => {
 					ref="ta"
 					v-model="text"
 					rows="1"
-					:placeholder="uploading ? $t('Uploading…') : placeholder"
+					:placeholder="transcribing ? $t('Turning your voice into text…') : uploading ? $t('Uploading…') : placeholder"
 					spellcheck="true"
 					enterkeyhint="send"
 					@input="onInput"

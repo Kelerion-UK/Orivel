@@ -531,6 +531,13 @@ async function forgetFolder() {
 							<div class="s-text"><b>{{ $t("Reactions are off on {network}", { network: state.networks[id]?.name || $t("a network") }) }}</b><span>{{ $t("Its server didn't pass reactions on. Turn them back on after fixing the server (e.g. loading third/react on UnrealIRCd).") }}</span></div>
 							<button class="btn sm" @click="resetReactionCheck(id)">{{ $t("Try again") }}</button>
 						</div>
+						<div v-if="state.server.voiceNotes && state.server.uploads" class="setting-row">
+							<div class="s-text"><b>{{ $t("Voice notes") }}</b><span>{{ state.server.speechToText ? $t("The microphone button next to the paperclip. Send the recording as an audio link, or turn what you say into text.") : $t("The microphone button next to the paperclip sends the recording as an audio link.") }}</span></div>
+							<select v-if="state.server.speechToText" class="select" style="width: auto" :value="p.voiceMode || 'link'" @change="set('voiceMode', $event.target.value)">
+								<option value="link">{{ $t("Send audio link") }}</option>
+								<option value="text">{{ $t("Speech to text") }}</option>
+							</select>
+						</div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Show typing indicators") }}</b></div><input type="checkbox" class="switch" :checked="p.showTyping" @change="set('showTyping', $event.target.checked)" /></div>
 					</template>
 
