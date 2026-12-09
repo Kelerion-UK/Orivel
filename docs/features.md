@@ -47,7 +47,6 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - the conversation that made the notification sound pulses in the sidebar until you look at it (never when muted), with a missed-message count badge on the right
   - drag files onto the chat to send them straight away, or onto the message box to add a message first (paste works too)
   - delete a message just for yourself (“Delete for me”, on all your devices; it stays deleted even if the server replays history), or for everyone: through the IRC server's own message-redaction when it has it, otherwise for everyone on the same Orivel server (applied directly inside Orivel — nothing is sent over IRC). Optionally, per network, also to Orivel users on other installations over IRC (an invisible tag where the server delivers it, else a small `CTCP ORIVEL DELETE`)
-  - click a network (or a Channels / Direct messages heading) in the sidebar to collapse or expand it; the network's server window (MOTD, server notices) opens from its right-click menu → Open server window
   - drag networks, channels and DMs in the sidebar to rearrange them (or right-click → Move up / Move down); the order is saved to your account, and channels are joined in that order
   - link previews: images, video and audio (with seeking), file cards, click-to-play YouTube/Vimeo, and a lightbox
   - each user picks the largest file that loads automatically (bigger ones get a “Show image · 23 MB” button) and the preview size (small/medium/large)

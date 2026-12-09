@@ -356,7 +356,6 @@
  "Orivel users on this network see the change; other IRC clients keep the original": "此网络上的 Orivel 用户会看到更改；其他 IRC 客户端仍显示原文",
  "Orivel was updated to {version}.": "Orivel 已更新到 {version}。",
  "Mark as read": "标为已读",
- "Open server window": "打开服务器窗口",
  "Mark me away when no browser is open": "没有打开任何浏览器时将我设为离开",
  "Matches it as a separate word. * is a wildcard: kel* matches kelvin": "作为独立单词匹配。* 是通配符：kel* 匹配 kelvin",
  "Maximise": "最大化",
