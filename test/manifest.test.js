@@ -20,3 +20,14 @@ test("web manifest has installable PNG icons that exist", () => {
 	}
 	assert.ok(fs.existsSync(path.join(pub, "apple-touch-icon.png")));
 });
+
+test("the installed app's name is appLabel, else the installation's name; appLabel never changes name", async () => {
+	const { OrivelServer } = await import("../server/index.js");
+	const label = (config) => OrivelServer.prototype.appLabel.call({ config, appName: OrivelServer.prototype.appName.bind({ config }) });
+	assert.equal(label({}), "Orivel");
+	assert.equal(label({ name: "Example Chat" }), "Example Chat", "defaults to the installation's name");
+	assert.equal(label({ name: "Example Chat", appLabel: "Chatty" }), "Chatty");
+	assert.equal(label({ name: "Example Chat", appLabel: "  <b>Hi\n</b> " }), "bHi/b", "no markup or control characters");
+	assert.equal(label({ name: "Example Chat", appLabel: "x".repeat(100) }).length, 40);
+	assert.equal(OrivelServer.prototype.appName.call({ config: { name: "Example Chat", appLabel: "Chatty" } }), "Example Chat", "the name used on IRC is untouched");
+});

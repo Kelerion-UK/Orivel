@@ -297,6 +297,16 @@ export class OrivelServer {
 		return n || "Orivel";
 	}
 
+	/**
+	 * The name under the icon when someone installs the web app on a phone or desktop (the web manifest's name):
+	 * config "appLabel" if set, otherwise the installation's name. Separate from "name" because that one also
+	 * appears on IRC (quit message, real name, CTCP VERSION), where an installation may want something else.
+	 */
+	appLabel() {
+		const n = String(this.config.appLabel || "").replace(/[\x00-\x1f<>"]/g, "").trim().slice(0, 40);
+		return n || this.appName();
+	}
+
 	publicInfo() {
 		return {
 			version: VERSION,
@@ -1051,12 +1061,13 @@ export class OrivelServer {
 				"default-src 'self'; img-src * data: blob:; media-src * blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; font-src 'self' data:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 			);
 		}
-		// The page title (before the app starts) and the installed app's name carry config "name"
+		// The page title (before the app starts) carries config "name"; the installed app's name, "appLabel" (else "name")
 		const name = this.appName();
 		if (name !== "Orivel" && ext === ".html") return res.end(fs.readFileSync(file, "utf8").replace("<title>Orivel</title>", `<title>${name.replace(/&/g, "&amp;")}</title>`));
-		if (name !== "Orivel" && ext === ".webmanifest") {
+		const label = this.appLabel();
+		if (label !== "Orivel" && ext === ".webmanifest") {
 			try {
-				return res.end(JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), name, short_name: name }));
+				return res.end(JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), name: label, short_name: label }));
 			} catch {}
 		}
 		fs.createReadStream(file).pipe(res);
