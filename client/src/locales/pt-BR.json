@@ -356,6 +356,7 @@
  "Orivel users on this network see the change; other IRC clients keep the original": "Usuários do Orivel nesta rede veem a alteração; outros clientes IRC mantêm o original",
  "Orivel was updated to {version}.": "O Orivel foi atualizado para {version}.",
  "Mark as read": "Marcar como lida",
+ "Open server window": "Abrir janela do servidor",
  "Mark me away when no browser is open": "Marcar-me como ausente quando nenhum navegador estiver aberto",
  "Matches it as a separate word. * is a wildcard: kel* matches kelvin": "Corresponde como palavra separada. * é curinga: kel* corresponde a kelvin",
  "Maximise": "Maximizar",

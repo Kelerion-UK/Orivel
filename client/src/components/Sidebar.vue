@@ -258,7 +258,7 @@ function chanLabel(b) {
 				@dragover="onDragOver($event, g.net.id)"
 				@drop="onDrop"
 			>
-				<div class="net-head" :draggable="sidebarTree.length > 1 && renaming !== g.net.id" :title="sidebarTree.length > 1 ? $t('Drag to rearrange') : null" @dragstart="onDragStart($event, g.net.id)" @dragend="onDragEnd" :class="{ active: state.active === g.server?.id, attention: netAttention(g) }" @click="g.server && setActive(g.server.id)" @contextmenu="g.server && contextMenu($event, g.server)">
+				<div class="net-head" :draggable="sidebarTree.length > 1 && renaming !== g.net.id" :title="(collapsed[g.net.id] ? $t('Expand') : $t('Collapse')) + (sidebarTree.length > 1 ? ' · ' + $t('Drag to rearrange') : '')" @dragstart="onDragStart($event, g.net.id)" @dragend="onDragEnd" :class="{ active: state.active === g.server?.id, attention: netAttention(g) }" @click="toggle(g.net.id)" @contextmenu="g.server && contextMenu($event, g.server)">
 					<span class="status-dot" :class="g.net.status" :title="g.net.status"></span>
 					<input
 						v-if="renaming === g.net.id"
@@ -374,6 +374,8 @@ function chanLabel(b) {
 					<div class="menu-item" @click="openBeside(menu.buf.id, 'bottom'); closeMenu()"><Icon name="rows" :size="16" /> {{ $t("Open below") }}</div>
 					<div class="menu-sep"></div>
 				</template>
+				<!-- A click on the network row collapses it; its server window (MOTD, server notices) opens from here -->
+				<div v-if="menu.buf.type === 'server'" class="menu-item" @click="setActive(menu.buf.id); closeMenu()"><Icon name="info" :size="16" /> {{ $t("Open server window") }}</div>
 				<div class="menu-item" @click="markRead(menu.buf.id); closeMenu()"><Icon name="check" :size="16" /> {{ $t("Mark as read") }}</div>
 				<div v-if="menu.buf.type !== 'server'" class="menu-item" @click="flag(menu.buf, 'pinned'); closeMenu()"><Icon name="pin" :size="16" /> {{ menu.buf.pinned ? $t("Unpin") : $t("Pin") }}</div>
 				<div class="menu-item" @click="flag(menu.buf, 'muted'); closeMenu()"><Icon :name="menu.buf.muted ? 'bell' : 'bell-off'" :size="16" /> {{ menu.buf.muted ? $t("Unmute") : $t("Mute") }}</div>

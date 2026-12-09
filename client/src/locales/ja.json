@@ -356,6 +356,7 @@
  "Orivel users on this network see the change; other IRC clients keep the original": "このネットワークの Orivel ユーザーには変更が見えます。ほかの IRC クライアントでは元のままです",
  "Orivel was updated to {version}.": "Orivel が {version} に更新されました。",
  "Mark as read": "既読にする",
+ "Open server window": "サーバーウィンドウを開く",
  "Mark me away when no browser is open": "ブラウザが 1 つも開いていないときは離席にする",
  "Matches it as a separate word. * is a wildcard: kel* matches kelvin": "独立した単語として一致。* はワイルドカード：kel* は kelvin に一致",
  "Maximise": "最大化",

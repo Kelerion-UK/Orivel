@@ -371,6 +371,7 @@
  "Orivel users on this network see the change; other IRC clients keep the original": "Пользователи Orivel в этой сети видят изменение; другие IRC-клиенты сохраняют оригинал",
  "Orivel was updated to {version}.": "Orivel обновлён до {version}.",
  "Mark as read": "Отметить как прочитанное",
+ "Open server window": "Открыть окно сервера",
  "Mark me away when no browser is open": "Помечать меня «отошёл», когда не открыт ни один браузер",
  "Matches it as a separate word. * is a wildcard: kel* matches kelvin": "Совпадает как отдельное слово. * — подстановочный знак: kel* совпадёт с kelvin",
  "Maximise": "Развернуть",

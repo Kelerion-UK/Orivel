@@ -356,6 +356,7 @@
  "Orivel users on this network see the change; other IRC clients keep the original": "Pengguna Orivel di jaringan ini melihat perubahannya; klien IRC lain tetap menampilkan yang asli",
  "Orivel was updated to {version}.": "Orivel diperbarui ke {version}.",
  "Mark as read": "Tandai sudah dibaca",
+ "Open server window": "Buka jendela server",
  "Mark me away when no browser is open": "Tandai aku pergi saat tidak ada browser yang terbuka",
  "Matches it as a separate word. * is a wildcard: kel* matches kelvin": "Cocok sebagai kata terpisah. * adalah wildcard: kel* cocok dengan kelvin",
  "Maximise": "Maksimalkan",
