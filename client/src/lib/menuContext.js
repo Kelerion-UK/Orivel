@@ -43,7 +43,8 @@ export function buildContext(netId, nick, bufId, hint = null) {
 		amChanop: /[qaoh]/.test(myModes),
 		amOper: !!net.oper,
 		features: net.features || {},
-		calls: !!state.server?.calls && !state.guest, // voice calls are on (config "calls")
+		calls: !!state.server?.calls && !state.guest && !!net.account, // voice calls are on (config "calls") and you're logged in to services
+		callsVideo: !!state.server?.callsVideo,
 		callAllowed: callAllowed(netId, nick),
 		ignored: ignores.includes(fold(nick)),
 		onNotify: (net.config?.notify || []).some((x) => fold(x) === fold(nick)),

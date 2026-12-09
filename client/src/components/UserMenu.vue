@@ -75,6 +75,7 @@ function choose(action) {
 		if (action.builtin === "profile") state.ui.userCard = { netId: c.netId, nick: c.nick, x: m.value.x, y: m.value.y };
 		else if (action.builtin === "message") openQuery(c.netId, c.nick);
 		else if (action.builtin === "call") startCall(c.netId, c.nick);
+		else if (action.builtin === "videocall") startCall(c.netId, c.nick, true);
 		else if (action.builtin === "callallow" || action.builtin === "callblock") setCallAllowed(c.netId, c.nick, action.builtin === "callallow");
 		else if (action.builtin === "mention") {
 			const ta = document.querySelector(".composer textarea");

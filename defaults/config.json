@@ -84,7 +84,8 @@
 	},
 	"voiceNotes": false,
 	"calls": {
-		"enabled": false
+		"enabled": false,
+		"video": false
 	},
 	"speechToText": {
 		"enabled": false

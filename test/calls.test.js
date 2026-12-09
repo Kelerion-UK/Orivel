@@ -36,13 +36,13 @@ test("only well-formed call messages are accepted", () => {
 	assert.equal(cleanSignal({ id: "short", k: "offer", sdp: SDP }), null);
 	assert.equal(cleanSignal({ id: "abcdef123456", k: "ping" }), null);
 	assert.equal(cleanSignal({ id: "abcdef123456", k: "offer", sdp: "not sdp" }), null);
-	assert.equal(cleanSignal({ id: "abcdef123456", k: "offer", sdp: SDP + "a=x:" + "y".repeat(20000) }), null, "too long");
+	assert.equal(cleanSignal({ id: "abcdef123456", k: "offer", sdp: SDP + "a=x:" + "y".repeat(30000) }), null, "too long");
 	assert.equal(cleanSignal({ id: "abcdef123456", k: "taken" }), null, "browsers can't fake the server's own message");
 	assert.deepEqual(cleanSignal({ id: "abcdef123456", k: "decline", reason: "<script>" }), { id: "abcdef123456", k: "decline" });
 });
 
 function fakeNet(session, nick, { ircNet = "Net", ignores = [], registered = true } = {}) {
-	const net = { id: "n-" + nick, session, buffers: new Map(), nick, conn: { registered, account: null }, fold: (s) => s.toLowerCase(), sameIrcNetwork: (o) => o.ircNet === ircNet, ircNet, isIgnored: (m) => ignores.includes(m.nick.toLowerCase()) };
+	const net = { id: "n-" + nick, session, buffers: new Map(), nick, conn: { registered, account: "acct-" + nick }, fold: (s) => s.toLowerCase(), sameIrcNetwork: (o) => o.ircNet === ircNet, ircNet, isIgnored: (m) => ignores.includes(m.nick.toLowerCase()) };
 	session.networks.set(net.id, net);
 	return net;
 }
@@ -112,4 +112,36 @@ test("browser messages: ICE needs the feature on; signalling is rate-limited; gu
 	assert.equal(wsB.out.some((o) => o.signal?.k === "taken"), false);
 	sa.guest = true;
 	assert.equal((await ask({ t: "call-ice" })).ok, false, "guests can't");
+});
+
+test("calls are for registered nicks only, on both ends", () => {
+	const { server, session } = installation();
+	const sa = session("ann"), sb = session("bob");
+	const ann = fakeNet(sa, "Ann"), bob = fakeNet(sb, "Bob");
+	const offer = { id: "abcdef123456", k: "offer", sdp: SDP };
+	ann.conn.account = null;
+	assert.match(relaySignal(server, sa, ann, "Bob", offer).error, /registered nicks/, "an unregistered caller is refused");
+	ann.conn.account = "ann";
+	bob.conn.account = null;
+	assert.match(relaySignal(server, sa, ann, "Bob", offer).error, /isn't a registered nick/, "an unregistered person can't be rung");
+	assert.equal(sb.got.length, 0);
+	bob.getUser = () => ({ account: "bob" }); // account-notify knows them even if SASL didn't report it
+	assert.equal(relaySignal(server, sa, ann, "Bob", offer).ok, true);
+	assert.equal(sb.got.at(-1).account, "ann", "the caller's account goes along");
+});
+
+test("video is its own switch: off unless config calls.video", () => {
+	const { server, session } = installation();
+	const sa = session("ann"), sb = session("bob");
+	const ann = fakeNet(sa, "Ann");
+	fakeNet(sb, "Bob");
+	const videoSdp = SDP + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
+	const offer = { id: "abcdef123456", k: "offer", sdp: videoSdp };
+	assert.equal(callsConfig(config).video, false);
+	assert.match(relaySignal(server, sa, ann, "Bob", offer).error, /Video calls aren't available/);
+	assert.equal(sb.got.length, 0);
+	server.config = { calls: { ...config.calls, video: true } };
+	assert.equal(relaySignal(server, sa, ann, "Bob", offer).ok, true);
+	assert.equal(iceFor(server.config, "ann").video, true);
+	assert.equal(callsConfig({ calls: { video: true, videoKbps: 99999 } }).videoKbps, 2500, "bitrate is capped");
 });

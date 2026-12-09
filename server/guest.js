@@ -158,7 +158,7 @@ export class GuestSession extends UserSession {
 		const p = super.initPayload();
 		const g = guestConfig(this.server.config);
 		// No link previews unless the admin allows them for guests (the page then doesn't ask for them).
-		p.server = { ...p.server, uploads: !!(p.server.uploads && g.uploads), avatarUploads: g.avatars !== false, prefetch: !!(p.server.prefetch && g.linkPreviews), vapidPublicKey: null, calls: false, speechToText: false, guest: true };
+		p.server = { ...p.server, uploads: !!(p.server.uploads && g.uploads), avatarUploads: g.avatars !== false, prefetch: !!(p.server.prefetch && g.linkPreviews), vapidPublicKey: null, calls: false, callsVideo: false, speechToText: false, guest: true };
 		return p;
 	}
 

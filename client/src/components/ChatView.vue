@@ -3,7 +3,7 @@ import { t } from "../lib/i18n.js";
 const STATUS = { connected: /* i18n */ "connected", connecting: /* i18n */ "connecting", disconnected: /* i18n */ "disconnected", registering: /* i18n */ "registering" };
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { state, openModal, getUser, savePrefs, send, openUserMenu } from "../store.js";
-import { call, callsSupported, startCall } from "../lib/calls.js";
+import { call, callsSupported, canCallFrom, videoSupported, startCall } from "../lib/calls.js";
 import Icon from "./Icon.vue";
 import Avatar from "./Avatar.vue";
 import RichText from "./RichText.vue";
@@ -136,7 +136,8 @@ onUnmounted(() => window.removeEventListener("orivel-drag-end", resetDrag));
 			<div class="tools">
 				<span v-if="buffer.type === 'channel' && buffer.joined" class="chip desktop-only" :title="buffer.modes">{{ buffer.memberCount }} <Icon name="users" :size="12" /></span>
 				<span v-if="buffer.type === 'channel' && !buffer.joined" class="chip">{{ $t("not joined") }}</span>
-				<button v-if="buffer.type === 'query' && state.server.calls && !state.guest && callsSupported() && call.status === 'idle'" class="icon-btn" :title="$t('Voice call')" @click="startCall(buffer.netId, buffer.name)"><Icon name="phone" /></button>
+				<button v-if="buffer.type === 'query' && state.server.calls && !state.guest && callsSupported() && canCallFrom(buffer.netId) && call.status === 'idle'" class="icon-btn" :title="$t('Voice call')" @click="startCall(buffer.netId, buffer.name)"><Icon name="phone" /></button>
+				<button v-if="buffer.type === 'query' && !state.guest && videoSupported() && canCallFrom(buffer.netId) && call.status === 'idle'" class="icon-btn" :title="$t('Video call')" @click="startCall(buffer.netId, buffer.name, true)"><Icon name="video" /></button>
 				<button class="icon-btn" :title="$t('Search this conversation')" @click="openModal('search', { bufId: buffer.id })"><Icon name="search" /></button>
 				<button v-if="buffer.type === 'server' && state.networks[buffer.netId]?.oper" class="icon-btn" :title="$t('Capabilities & raw log')" @click="openModal('netinfo', { netId: buffer.netId })"><Icon name="terminal" /></button>
 				<button v-if="buffer.type === 'server'" class="icon-btn" :title="$t('Browse channels')" @click="openModal('chanlist', { netId: buffer.netId })"><Icon name="list" /></button>

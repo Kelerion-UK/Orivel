@@ -17,6 +17,7 @@ import UserCard from "./components/UserCard.vue";
 import Icon from "./components/Icon.vue";
 import UserMenu from "./components/UserMenu.vue";
 import CallBar from "./components/CallBar.vue";
+import CallVideo from "./components/CallVideo.vue";
 import { call } from "./lib/calls.js";
 import ChannelPrompt from "./components/ChannelPrompt.vue";
 import CloseDMs from "./components/CloseDMs.vue";
@@ -97,6 +98,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 			<button class="btn sm" style="margin-left: 0.6em; padding: 0.1em 0.7em" @click="reload">{{ $t("Reload to use it") }}</button>
 		</div>
 		<CallBar />
+		<CallVideo />
 		<div class="app" :style="call.status !== 'idle' ? { height: 'calc(100dvh - 44px)' } : null">
 			<Sidebar />
 			<div v-if="state.ui.sidebarOpen" class="sidebar-scrim mobile-only" @click="state.ui.sidebarOpen = false"></div>
