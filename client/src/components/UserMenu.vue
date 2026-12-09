@@ -5,6 +5,7 @@ import { state, send, openQuery, toast, openModal, setNickColor } from "../store
 import { buildContext, menuSections, templateFor, expand, label } from "../lib/menuContext.js";
 import { missingKeys, fill, PROFILES, DURATION_PRESETS } from "../lib/actions.js";
 import { nickColor, nickStyle, customNickColor } from "../lib/format.js";
+import { startCall } from "../lib/calls.js";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
 
@@ -73,6 +74,7 @@ function choose(action) {
 	if (action.builtin) {
 		if (action.builtin === "profile") state.ui.userCard = { netId: c.netId, nick: c.nick, x: m.value.x, y: m.value.y };
 		else if (action.builtin === "message") openQuery(c.netId, c.nick);
+		else if (action.builtin === "call") startCall(c.netId, c.nick);
 		else if (action.builtin === "mention") {
 			const ta = document.querySelector(".composer textarea");
 			if (ta) {

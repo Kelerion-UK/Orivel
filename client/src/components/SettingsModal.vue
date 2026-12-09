@@ -531,6 +531,14 @@ async function forgetFolder() {
 							<div class="s-text"><b>{{ $t("Reactions are off on {network}", { network: state.networks[id]?.name || $t("a network") }) }}</b><span>{{ $t("Its server didn't pass reactions on. Turn them back on after fixing the server (e.g. loading third/react on UnrealIRCd).") }}</span></div>
 							<button class="btn sm" @click="resetReactionCheck(id)">{{ $t("Try again") }}</button>
 						</div>
+						<div v-if="state.server.calls && !state.guest" class="setting-row">
+							<div class="s-text"><b>{{ $t("Voice calls") }}</b><span>{{ $t("Who can ring you. Calls only work between people using this Orivel server, and go through its relay so nobody sees your address.") }}</span></div>
+							<select class="select" style="width: auto" :value="p.callsFrom || 'known'" @change="set('callsFrom', $event.target.value)">
+								<option value="known">{{ $t("People I know") }}</option>
+								<option value="everyone">{{ $t("Everyone") }}</option>
+								<option value="nobody">{{ $t("Nobody") }}</option>
+							</select>
+						</div>
 						<div v-if="state.server.voiceNotes && state.server.uploads" class="setting-row">
 							<div class="s-text"><b>{{ $t("Voice notes") }}</b><span>{{ state.server.speechToText ? $t("The microphone button next to the paperclip. Send the recording as an audio link, or turn what you say into text.") : $t("The microphone button next to the paperclip sends the recording as an audio link.") }}</span></div>
 							<select v-if="state.server.speechToText" class="select" style="width: auto" :value="p.voiceMode || 'link'" @change="set('voiceMode', $event.target.value)">

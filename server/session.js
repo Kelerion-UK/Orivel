@@ -5,6 +5,7 @@ import path from "node:path";
 import { Network } from "./network.js";
 import { handleCommand, COMMANDS } from "./commands.js";
 import { debounce, rateOk, deviceLabel } from "./util.js";
+import { callsReady, iceFor, relaySignal } from "./calls.js";
 import { assignFolder, cleanName } from "./textlog.js";
 
 export const DEFAULT_SETTINGS = {
@@ -57,7 +58,7 @@ export function historyIsSecret(line) {
 /** How long a message must stay unread, while you're using Orivel elsewhere, before other devices get a silent push. */
 const quietDelay = () => Number((process.env.ORIVEL_QUIET_PUSH_MS || process.env.LUMEN_QUIET_PUSH_MS)) || 8000;
 
-const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "theme-save", "theme-delete", "metadata-set-all"]);
+const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal"]);
 
 /** The old built-in default; treated as "not set" so the configured default applies. */
 const OLD_QUIT = "Lumen — a modern IRC client"; // the default quit text before the rename (and before config quitMessage)
@@ -528,6 +529,18 @@ export class UserSession {
 				net.sendMessage(buf, text[0] === "/" ? text.slice(1) : text, { replyTo: m.replyTo, tempId: m.tempId });
 				net.sendTyping(buf, "done");
 				return;
+			}
+			case "call-ice": {
+				if (!callsReady(this.server.config)) return reply({ ok: false, error: "Calls aren't available here" });
+				return reply({ ok: true, ...iceFor(this.server.config, this.username) });
+			}
+			case "call-signal": {
+				if (!net || !callsReady(this.server.config)) return reply({ ok: false, error: "Calls aren't available here" });
+				const rates = (this.callRates ||= new Map());
+				if (!rateOk(rates, "signal", 60, 60_000) || (m.signal?.k === "offer" && !rateOk(rates, "offer:" + net.fold(String(m.to || "")), 3, 60_000))) return reply({ ok: false, error: "Too many calls: wait a minute" });
+				const r = relaySignal(this.server, this, net, m.to, m.signal);
+				if (r.ok && m.signal?.k !== "offer") for (const other of this.sockets) if (other !== ws && other.readyState === 1) this.send(other, { t: "call-signal", netId: net.id, from: m.to, signal: { id: m.signal.id, k: "taken" } }); // your other tabs stop ringing
+				return reply(r);
 			}
 			case "typing":
 				if (net && buf) net.sendTyping(buf, m.state === "paused" ? "paused" : m.state === "done" ? "done" : "active");

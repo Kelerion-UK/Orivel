@@ -17,6 +17,7 @@ import { rateOk, safeFetch, deviceLabel, setFetchName } from "./util.js";
 import { HOT_ABI } from "./abi.js";
 import { GuestSession, guestConfig, ipBucket, ipSite, makeGuestNick } from "./guest.js";
 import { Transcriber, sttReady } from "./transcribe.js";
+import { callsReady } from "./calls.js";
 import { loadVapid, sendPush, checkEndpoint } from "./push.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -320,6 +321,7 @@ export class OrivelServer {
 			uploads: !!this.config.uploads?.enabled,
 			avatarUploads: !!this.config.uploads?.enabled, // guests: see GuestSession.initPayload
 			voiceNotes: !!this.config.voiceNotes, // microphone button in the message box (needs uploads; HTTPS in the browser)
+			calls: callsReady(this.config), // 1:1 voice calls between people on this installation (accounts only)
 			speechToText: sttReady(this.config), // voice notes can be turned into text (Settings → Chat); accounts only
 			prefetch: !!this.config.prefetch?.enabled,
 			mediaMaxMB: this.mediaCapMB(),

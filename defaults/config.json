@@ -83,6 +83,9 @@
 		"allowCustomCSS": true
 	},
 	"voiceNotes": false,
+	"calls": {
+		"enabled": false
+	},
 	"speechToText": {
 		"enabled": false
 	},

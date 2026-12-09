@@ -352,7 +352,7 @@ fs.writeFileSync(
 		],
 	}),
 );
-const config = { ...loadConfig(home), port: ORIVEL_PORT, host: process.env.HOST || "127.0.0.1", prefetch: { enabled: process.env.DEMO_PREFETCH !== "0", proxyImages: true, maxSizeMB: 50, allowPrivateAddresses: true }, layouts: process.env.DEMO_LAYOUTS !== "0", ...(process.env.DEMO_NAME ? { name: process.env.DEMO_NAME } : {}) };
+const config = { ...loadConfig(home), port: ORIVEL_PORT, host: process.env.HOST || "127.0.0.1", prefetch: { enabled: process.env.DEMO_PREFETCH !== "0", proxyImages: true, maxSizeMB: 50, allowPrivateAddresses: true }, layouts: process.env.DEMO_LAYOUTS !== "0", ...(process.env.DEMO_NAME ? { name: process.env.DEMO_NAME } : {}), ...(process.env.DEMO_CALLS ? { voiceNotes: true, calls: { enabled: true, turn: { urls: ["turn:127.0.0.1:3478"], secret: "demo-secret-demo-secret-demo-secret" } } } : {}) };
 const server = new OrivelServer(config);
 const addr = await server.listen();
 console.log(`\n  Orivel demo running → http://${addr.address === "0.0.0.0" ? "localhost" : addr.address}:${addr.port}\n  Sign in with  demo / demo\n  (demo IRC server: 127.0.0.1:${IRC_PORT}, plain text — add it again to try two connections)\n`);

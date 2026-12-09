@@ -43,6 +43,7 @@ export function buildContext(netId, nick, bufId, hint = null) {
 		amChanop: /[qaoh]/.test(myModes),
 		amOper: !!net.oper,
 		features: net.features || {},
+		calls: !!state.server?.calls && !state.guest, // voice calls are on (config "calls")
 		ignored: ignores.includes(fold(nick)),
 		onNotify: (net.config?.notify || []).some((x) => fold(x) === fold(nick)),
 		guestNoAccount: !!state.guest && !net.account, // guests keep a notify list only for a registered nick

@@ -156,6 +156,7 @@ export const ACTIONS = [
 	// ----- everyone -----
 	{ id: "profile", role: "regular", label: "View profile", icon: "user", builtin: "profile" },
 	{ id: "message", role: "regular", label: "Send message", icon: "send", builtin: "message", when: (c) => !c.isMe },
+	{ id: "call", role: "regular", label: "Voice call", icon: "phone", builtin: "call", when: (c) => c.calls && !c.isMe },
 	{ id: "mention", role: "regular", label: "Mention", icon: "at", builtin: "mention", when: (c) => !c.isMe },
 	{ id: "whois", role: "regular", label: "WHOIS", icon: "info", template: "/whois {nick}" },
 	{ id: "copynick", role: "regular", label: "Copy nick", icon: "copy", builtin: "copy:{nick}" },

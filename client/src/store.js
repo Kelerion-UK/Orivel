@@ -1,3 +1,4 @@
+import { onCallSignal } from "./lib/calls.js";
 import { t, setAppName, appName } from "./lib/i18n.js";
 import { reactive, computed, watch, ref } from "vue";
 import { fold, textColors, setTextBackground, bindNickPrefs } from "./lib/format.js";
@@ -38,6 +39,7 @@ export const DEFAULT_PREFS = {
 	nickColorOverrides: {}, // folded nick -> "#rrggbb": your own pick for someone (right-click → Colour); yours only
 	showDisplayNames: true,
 	showTyping: true,
+	callsFrom: "known", // who may ring you (voice calls): "known" (people you've written to or have on your notify list), "everyone" or "nobody"
 	voiceMode: "link", // what a voice note becomes: "link" (the recording, as an audio link) or "text" (speech to text, where the server offers it)
 	enterSends: true,
 	autocorrect: true, // "Did you mean …?" before sending a likely typo (commands, services, nicks, channels)
@@ -232,6 +234,9 @@ function insertMessages(bufId, msgs, { prepend = false } = {}) {
 }
 
 const handlers = {
+	"call-signal"(m) {
+		onCallSignal(m);
+	},
 	init(m) {
 		// This browser's cached preferences belong to whoever signed in on it last. A different
 		// account starts from the defaults (then its own synced settings), never someone else's.

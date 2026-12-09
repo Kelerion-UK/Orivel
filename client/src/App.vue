@@ -16,6 +16,8 @@ import NetworkInfo from "./components/NetworkInfo.vue";
 import UserCard from "./components/UserCard.vue";
 import Icon from "./components/Icon.vue";
 import UserMenu from "./components/UserMenu.vue";
+import CallBar from "./components/CallBar.vue";
+import { call } from "./lib/calls.js";
 import ChannelPrompt from "./components/ChannelPrompt.vue";
 import CloseDMs from "./components/CloseDMs.vue";
 import NotifyList from "./components/NotifyList.vue";
@@ -94,7 +96,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 			{{ $t("Orivel was updated to {version}.", { version: state.ui.updateAvailable }) }}
 			<button class="btn sm" style="margin-left: 0.6em; padding: 0.1em 0.7em" @click="reload">{{ $t("Reload to use it") }}</button>
 		</div>
-		<div class="app">
+		<CallBar />
+		<div class="app" :style="call.status !== 'idle' ? { height: 'calc(100dvh - 44px)' } : null">
 			<Sidebar />
 			<div v-if="state.ui.sidebarOpen" class="sidebar-scrim mobile-only" @click="state.ui.sidebarOpen = false"></div>
 			<main class="main" :class="'layout-' + layoutMode">
