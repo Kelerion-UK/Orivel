@@ -208,3 +208,16 @@ export function compileHighlighter({ rules = [], exceptions = [], highlightNick 
 export function rulesFromWords(words) {
 	return normalizeRules((words || []).map((w) => ({ pattern: String(w), match: "word" })));
 }
+
+/**
+ * "Hidden lines": the same rules as highlights, but a match means the line is dropped instead of marked.
+ * match(text, ctx) → true if any rule matches. IRC colour/bold codes are removed first, so the rule sees
+ * what a person would read. Reuses the highlight matcher, so regexes get the same safety checks.
+ */
+export function compileHider(rules = []) {
+	const match = compileHighlighter({ rules, highlightNick: false });
+	return (text, ctx = {}) => {
+		const plain = String(text || "").replace(/[\x02\x1d\x1f\x1e\x11\x16\x0f]|\x03\d{0,2}(,\d{1,2})?|\x04[0-9a-f]{0,6}(,[0-9a-f]{1,6})?/gi, "");
+		return !!plain && match(plain, ctx).length > 0;
+	};
+}

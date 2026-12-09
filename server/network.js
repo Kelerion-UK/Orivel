@@ -2,7 +2,7 @@
 // (metadata avatars, chathistory, read markers, typing, reactions, replies,
 // redaction, multiline, channel rename, monitor, standard replies, ...).
 import { IrcConnection, splitText, randomId } from "./irc/connection.js";
-import { compileHighlighter, rulesFromWords } from "./highlight.js";
+import { compileHider, compileHighlighter, rulesFromWords } from "./highlight.js";
 import { handleCommand } from "./commands.js";
 import { globToRegExp } from "./util.js";
 import { makeCasefold } from "./irc/parser.js";
@@ -876,6 +876,14 @@ export class Network {
 		}).length > 0;
 	}
 
+	/** A line the user asked never to see ("Hidden lines" in settings). Your own lines are never hidden. */
+	isHiddenText(text, msg, bufName) {
+		const st = this.session.settings || {};
+		if (!st.hideRules?.length || !text) return false;
+		const hide = (this.session.hider ||= compileHider(st.hideRules));
+		return hide(text, { fromNick: msg.nick, fromMask: `${msg.nick}!${msg.user || "*"}@${msg.host || "*"}`, channel: bufName, networkId: this.id });
+	}
+
 	compileIgnores() {
 		this.config.ignores = this.config.ignores.slice(0, 200);
 		this.ignoreRes = this.config.ignores.map((p) => globToRegExp(p.includes("!") || p.includes("@") ? p : `${p}!*@*`));
@@ -1179,6 +1187,10 @@ export class Network {
 						});
 						return;
 					}
+				}
+				if (!fromMe) {
+					const where = serverNotice || target === "*" || (!this.conn.registered && !this.conn.isChannel(target)) ? "*server*" : this.conn.isChannel(target) ? target : msg.nick;
+					if (this.isHiddenText(text, msg, where)) return;
 				}
 				let buf;
 				if (serverNotice || target === "*" || (!this.conn.registered && !this.conn.isChannel(target))) buf = this.buffers.get("*server*");

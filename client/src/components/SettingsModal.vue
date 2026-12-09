@@ -1,6 +1,7 @@
 <script setup>
 import { t as tr, LANGUAGES, resolveLanguage } from "../lib/i18n.js";
 import HighlightRules from "./HighlightRules.vue";
+import HideRules from "./HideRules.vue";
 import { folderSaveSupported, getSaveFolder, chooseSaveFolder, clearSaveFolder } from "../lib/download.js";
 import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale } from "../store.js";
@@ -94,6 +95,7 @@ const srv = reactive({
 	highlightNick: state.settings.highlightNick !== false,
 	highlightRules: JSON.parse(JSON.stringify(state.settings.highlightRules || [])),
 	highlightExceptions: [...(state.settings.highlightExceptions || [])],
+	hideRules: JSON.parse(JSON.stringify(state.settings.hideRules || [])),
 	autoAway: state.settings.autoAway,
 	awayMessage: state.settings.awayMessage,
 	quitMessage: state.settings.quitMessage,
@@ -111,7 +113,7 @@ function saveServer() {
 	saveTimer = null;
 	send({
 		t: "settings",
-		settings: { ...srv, highlightRules: srv.highlightRules.filter((r) => r.pattern.trim()) },
+		settings: { ...srv, highlightRules: srv.highlightRules.filter((r) => r.pattern.trim()), hideRules: srv.hideRules.filter((r) => r.pattern.trim()) },
 	});
 	saveState.value = "saved";
 }
@@ -757,6 +759,7 @@ async function forgetFolder() {
 							</div>
 						</div>
 						<HighlightRules :cfg="srv" />
+						<HideRules :cfg="srv" />
 						<p class="hint" style="margin: 0.8em 0">{{ $t("To silence a whole conversation instead, mute it from its right-click menu.") }}</p>
 						<p class="save-state" :class="saveState">{{ saveState === "pending" ? $t("Saving…") : saveState === "saved" ? $t("Saved ✓ — kept on the server for all your devices") : $t("Changes are saved automatically") }}</p>
 					</template>

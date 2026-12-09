@@ -1,6 +1,6 @@
 // One logged-in Orivel user: their networks, settings and attached browser sockets.
 import fs from "node:fs";
-import { compileHighlighter, normalizeRules, normalizeExceptions, rulesFromWords } from "./highlight.js";
+import { compileHider, compileHighlighter, normalizeRules, normalizeExceptions, rulesFromWords } from "./highlight.js";
 import path from "node:path";
 import { Network } from "./network.js";
 import { handleCommand, COMMANDS } from "./commands.js";
@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
 	highlightNick: true, // your own nick highlights
 	highlightRules: [], // see server/highlight.js
 	highlightExceptions: [], // nick masks whose messages never highlight (bots, services)
+	hideRules: [], // same shape as highlightRules: a line that matches is never shown (or stored)
 	autoAway: false, // off by default: it sets/clears AWAY every time the last tab closes/opens
 	awayMessage: "",
 	quitMessage: "", // empty = the server's default (config "quitMessage")
@@ -410,6 +411,7 @@ export class UserSession {
 	}
 
 	rebuildHighlighter() {
+		this.hider = compileHider(this.settings.hideRules);
 		this.highlighter = compileHighlighter({
 			rules: this.settings.highlightRules,
 			exceptions: this.settings.highlightExceptions,
@@ -795,6 +797,8 @@ export class UserSession {
 				this.settings.highlightRules = normalizeRules(this.settings.highlightRules);
 				// Guests get plain word/phrase rules only (no regular expressions run on the server for strangers).
 				if (this.guest) this.settings.highlightRules = this.settings.highlightRules.filter((r) => r.match !== "regex").slice(0, 20);
+				this.settings.hideRules = normalizeRules(this.settings.hideRules);
+				if (this.guest) this.settings.hideRules = this.settings.hideRules.filter((r) => r.match !== "regex").slice(0, 20);
 				this.settings.highlightExceptions = normalizeExceptions(this.settings.highlightExceptions);
 				this.settings.highlightNick = this.settings.highlightNick !== false;
 				this.settings.pushEnabled = this.settings.pushEnabled !== false;
