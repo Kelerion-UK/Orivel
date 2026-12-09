@@ -1,6 +1,6 @@
 <script setup>
 import { t, tn } from "../lib/i18n.js";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { state, sendText, send, getUser, uploadFile, toast, request, predictor, ensureDictionary } from "../store.js";
 import { applySuggestion } from "../lib/predict.js";
 import { fold, stripFormatting, nickColor, nickStyle } from "../lib/format.js";
@@ -475,6 +475,62 @@ async function handleFiles(files, { post = false } = {}) {
 	}
 	ta.value?.focus();
 }
+
+// ---------- voice notes (config "voiceNotes") ----------
+// Tap the microphone, speak, tap the square: the recording is uploaded like any file and its link goes into the
+// message box. mp4/AAC is preferred (plays everywhere, and is what iPhones record); Android Chrome falls back to WebM.
+const MAX_VOICE_SECONDS = 300;
+const recording = ref(false);
+const recSeconds = ref(0);
+let rec = null;
+let recTimer = null;
+const voiceOK = computed(() => !!(state.server.voiceNotes && state.server.uploads && typeof MediaRecorder !== "undefined" && navigator.mediaDevices?.getUserMedia));
+function voiceFormat() {
+	for (const [mime, ext] of [["audio/mp4", "m4a"], ["audio/webm;codecs=opus", "weba"], ["audio/webm", "weba"], ["audio/ogg;codecs=opus", "ogg"]]) {
+		if (MediaRecorder.isTypeSupported(mime)) return { mime, ext };
+	}
+	return { mime: "", ext: "weba" };
+}
+function endRecording(send) {
+	clearInterval(recTimer);
+	if (!rec) return;
+	rec.send = send;
+	if (rec.mr.state !== "inactive") rec.mr.stop();
+	else rec.stream.getTracks().forEach((tr) => tr.stop());
+	recording.value = false;
+}
+async function toggleRecording() {
+	if (recording.value) return endRecording(true);
+	if (props.buffer.type === "server") return;
+	let stream;
+	try {
+		stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+	} catch {
+		return toast(t("Couldn't use the microphone: allow it for this site in your browser's settings"), "error");
+	}
+	const fmt = voiceFormat();
+	const mr = new MediaRecorder(stream, fmt.mime ? { mimeType: fmt.mime } : undefined);
+	const chunks = [];
+	rec = { mr, stream, send: false };
+	mr.ondataavailable = (e) => e.data?.size && chunks.push(e.data);
+	mr.onstop = async () => {
+		stream.getTracks().forEach((tr) => tr.stop());
+		const wanted = rec?.send;
+		rec = null;
+		if (!wanted || !chunks.length) return;
+		const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
+		await handleFiles([new File(chunks, `voice-${stamp}.${fmt.ext}`, { type: (fmt.mime || "audio/webm").split(";")[0] })]);
+	};
+	mr.start();
+	recSeconds.value = 0;
+	recording.value = true;
+	recTimer = setInterval(() => {
+		if (++recSeconds.value >= MAX_VOICE_SECONDS) endRecording(true);
+	}, 1000);
+}
+onBeforeUnmount(() => endRecording(false));
+const recClock = computed(() => Math.floor(recSeconds.value / 60) + ":" + String(recSeconds.value % 60).padStart(2, "0"));
+
 defineExpose({ handleFiles });
 
 // Dropping on the message box attaches (you still press Enter); dropping anywhere else in the chat sends
@@ -593,6 +649,12 @@ onMounted(() => {
 			</div>
 			<div class="composer-row">
 				<button v-if="state.server.uploads" class="icon-btn" :title="$t('Upload a file')" @click="fileInput.click()"><Icon name="paperclip" /></button>
+				<button v-if="voiceOK && !recording" class="icon-btn" :title="$t('Record a voice note')" @click="toggleRecording"><Icon name="mic" /></button>
+				<template v-if="recording">
+					<button class="icon-btn rec-stop" :title="$t('Stop and attach')" @click="toggleRecording"><Icon name="square" /></button>
+					<span class="rec-clock">● {{ recClock }}</span>
+					<button class="icon-btn" :title="$t('Cancel recording')" @click="endRecording(false)"><Icon name="x" /></button>
+				</template>
 				<input ref="fileInput" type="file" multiple hidden @change="handleFiles($event.target.files); $event.target.value = ''" />
 				<div class="ta-wrap">
 				<div v-if="ghost" ref="ghostEl" class="ta-ghost" aria-hidden="true"><span class="ta-ghost-typed">{{ text }}</span><span class="ta-ghost-rest">{{ ghost }}</span></div>

@@ -14,6 +14,7 @@ Data lives in `$ORIVEL_HOME` (default `~/.orivel`): `config.json`, `users/*.json
 | `https.redirectHttp` | `{ "enabled": true, "port": 80 }` adds a plain-HTTP listener that redirects to HTTPS (and answers ACME challenges) |
 | `https.hsts` | Send `Strict-Transport-Security` (default `true`) |
 | `uploads.enabled`, `uploads.maxSizeMB` | File and avatar uploads |
+| `voiceNotes` | `true` adds a microphone button to the message box: record a voice note (up to 5 minutes), and it is uploaded like any file and plays inline. Needs `uploads.enabled` (and `guest.uploads` for guests) and HTTPS. Default `false`. |
 | `prefetch.enabled` | Link previews, fetched server-side with SSRF protection |
 | `prefetch.proxyImages` | Load avatars, preview images, video and audio through Orivel, so remote sites never see your users' IPs |
 | `defaultNetwork.tlsServername` | Connect to `host` (for example an IRC server's own IP address) but check its TLS certificate as this name, such as the network's round-robin name. Only for the primary server, not the fallbacks. |

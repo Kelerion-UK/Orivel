@@ -82,6 +82,7 @@
 		"default": "midnight",
 		"allowCustomCSS": true
 	},
+	"voiceNotes": false,
 	"thumbnails": false,
 	"securityCheck": true,
 	"guest": {

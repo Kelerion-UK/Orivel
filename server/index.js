@@ -41,6 +41,8 @@ const MIME = {
 	".mp3": "audio/mpeg",
 	".ogg": "audio/ogg",
 	".wav": "audio/wav",
+	".m4a": "audio/mp4",
+	".weba": "audio/webm",
 	".txt": "text/plain; charset=utf-8",
 	".pdf": "application/pdf",
 	".woff2": "font/woff2",
@@ -316,6 +318,7 @@ export class OrivelServer {
 			sourceUrl: /^https?:\/\//i.test(this.config.sourceUrl || "") ? this.config.sourceUrl : null,
 			uploads: !!this.config.uploads?.enabled,
 			avatarUploads: !!this.config.uploads?.enabled, // guests: see GuestSession.initPayload
+			voiceNotes: !!this.config.voiceNotes, // microphone button in the message box (needs uploads; HTTPS in the browser)
 			prefetch: !!this.config.prefetch?.enabled,
 			mediaMaxMB: this.mediaCapMB(),
 			thumbnails: !!this.config.thumbnails,

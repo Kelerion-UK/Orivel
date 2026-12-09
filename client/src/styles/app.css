@@ -82,6 +82,8 @@ input, textarea, select { font: inherit; color: var(--text); }
 }
 .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
 .icon-btn.active { color: var(--accent); }
+.rec-stop { color: var(--danger, #e5484d); }
+.rec-clock { color: var(--danger, #e5484d); font-variant-numeric: tabular-nums; align-self: center; padding: 0 4px; }
 .icon-btn svg { width: calc(19px * var(--ui-scale)); height: calc(19px * var(--ui-scale)); }
 .input, .select, .textarea {
 	width: 100%; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm);
