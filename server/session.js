@@ -8,10 +8,27 @@ import { debounce, rateOk, deviceLabel } from "./util.js";
 import { callsReady, iceFor, relaySignal } from "./calls.js";
 import { assignFolder, cleanName } from "./textlog.js";
 
+/** The "allowed to call me" list: { net: network id, nick } pairs, no duplicates, capped. */
+export function normalizeCallAllow(input) {
+	if (!Array.isArray(input)) return [];
+	const seen = new Set();
+	const out = [];
+	for (const e of input) {
+		const net = typeof e?.net === "string" ? e.net.slice(0, 64) : "";
+		const nick = typeof e?.nick === "string" ? e.nick.trim().slice(0, 64) : "";
+		const key = net + "\0" + nick.toLowerCase();
+		if (!net || !nick || /[\s,]/.test(nick) || seen.has(key)) continue;
+		seen.add(key);
+		out.push({ net, nick });
+	}
+	return out.slice(0, 500);
+}
+
 export const DEFAULT_SETTINGS = {
 	highlightNick: true, // your own nick highlights
 	highlightRules: [], // see server/highlight.js
 	highlightExceptions: [], // nick masks whose messages never highlight (bots, services)
+	callAllow: [], // [{ net, nick }]: people who may ring you when "Voice calls" is set to people you've allowed
 	hideRules: [], // same shape as highlightRules: a line that matches is never shown (or stored)
 	autoAway: false, // off by default: it sets/clears AWAY every time the last tab closes/opens
 	awayMessage: "",
@@ -798,6 +815,7 @@ export class UserSession {
 				// Guests get plain word/phrase rules only (no regular expressions run on the server for strangers).
 				if (this.guest) this.settings.highlightRules = this.settings.highlightRules.filter((r) => r.match !== "regex").slice(0, 20);
 				this.settings.hideRules = normalizeRules(this.settings.hideRules);
+				this.settings.callAllow = normalizeCallAllow(this.settings.callAllow);
 				if (this.guest) this.settings.hideRules = this.settings.hideRules.filter((r) => r.match !== "regex").slice(0, 20);
 				this.settings.highlightExceptions = normalizeExceptions(this.settings.highlightExceptions);
 				this.settings.highlightNick = this.settings.highlightNick !== false;

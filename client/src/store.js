@@ -39,7 +39,7 @@ export const DEFAULT_PREFS = {
 	nickColorOverrides: {}, // folded nick -> "#rrggbb": your own pick for someone (right-click → Colour); yours only
 	showDisplayNames: true,
 	showTyping: true,
-	callsFrom: "known", // who may ring you (voice calls): "known" (people you've written to or have on your notify list), "everyone" or "nobody"
+	callsFrom: "known", // who may ring you (voice calls): "known" (people you allowed from their right-click menu), "everyone" or "nobody"
 	voiceMode: "link", // what a voice note becomes: "link" (the recording, as an audio link) or "text" (speech to text, where the server offers it)
 	enterSends: true,
 	autocorrect: true, // "Did you mean …?" before sending a likely typo (commands, services, nicks, channels)
@@ -1017,6 +1017,16 @@ export async function uploadFile(file) {
 	const j = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(j.error || t("Upload failed"));
 	return j;
+}
+
+// ---------- who may ring you ----------
+// Settings → "Voice calls" → people I allow; added from a person's right-click menu ("Allow to call me").
+export function callAllowed(netId, nick) {
+	return (state.settings.callAllow || []).some((e) => e.net === netId && fold(e.nick) === fold(nick));
+}
+export function setCallAllowed(netId, nick, on) {
+	const rest = (state.settings.callAllow || []).filter((e) => !(e.net === netId && fold(e.nick) === fold(nick)));
+	send({ t: "settings", settings: { callAllow: on ? [...rest, { net: netId, nick }] : rest } });
 }
 
 // ---------- DMs you've taken part in ----------

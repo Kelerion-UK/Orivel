@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
 // Builds the context an action is evaluated in, and resolves which actions to show.
-import { state, getUser } from "../store.js";
+import { state, getUser, callAllowed } from "../store.js";
 import { fold } from "./format.js";
 import { ACTIONS, ROLES, visibleRoles, defaultsForProfile, detectIrcd, operTemplate, maskHelpers, fill, toMinutes } from "./actions.js";
 
@@ -44,6 +44,7 @@ export function buildContext(netId, nick, bufId, hint = null) {
 		amOper: !!net.oper,
 		features: net.features || {},
 		calls: !!state.server?.calls && !state.guest, // voice calls are on (config "calls")
+		callAllowed: callAllowed(netId, nick),
 		ignored: ignores.includes(fold(nick)),
 		onNotify: (net.config?.notify || []).some((x) => fold(x) === fold(nick)),
 		guestNoAccount: !!state.guest && !net.account, // guests keep a notify list only for a registered nick

@@ -4,7 +4,7 @@ import HighlightRules from "./HighlightRules.vue";
 import HideRules from "./HideRules.vue";
 import { folderSaveSupported, getSaveFolder, chooseSaveFolder, clearSaveFolder } from "../lib/download.js";
 import { computed, onUnmounted, reactive, ref, watch } from "vue";
-import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale } from "../store.js";
+import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, setCallAllowed, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale } from "../store.js";
 import { requestNotificationPermission, playPing } from "../lib/notify.js";
 import { pushSupport, currentSubscription, enablePush, disablePush, testPush, forgetDevice, setPushSound } from "../lib/push.js";
 import { normalizeTheme } from "../lib/themes.js";
@@ -536,10 +536,19 @@ async function forgetFolder() {
 						<div v-if="state.server.calls && !state.guest" class="setting-row">
 							<div class="s-text"><b>{{ $t("Voice calls") }}</b><span>{{ $t("Who can ring you. Calls only work between people using this Orivel server, and go through its relay so nobody sees your address.") }}</span></div>
 							<select class="select" style="width: auto" :value="p.callsFrom || 'known'" @change="set('callsFrom', $event.target.value)">
-								<option value="known">{{ $t("People I know") }}</option>
+								<option value="known">{{ $t("People I allow") }}</option>
 								<option value="everyone">{{ $t("Everyone") }}</option>
 								<option value="nobody">{{ $t("Nobody") }}</option>
 							</select>
+						</div>
+						<div v-if="state.server.calls && !state.guest && (p.callsFrom || 'known') === 'known'" class="setting-row">
+							<div class="s-text">
+								<b>{{ $t("Allowed to call me") }}</b>
+								<span v-if="!state.settings.callAllow?.length">{{ $t("Nobody yet. Right-click someone and choose “Allow to call me”.") }}</span>
+								<div v-else class="chips">
+									<span v-for="e in state.settings.callAllow" :key="e.net + e.nick" class="chip">{{ e.nick }}<small v-if="Object.keys(state.networks).length > 1"> · {{ state.networks[e.net]?.name || e.net }}</small><button :title="$t('Remove')" @click="setCallAllowed(e.net, e.nick, false)">×</button></span>
+								</div>
+							</div>
 						</div>
 						<div v-if="state.server.voiceNotes && state.server.uploads" class="setting-row">
 							<div class="s-text"><b>{{ $t("Voice notes") }}</b><span>{{ state.server.speechToText ? $t("The microphone button next to the paperclip. Send the recording as an audio link, or turn what you say into text.") : $t("The microphone button next to the paperclip sends the recording as an audio link.") }}</span></div>

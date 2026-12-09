@@ -1,7 +1,7 @@
 <script setup>
 import { t } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { state, send, openQuery, toast, openModal, setNickColor } from "../store.js";
+import { state, send, openQuery, toast, openModal, setNickColor, setCallAllowed } from "../store.js";
 import { buildContext, menuSections, templateFor, expand, label } from "../lib/menuContext.js";
 import { missingKeys, fill, PROFILES, DURATION_PRESETS } from "../lib/actions.js";
 import { nickColor, nickStyle, customNickColor } from "../lib/format.js";
@@ -75,6 +75,7 @@ function choose(action) {
 		if (action.builtin === "profile") state.ui.userCard = { netId: c.netId, nick: c.nick, x: m.value.x, y: m.value.y };
 		else if (action.builtin === "message") openQuery(c.netId, c.nick);
 		else if (action.builtin === "call") startCall(c.netId, c.nick);
+		else if (action.builtin === "callallow" || action.builtin === "callblock") setCallAllowed(c.netId, c.nick, action.builtin === "callallow");
 		else if (action.builtin === "mention") {
 			const ta = document.querySelector(".composer textarea");
 			if (ta) {

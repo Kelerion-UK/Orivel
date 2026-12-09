@@ -3,7 +3,7 @@
 // people. There is one call at a time. Candidates are gathered before the offer is sent, so a call needs just
 // one message each way and nothing "trickles" afterwards.
 import { reactive } from "vue";
-import { state, send, request, toast, trustedDM } from "../store.js";
+import { state, send, request, toast, callAllowed } from "../store.js";
 import { fold } from "./format.js";
 import { t } from "./i18n.js";
 
@@ -206,8 +206,7 @@ function allowed(netId, nick) {
 	const who = state.prefs.callsFrom || "known";
 	if (who === "everyone") return true;
 	if (who === "nobody") return false;
-	const buf = Object.values(state.buffers).find((b) => b.netId === netId && b.type === "query" && fold(b.name) === fold(nick));
-	return !!buf && trustedDM(buf);
+	return callAllowed(netId, nick);
 }
 
 /** A call message from the server (the other person's offer, answer, decline or hang-up). */
