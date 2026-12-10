@@ -3,7 +3,7 @@ import { t } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { state, send, openQuery, toast, openModal, setNickColor, setCallAllowed } from "../store.js";
 import { buildContext, menuSections, templateFor, expand, label } from "../lib/menuContext.js";
-import { missingKeys, fill, PROFILES, DURATION_PRESETS } from "../lib/actions.js";
+import { missingKeys, fill, PROFILES, DURATION_PRESETS, secondClickLabel } from "../lib/actions.js";
 import { nickColor, nickStyle, customNickColor } from "../lib/format.js";
 import { startCall } from "../lib/calls.js";
 import Avatar from "./Avatar.vue";
@@ -68,7 +68,7 @@ function run(lines, action = null) {
 const armed = ref(null); // an action waiting for its second click (it can't be undone)
 
 function choose(action) {
-	if (action.confirm && armed.value !== action.id) {
+	if (secondClickLabel(action) && armed.value !== action.id) {
 		armed.value = action.id;
 		return;
 	}
@@ -182,7 +182,7 @@ function configure() {
 					<span v-if="s.id === 'ircop' && !ctx.amOper" class="faint" style="text-transform: none; letter-spacing: 0" :title="$t('You\'re not opered up')">{{ $t("· not opered") }}</span>
 				</div>
 				<div v-for="a in collapsed[s.id] ? [] : s.items" :key="a.id" class="menu-item" :class="{ danger: a.danger }" style="padding-top: 0.34em; padding-bottom: 0.34em" @click="choose(a)">
-					<Icon :name="a.icon || 'terminal'" :size="15" /> {{ armed === a.id ? $t(a.confirm) : a.run ? $t(a.label) : label(a, ctx) }}
+					<Icon :name="a.icon || 'terminal'" :size="15" /> {{ armed === a.id ? $t(secondClickLabel(a)) : a.run ? $t(a.label) : label(a, ctx) }}
 				</div>
 			</template>
 			<div class="menu-sep"></div>

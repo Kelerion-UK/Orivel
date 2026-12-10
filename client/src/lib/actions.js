@@ -204,6 +204,12 @@ export const ACTIONS = [
 	{ id: "chghost", role: "ircop", label: "Change host…", icon: "edit", oper: "chghost", prompts: [{ key: "newhost", label: "New host", default: "{nick}.users.example" }] },
 ];
 
+/**
+ * `confirm` means one of two things. A string is the wording for a second click on the menu item
+ * itself (conversation actions); `true` means "always show the dialog" (Kill, the bans).
+ */
+export const secondClickLabel = (action) => (typeof action?.confirm === "string" ? action.confirm : "");
+
 /** Default enabled items for each hand-picked profile (used to seed "custom"). */
 export function defaultsForProfile(profile) {
 	const roles = { regular: ["regular"], chanop: ["regular", "chanop"], ircop: ["regular", "chanop", "ircop"] }[profile] || ["regular", "chanop", "ircop"];
