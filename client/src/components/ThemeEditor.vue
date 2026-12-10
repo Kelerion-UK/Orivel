@@ -28,12 +28,14 @@ function base(hex) {
 function alpha(hex) {
 	return /^#[0-9a-f]{8}$/i.test(hex) ? Math.round((parseInt(hex.slice(7, 9), 16) / 255) * 100) : 100;
 }
+// A colour that follows another shows that one until it's given its own.
+const shown = (key) => t.colors[key] ?? t.colors[COLOR_VARS.find((v) => v.key === key)?.follows];
 function setColor(key, hex) {
-	const a = alpha(t.colors[key]);
+	const a = alpha(shown(key));
 	t.colors[key] = a < 100 ? hex + Math.round((a / 100) * 255).toString(16).padStart(2, "0") : hex;
 }
 function setAlpha(key, a) {
-	const b = base(t.colors[key]);
+	const b = base(shown(key));
 	t.colors[key] = a >= 100 ? b : b + Math.round((a / 100) * 255).toString(16).padStart(2, "0");
 }
 function setHex(key, v) {
@@ -42,6 +44,7 @@ function setHex(key, v) {
 
 function generate() {
 	Object.assign(t.colors, generatePalette(Number(hue.value), t.dark));
+	for (const v of COLOR_VARS) if (v.follows) delete t.colors[v.key];
 }
 
 const warnings = computed(() => {
@@ -140,12 +143,14 @@ function askDelete() {
 					<h3 class="settings-h">{{ g }}</h3>
 					<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.4em 1em">
 						<div v-for="v in vars" :key="v.key" class="row" style="gap: 0.45em">
-							<input type="color" :value="base(t.colors[v.key])" :title="v.label" style="width: 34px; height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0; background: none; cursor: pointer; flex: none" @input="setColor(v.key, $event.target.value)" />
+							<input type="color" :value="base(shown(v.key))" :title="v.label" style="width: 34px; height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0; background: none; cursor: pointer; flex: none" @input="setColor(v.key, $event.target.value)" />
 							<div class="grow">
-								<div style="font-size: 0.8em; font-weight: 600">{{ $t(v.label) }}</div>
+								<div style="font-size: 0.8em; font-weight: 600">{{ $t(v.label) }}
+									<button v-if="v.follows && t.colors[v.key]" class="btn sm ghost" style="padding: 0 0.3em; font-weight: 400" :title="$t('Same as primary text')" :aria-label="$t('Same as primary text')" @click="delete t.colors[v.key]">↺</button>
+								</div>
 								<div class="row" style="gap: 0.3em">
-									<input class="input" :value="t.colors[v.key]" style="padding: 0.15em 0.4em; font-family: var(--font-mono); font-size: 0.75em" @change="setHex(v.key, $event.target.value)" />
-									<input type="range" min="10" max="100" :value="alpha(t.colors[v.key])" :title="$t('Opacity')" style="width: 56px" @input="setAlpha(v.key, +$event.target.value)" />
+									<input class="input" :value="shown(v.key)" style="padding: 0.15em 0.4em; font-family: var(--font-mono); font-size: 0.75em" @change="setHex(v.key, $event.target.value)" />
+									<input type="range" min="10" max="100" :value="alpha(shown(v.key))" :title="$t('Opacity')" style="width: 56px" @input="setAlpha(v.key, +$event.target.value)" />
 								</div>
 							</div>
 						</div>

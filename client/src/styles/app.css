@@ -279,7 +279,7 @@ body.dragging-window, body.dragging-window * { user-select: none; }
 .msg-dn-nick { color: var(--text-faint); font-size: 0.8em; }
 .msg-time { color: var(--text-faint); font-size: 0.74em; font-variant-numeric: tabular-nums; }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
-.msg.action .msg-text { font-style: italic; }
+.msg.action .msg-text { font-style: italic; color: var(--action-text, var(--text)); }
 .msg.notice .msg-text { color: var(--text-muted); }
 .msg.notice .msg-text::before { content: "notice · "; color: var(--text-faint); font-style: normal; font-size: 0.85em; }
 .msg.highlight { background: var(--mention-bg); box-shadow: inset 3px 0 0 var(--mention-border); }
@@ -572,7 +572,7 @@ h3.settings-h:first-child { margin-top: 0; }
 .drop-overlay.dim { background: transparent; border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
 .ip-link { text-decoration: underline dotted; text-underline-offset: 2px; }
 .chan-prompt { position: fixed; z-index: 250; min-width: 220px; max-width: 320px; padding: 0.7em 0.8em; }
-.msg-head .head-action { font-style: italic; color: var(--text); min-width: 0; overflow-wrap: anywhere; margin-left: calc(0.27em - 0.5em); } /* heading gap → one normal space */
+.msg-head .head-action { font-style: italic; color: var(--action-text, var(--text)); min-width: 0; overflow-wrap: anywhere; margin-left: calc(0.27em - 0.5em); } /* heading gap → one normal space */
 .msg-nick.action-nick { font-style: normal; }
 /* Download button on image previews */
 .media-wrap { position: relative; display: inline-block; vertical-align: top; max-width: min(var(--img-thumb), 100%); line-height: 0; }

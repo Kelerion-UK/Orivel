@@ -16,10 +16,10 @@ A theme is a small JSON file. See [`themes/`](../themes/) for two example themes
   "colors": { "bg": "#14161f", "bgSidebar": "…", "bgElevated": "…", "bgInput": "…", "bgHover": "…", "bgActive": "…",
               "border": "…", "text": "…", "textMuted": "…", "textFaint": "…", "link": "…",
               "accent": "…", "accentText": "…", "mentionBg": "…", "mentionBorder": "…", "unread": "…", "highlightBadge": "…",
-              "selfBubble": "…", "otherBubble": "…", "eventText": "…", "codeBg": "…",
+              "selfBubble": "…", "otherBubble": "…", "actionText": "…", "eventText": "…", "codeBg": "…",
               "success": "…", "warning": "…", "danger": "…" },
   "customCSS": ".msg-nick { letter-spacing: .02em }"
 }
 ```
 
-Colours accept `#rgb`, `#rrggbb` or `#rrggbbaa`. Use alpha on surfaces so a wallpaper shows through. In custom CSS, `@import` and remote `url()`s are stripped, so a theme someone shares with you can't track you.
+`actionText` colours `/me` lines and is optional: without it they use `text`. Colours accept `#rgb`, `#rrggbb` or `#rrggbbaa`. Use alpha on surfaces so a wallpaper shows through. In custom CSS, `@import` and remote `url()`s are stripped, so a theme someone shares with you can't track you.

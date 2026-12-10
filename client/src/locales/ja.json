@@ -943,5 +943,7 @@
  "Writing": "入力",
  "You": "あなた",
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "相手の送るものは表示されません。ニックか *!*@bad.host のようなマスク。",
- "To silence a whole conversation instead, mute it from its ⋯ button.": "会話全体を静かにするには、その ⋯ ボタンからミュートしてください。"
+ "To silence a whole conversation instead, mute it from its ⋯ button.": "会話全体を静かにするには、その ⋯ ボタンからミュートしてください。",
+ "/me text": "/me の文字",
+ "Same as primary text": "メインの文字と同じ"
 }

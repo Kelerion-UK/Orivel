@@ -943,5 +943,7 @@
  "Writing": "Écriture",
  "You": "Vous",
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "Vous ne voyez rien de ce que cette personne envoie. Un pseudo ou un masque comme *!*@bad.host.",
- "To silence a whole conversation instead, mute it from its ⋯ button.": "Pour couper toute une conversation, utilisez son bouton ⋯."
+ "To silence a whole conversation instead, mute it from its ⋯ button.": "Pour couper toute une conversation, utilisez son bouton ⋯.",
+ "/me text": "Texte /me",
+ "Same as primary text": "Comme le texte principal"
 }

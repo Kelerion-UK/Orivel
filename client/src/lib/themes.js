@@ -21,6 +21,8 @@ export const COLOR_VARS = [
 	{ group: "Accent", key: "highlightBadge", label: "Mention badge" },
 	{ group: "Messages", key: "selfBubble", label: "Own message bubble" },
 	{ group: "Messages", key: "otherBubble", label: "Others' bubble" },
+	// `follows`: not set by any built-in theme; looks like that colour until someone picks one.
+	{ group: "Messages", key: "actionText", label: "/me text", follows: "text" },
 	{ group: "Messages", key: "eventText", label: "Join / part events" },
 	{ group: "Messages", key: "codeBg", label: "Code / quote background" },
 	{ group: "Status", key: "success", label: "Online / success" },

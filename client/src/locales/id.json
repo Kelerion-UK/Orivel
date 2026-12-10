@@ -943,5 +943,7 @@
  "Writing": "Menulis",
  "You": "Anda",
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "Anda tidak melihat apa pun yang dikirimnya. Nick, atau mask seperti *!*@bad.host.",
- "To silence a whole conversation instead, mute it from its ⋯ button.": "Untuk membisukan seluruh percakapan, gunakan tombol ⋯-nya."
+ "To silence a whole conversation instead, mute it from its ⋯ button.": "Untuk membisukan seluruh percakapan, gunakan tombol ⋯-nya.",
+ "/me text": "Teks /me",
+ "Same as primary text": "Sama dengan teks utama"
 }

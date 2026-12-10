@@ -998,5 +998,7 @@
  "Writing": "Ввод",
  "You": "Вы",
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "Вы не видите ничего, что отправляет этот человек. Ник или маска вроде *!*@bad.host.",
- "To silence a whole conversation instead, mute it from its ⋯ button.": "Чтобы заглушить всю беседу, используйте её кнопку ⋯."
+ "To silence a whole conversation instead, mute it from its ⋯ button.": "Чтобы заглушить всю беседу, используйте её кнопку ⋯.",
+ "/me text": "Текст /me",
+ "Same as primary text": "Как основной текст"
 }

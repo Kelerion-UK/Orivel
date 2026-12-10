@@ -943,5 +943,7 @@
  "Writing": "输入",
  "You": "你",
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "你看不到对方发送的任何内容。昵称或 *!*@bad.host 这样的掩码。",
- "To silence a whole conversation instead, mute it from its ⋯ button.": "若要让整个会话静音，请用它的 ⋯ 按钮。"
+ "To silence a whole conversation instead, mute it from its ⋯ button.": "若要让整个会话静音，请用它的 ⋯ 按钮。",
+ "/me text": "/me 文字",
+ "Same as primary text": "与主要文字相同"
 }
