@@ -1252,7 +1252,60 @@ export class Network {
 
 	// ---------------- incoming message dispatch ----------------
 
+	// ---------------- channel list modes (the channel settings window) ----------------
+
+	/** Which list modes can be shown here: bans, ban exceptions and invite exceptions the server says it has. */
+	listModes() {
+		const a = (this.conn?.isupport.get("CHANMODES") || "b").split(",")[0];
+		return ["b", "e", "I"].filter((m) => a.includes(m));
+	}
+
+	/** Ask for one list. Resolves { entries: [{ mask, by, at }] } or { error }. */
+	channelList(buf, mode) {
+		if (!this.conn?.registered || buf.type !== "channel" || !this.listModes().includes(mode)) return Promise.resolve({ error: "Not available" });
+		const pending = (this.listPending ||= new Map());
+		const key = this.fold(buf.name) + " " + mode;
+		if (pending.has(key)) return pending.get(key).promise;
+		const p = { entries: [] };
+		p.promise = new Promise((resolve) => {
+			const timer = setTimeout(() => p.done({ error: "The server didn't answer" }), 10_000);
+			p.done = (result) => {
+				clearTimeout(timer);
+				pending.delete(key);
+				resolve(result);
+			};
+		});
+		pending.set(key, p);
+		this.conn.raw("MODE", [buf.name, "+" + mode]);
+		return p.promise;
+	}
+
+	/** True if this line was part of an answer to channelList(), so it isn't also shown. */
+	collectList(msg) {
+		if (!this.listPending?.size) return false;
+		const n = msg.command;
+		const chan = this.fold(msg.params[1] || "");
+		const entry = { 367: "b", 348: "e", 346: "I" }[n];
+		const end = { 368: "b", 349: "e", 347: "I" }[n];
+		if (entry || end) {
+			const p = this.listPending.get(chan + " " + (entry || end));
+			if (!p) return false;
+			if (entry) p.entries.push({ mask: msg.params[2], by: msg.params[3] || null, at: Number(msg.params[4]) * 1000 || null });
+			else p.done({ entries: p.entries });
+			return true;
+		}
+		if (n !== "482" && n !== "442" && n !== "403") return false; // not an operator, not on it, no such channel
+		let ours = false;
+		for (const [key, p] of this.listPending) {
+			if (!key.startsWith(chan + " ")) continue;
+			p.done({ error: msg.params.at(-1) });
+			ours = true;
+		}
+		return ours;
+	}
+
 	handle(msg, opts = {}) {
+		if (this.collectList(msg)) return;
 		const req = this.requestFor(msg, opts);
 		if (!req) return this.handleInner(msg, opts);
 		const before = this.shownCount || 0;

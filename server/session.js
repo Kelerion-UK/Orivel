@@ -939,6 +939,14 @@ export class UserSession {
 				reply({ t: "search", results: this.decorateResults(results) });
 				return;
 			}
+			case "channel-info": {
+				if (!net || !buf || buf.type !== "channel" || !net.conn?.registered) return reply({ ok: false, error: "Not connected" });
+				if (this.guestAllow?.("chaninfo", 10, 60_000) === false) return reply({ ok: false, error: "You're doing that too quickly — wait a moment" });
+				const lists = {};
+				for (const mode of net.listModes()) lists[mode] = await net.channelList(buf, mode);
+				net.conn?.raw("MODE", [buf.name]); // current modes: the answer updates the window
+				return reply({ ok: true, lists, flags: (net.conn?.isupport.get("CHANMODES") || ",k,l,imnst").split(",")[3] || "", topicMax: Number(net.conn?.isupport.get("TOPICLEN")) || 390 });
+			}
 			case "links":
 				return reply({ t: "links", results: this.decorateResults(this.store.withLinks(this.username, { net: m.netId, buf: buf?.key })) });
 			case "history-from":

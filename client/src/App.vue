@@ -12,6 +12,7 @@ import SettingsModal from "./components/SettingsModal.vue";
 import QuickSwitcher from "./components/QuickSwitcher.vue";
 import SearchModal from "./components/SearchModal.vue";
 import ChannelBrowser from "./components/ChannelBrowser.vue";
+import ChannelPanel from "./components/ChannelPanel.vue";
 import NetworkInfo from "./components/NetworkInfo.vue";
 import UserCard from "./components/UserCard.vue";
 import Icon from "./components/Icon.vue";
@@ -122,6 +123,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 		<SettingsModal v-if="modal === 'settings'" />
 		<QuickSwitcher v-if="modal === 'switcher'" />
 		<SearchModal v-if="modal === 'search'" />
+		<ChannelPanel v-if="modal === 'channel'" />
 		<ChannelBrowser v-if="modal === 'chanlist'" />
 		<NetworkInfo v-if="modal === 'netinfo'" />
 		<CloseDMs v-if="modal === 'closedms'" />

@@ -22,6 +22,13 @@ export const CHAT_ACTIONS = [
 		run: (buf) => notifyAll(buf, false),
 	},
 	{
+		id: "channel",
+		label: /* i18n */ "Channel settings…",
+		icon: "settings",
+		when: (buf) => buf.type === "channel" && buf.joined,
+		run: (buf) => openModal("channel", { bufId: buf.id }),
+	},
+	{
 		id: "links",
 		label: /* i18n */ "Links and files",
 		icon: "list",

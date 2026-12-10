@@ -62,6 +62,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - unsent text follows you between devices (never lines that carry passwords)
   - irc:// and ircs:// links open in the app: it asks before joining a channel, or fills in a network form for you to save
   - save a message to find it again (its ⋯ menu), list the links and files shared in a conversation, and jump to a date (all in the Search window; the last two also on a conversation's right-click menu)
+  - channel settings (right-click a channel): topic, common modes, key and limit, and the ban, exception and invite lists with add and remove. Anyone can look; the server enforces who may change
   - quiet hours: no sounds, pop-ups or pushes between two times of day (Settings → Notifications)
   - if your nick is in use when you connect, it's taken back as soon as it's free (per network, on by default); optional rejoin after a kick (off by default; gives up on the third kick in ten minutes)
   - desktop notifications with sound

@@ -177,7 +177,12 @@ const ircd = net.createServer((sock) => {
 			}
 			case "MODE":
 				if (CHANNELS[(p[0] || "").toLowerCase()] && p.length === 1) w(`${S} 324 ${nick} ${p[0]} +nt`);
-				else if (p[0]?.startsWith("#") && p.length > 1) w(`@${t()} :${me()} MODE ${p.join(" ")}`);
+				else if (p[0]?.startsWith("#") && p.length === 2 && /^\+[beI]$/.test(p[1])) {
+					// a list asked for by the channel settings window
+					const [item, end] = { "+b": ["367", "368"], "+e": ["348", "349"], "+I": ["346", "347"] }[p[1]];
+					if (p[1] === "+b") w(`${S} ${item} ${nick} ${p[0]} *!*@spam.example alice 1700000000`);
+					w(`${S} ${end} ${nick} ${p[0]} :End of list`);
+				} else if (p[0]?.startsWith("#") && p.length > 1) w(`@${t()} :${me()} MODE ${p.join(" ")}`);
 				else if (p[0] === nick && p.length === 1) w(`${S} 221 ${nick} ${sock.oper ? "+iowx" : "+iwx"}`);
 				break;
 			case "KICK":
