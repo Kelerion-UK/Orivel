@@ -54,7 +54,9 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - drag-and-drop or paste to upload
   - mIRC formatting rendered, plus <kbd>Ctrl</kbd>+<kbd>B</kbd>/<kbd>I</kbd>/<kbd>U</kbd> shortcuts
   - joins and parts condensed into one line
-  - pin and mute conversations
+  - pin and mute conversations; set a channel to notify for every message rather than just mentions
+  - quiet hours: no sounds, pop-ups or pushes between two times of day (Settings → Notifications)
+  - if your nick is in use when you connect, it's taken back as soon as it's free (per network, on by default); optional rejoin after a kick (off by default; gives up on the third kick in ten minutes)
   - desktop notifications with sound
   - auto-away when you close the browser
   - a channel browser

@@ -28,6 +28,8 @@ const form = reactive({
 	commands: (c.commands || []).join("\n"),
 	ignores: (c.ignores || []).join("\n"),
 	autoconnect: c.autoconnect ?? true,
+	keepNick: c.keepNick !== false,
+	rejoinOnKick: c.rejoinOnKick === true,
 	orivelSignals: c.orivelSignals ?? false,
 	ipLookupUrl: c.ipLookupUrl ?? "https://ipinfo.io/{ip}",
 	cert: "",
@@ -68,6 +70,8 @@ async function save() {
 		commands: form.commands.split("\n").map((s) => s.trim()).filter(Boolean),
 		ignores: form.ignores.split("\n").map((s) => s.trim()).filter(Boolean),
 		autoconnect: form.autoconnect,
+		keepNick: form.keepNick,
+		rejoinOnKick: form.rejoinOnKick,
 		orivelSignals: form.orivelSignals,
 		ipLookupUrl: form.ipLookupUrl.trim(),
 		sasl: { mechanism: form.saslMech, account: form.saslAccount.trim(), password: form.saslPassword || undefined },
@@ -185,6 +189,8 @@ const IP_SITES = [
 						<input v-model="form.logFolder" class="input" :placeholder="c.logFolder ? '' : $t('chosen automatically on the first message')" />
 						<span class="hint">{{ $t("Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.") }}</span>
 					</div>
+					<label class="row" style="margin-bottom: 0.6em"><input v-model="form.keepNick" type="checkbox" class="switch" /> {{ $t("Take my nickname back when it's free") }}</label>
+					<label class="row" style="margin-bottom: 0.6em"><input v-model="form.rejoinOnKick" type="checkbox" class="switch" /> {{ $t("Rejoin a channel after being kicked") }}</label>
 					<label class="row" style="margin-bottom: 0.6em"><input v-model="form.autoconnect" type="checkbox" class="switch" /> {{ $t("Connect automatically") }}</label>
 					<label class="row" style="margin-bottom: 0.2em"><input v-model="form.orivelSignals" type="checkbox" class="switch" /> {{ $t("Also send deletions to Orivel users on other installations") }}</label>
 					<span class="hint" style="display: block; margin: 0 0 0.7em">{{ $t("“Delete for Orivel users” always works for everyone on this Orivel server. This also tells other Orivel servers, over IRC — on servers that strip custom tags it's a small CTCP that other IRC apps may show as “CTCP ORIVEL”.") }}</span>

@@ -826,5 +826,12 @@
  "Source code": "Código fuente",
  "Clear history": "Borrar historial",
  "Click again to delete it": "Haz clic otra vez para borrarlo",
- "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Borra el historial de esta conversación guardado aquí, en todos tus dispositivos. Los demás conservan sus copias."
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Borra el historial de esta conversación guardado aquí, en todos tus dispositivos. Los demás conservan sus copias.",
+ "Take my nickname back when it's free": "Recuperar mi apodo cuando quede libre",
+ "Rejoin a channel after being kicked": "Volver a entrar al canal tras una expulsión",
+ "Notify for every message": "Notificar cada mensaje",
+ "Notify for mentions only": "Notificar solo menciones",
+ "Quiet hours": "Horas de silencio",
+ "No sounds, pop-ups or push notifications between these times. Messages still arrive.": "Sin sonidos, ventanas ni notificaciones push entre estas horas. Los mensajes siguen llegando.",
+ "To": "Hasta"
 }

@@ -1,6 +1,7 @@
 // One logged-in Orivel user: their networks, settings and attached browser sockets.
 import fs from "node:fs";
 import { compileHider, compileHighlighter, normalizeRules, normalizeExceptions, rulesFromWords } from "./highlight.js";
+import { isQuiet, normalizeQuiet } from "./quiet.js";
 import path from "node:path";
 import { Network } from "./network.js";
 import { handleCommand, COMMANDS } from "./commands.js";
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS = {
 	whoisOpensQuery: true, // "/whois nick" opens a conversation with them
 	pushEnabled: true, // Web Push to subscribed devices when no Orivel tab is visible
 	pushPreview: true, // include the message text (it's end-to-end encrypted to the device)
+	quietHours: { on: false, from: "22:00", to: "07:00", tz: "" }, // server/quiet.js
 	// Free-form client preferences synced across devices (theme, layout, custom themes…)
 	client: {},
 };
@@ -254,7 +256,7 @@ export class UserSession {
 		if (!this.sockets.size && this.callWelcome(net, from)) this.pendingCall = { msg, until: Date.now() + ringSeconds * 1000 };
 		this.broadcast(msg);
 		const now = Date.now();
-		if (!(this.data.push || []).length || this.settings.pushEnabled === false || !this.callWelcome(net, from)) return;
+		if (!(this.data.push || []).length || this.settings.pushEnabled === false || isQuiet(this.settings.quietHours) || !this.callWelcome(net, from)) return;
 		if ([...this.sockets].some((ws) => this.inUse(ws, now))) return; // the window in use shows its own call bar
 		const named = this.settings.pushPreview !== false;
 		(this.callPushed ||= new Set()).add(signal.id);
@@ -412,7 +414,7 @@ export class UserSession {
 	 */
 	notifyHighlight(net, buf, msg, { quiet = false } = {}) {
 		const subs = this.data.push || [];
-		if (!subs.length || this.settings.pushEnabled === false) return;
+		if (!subs.length || this.settings.pushEnabled === false || isQuiet(this.settings.quietHours)) return;
 		// Someone is using Orivel right now (on screen, focused, and heard from lately): that window
 		// notifies by itself. "Lately" matters: a phone tab frozen while visible never says it was hidden.
 		// When one is, the other devices still get it, silently (no sound or buzz), so a phone's launcher
@@ -775,7 +777,7 @@ export class UserSession {
 				if (net) net.setBufferOrder(m.keys);
 				return;
 			case "buffer-flag":
-				if (net && buf && ["muted", "pinned"].includes(m.flag)) net.setBufferFlag(buf, m.flag, m.value);
+				if (net && buf && ["muted", "pinned", "notifyAll"].includes(m.flag)) net.setBufferFlag(buf, m.flag, m.value);
 				return;
 			case "network-add": {
 				const cfg = this.server.sanitizeNetworkConfig(m.config || {});
@@ -864,6 +866,7 @@ export class UserSession {
 				// Guests get plain word/phrase rules only (no regular expressions run on the server for strangers).
 				if (this.guest) this.settings.highlightRules = this.settings.highlightRules.filter((r) => r.match !== "regex").slice(0, 20);
 				this.settings.hideRules = normalizeRules(this.settings.hideRules);
+				this.settings.quietHours = normalizeQuiet(this.settings.quietHours);
 				this.settings.callAllow = normalizeCallAllow(this.settings.callAllow);
 				if (this.guest) this.settings.hideRules = this.settings.hideRules.filter((r) => r.match !== "regex").slice(0, 20);
 				this.settings.highlightExceptions = normalizeExceptions(this.settings.highlightExceptions);

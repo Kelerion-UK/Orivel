@@ -881,5 +881,12 @@
  "Source code": "Исходный код",
  "Clear history": "Очистить историю",
  "Click again to delete it": "Нажмите ещё раз, чтобы удалить",
- "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Удаляет сохранённую здесь историю этой беседы на всех ваших устройствах. У других людей их копии останутся."
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Удаляет сохранённую здесь историю этой беседы на всех ваших устройствах. У других людей их копии останутся.",
+ "Take my nickname back when it's free": "Вернуть мой ник, когда он освободится",
+ "Rejoin a channel after being kicked": "Заходить на канал снова после кика",
+ "Notify for every message": "Уведомлять о каждом сообщении",
+ "Notify for mentions only": "Уведомлять только об упоминаниях",
+ "Quiet hours": "Тихие часы",
+ "No sounds, pop-ups or push notifications between these times. Messages still arrive.": "Без звуков, всплывающих окон и push-уведомлений в это время. Сообщения приходят как обычно.",
+ "To": "До"
 }

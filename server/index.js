@@ -396,6 +396,8 @@ export class OrivelServer {
 		if (Array.isArray(c.commands)) out.commands = c.commands.map((x) => str(x, 400)).filter(Boolean).slice(0, 50);
 		if (Array.isArray(c.ignores)) out.ignores = c.ignores.map((x) => str(x, 200)).filter(Boolean);
 		if (c.autoconnect !== undefined) out.autoconnect = !!c.autoconnect;
+		if (c.keepNick !== undefined) out.keepNick = !!c.keepNick;
+		if (c.rejoinOnKick !== undefined) out.rejoinOnKick = !!c.rejoinOnKick;
 		if (c.orivelSignals !== undefined) out.orivelSignals = !!c.orivelSignals;
 		if (c.ipLookupUrl !== undefined) {
 			const u = String(c.ipLookupUrl).trim().slice(0, 300);

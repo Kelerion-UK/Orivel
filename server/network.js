@@ -63,6 +63,8 @@ export class Network {
 			cleared: config.cleared || {}, // buffer key -> when "Clear history" was used; kept even after the window is closed
 			stsPolicy: config.stsPolicy || null,
 			autoconnect: config.autoconnect ?? true,
+			keepNick: config.keepNick !== false, // take the nick back if it was in use when connecting
+			rejoinOnKick: config.rejoinOnKick === true,
 			orivelSignals: config.orivelSignals === true || undefined,
 			ipLookupUrl: typeof config.ipLookupUrl === "string" ? config.ipLookupUrl : undefined, // "" = off; unset = ipinfo.io
 			ircNetwork: config.ircNetwork || undefined,
@@ -329,6 +331,7 @@ export class Network {
 			}
 			this.oper = false;
 			this.userModes = "";
+			this.endReclaim();
 			this.setStatus("disconnected");
 			this.info("Disconnected.");
 		});
@@ -371,6 +374,7 @@ export class Network {
 		if (!this.session.hasClients() && this.session.settings.autoAway) {
 			this.conn.raw("AWAY", [this.session.settings.awayMessage || "Away"]);
 		}
+		this.startReclaim(); // before the commands: a /nick among them is your choice and ends it
 		for (const raw of this.config.commands) {
 			const line = raw.trim();
 			if (line) handleCommand(this, this.buffers.get("*server*"), line.startsWith("/") ? line : "/" + line);
@@ -400,7 +404,7 @@ export class Network {
 		if (!this.conn?.isupport.has("MONITOR")) return;
 		// The notify list comes first (if the server's MONITOR limit is reached, DMs lose out), then DMs.
 		const seen = new Set();
-		const nicks = [...this.notifyList, ...[...this.buffers.values()].filter((b) => b.type === "query").map((b) => b.name)].filter((n) => {
+		const nicks = [...(this.wantNick ? [this.wantNick] : []), ...this.notifyList, ...[...this.buffers.values()].filter((b) => b.type === "query").map((b) => b.name)].filter((n) => {
 			const k = this.fold(n);
 			return !seen.has(k) && seen.add(k);
 		});
@@ -410,6 +414,69 @@ export class Network {
 		const max = parseInt(this.conn.isupport.get("MONITOR"), 10) || 100;
 		const list = nicks.slice(0, max);
 		for (let i = 0; i < list.length; i += 20) this.conn.raw("MONITOR", ["+", list.slice(i, i + 20).join(",")]);
+	}
+
+	// ---------------- taking your nick back ----------------
+
+	/**
+	 * The nick was in use while connecting, so we're "nick_". Watch for it to come free (MONITOR, a quit or
+	 * nick change we can see, or else an occasional try) and take it. Only for that case: never to undo a
+	 * rename by services or one you made yourself.
+	 */
+	startReclaim() {
+		this.endReclaim();
+		const want = this.config.nick;
+		if (this.config.keepNick === false || !(this.conn.nickAttempt > 0) || this.fold(this.conn.nick) === this.fold(want)) return;
+		this.wantNick = want;
+		this.reclaimTimer = setInterval(() => {
+			if (!this.conn?.isupport.has("MONITOR")) this.tryReclaim();
+		}, 60_000);
+		this.reclaimTimer.unref?.();
+		this.info(`${want} is in use, so you're ${this.conn.nick} for now. You'll get ${want} back when it's free.`);
+	}
+
+	tryReclaim() {
+		if (!this.wantNick || !this.conn?.registered || Date.now() - (this.reclaimAsked || 0) < 5000) return;
+		this.reclaimAsked = Date.now();
+		this.conn.raw("NICK", [this.wantNick]);
+	}
+
+	isWanted(nick) {
+		return !!this.wantNick && this.fold(nick) === this.fold(this.wantNick);
+	}
+
+	endReclaim() {
+		clearInterval(this.reclaimTimer);
+		const want = this.wantNick;
+		this.wantNick = null;
+		this.reclaimAsked = 0;
+		if (want && this.conn?.registered && this.conn.isupport.has("MONITOR") && !this.isOnNotify(want) && !this.getBuffer(want)) this.conn.raw("MONITOR", ["-", want]);
+	}
+
+	/** Got it back. Without SASL, a NickServ identify sent while we were "nick_" may not have counted. */
+	reclaimed(nick) {
+		this.endReclaim();
+		this.info(`You're ${nick} again.`);
+		if (this.conn.account) return;
+		for (const raw of this.config.commands) {
+			const line = raw.trim().replace(/^\//, "");
+			if (/^(?:(?:msg|privmsg|quote|raw)\s+)?(?:nickserv|ns)\s+(?:identify|id)\b/i.test(line)) handleCommand(this, this.buffers.get("*server*"), "/" + line);
+		}
+	}
+
+	/** Kicked: go back after a moment if asked to, but never fight a channel that keeps removing you. */
+	rejoinLater(buf) {
+		if (!this.config.rejoinOnKick) return;
+		const log = (this.kickLog ||= new Map());
+		const times = (log.get(buf.key) || []).filter((t) => Date.now() - t < 600_000);
+		log.set(buf.key, [...times, Date.now()]);
+		if (times.length >= 2) return this.info("Kicked three times in ten minutes: not rejoining.", "info", buf);
+		const conn = this.conn;
+		setTimeout(() => {
+			if (this.conn !== conn || !conn.registered || this.buffers.get(buf.key) !== buf || buf.joined) return;
+			const key = buf.joinKey || this.config.buffers[buf.key]?.joinKey;
+			conn.raw("JOIN", key ? [buf.name, key] : [buf.name]);
+		}, 5000).unref?.();
 	}
 
 	// ---------------- notify list (mIRC's "notify": tell me when friends come and go) ----------------
@@ -494,6 +561,7 @@ export class Network {
 			joined: false,
 			lastRead: saved.lastRead || 0,
 			muted: !!saved.muted,
+			notifyAll: !!saved.notifyAll,
 			pinned: !!saved.pinned,
 			meta: {},
 			unread: 0,
@@ -777,6 +845,7 @@ export class Network {
 			unread: b.unread,
 			highlights: b.highlights,
 			muted: b.muted,
+			notifyAll: !!b.notifyAll,
 			pinned: b.pinned,
 			memberCount: b.members.size,
 			meta: b.meta,
@@ -872,7 +941,7 @@ export class Network {
 		}
 		if (!silent) {
 			this.session.broadcast({ t: "msg", netId: this.id, bufId: b.id, msg, history });
-			if ((msg.highlight || (b.type === "query" && ["message", "action"].includes(msg.type))) && !msg.self && !b.muted && !history) this.session.notifyHighlight(this, b, msg);
+			if ((msg.highlight || ((b.type === "query" || b.notifyAll) && ["message", "action"].includes(msg.type))) && !msg.self && !b.muted && !history) this.session.notifyHighlight(this, b, msg);
 		}
 		this.lastSeen = Math.max(this.lastSeen || 0, msg.time);
 		if (!silent) this.shownCount = (this.shownCount || 0) + 1;
@@ -1377,6 +1446,7 @@ export class Network {
 					buf.joined = false;
 					buf.members.clear();
 					this.pushBuffer(buf);
+					this.rejoinLater(buf);
 				} else {
 					buf.members.delete(this.fold(p[1]));
 					this.session.broadcast({ t: "member-remove", netId: this.id, bufId: buf.id, nick: p[1] });
@@ -1384,6 +1454,7 @@ export class Network {
 				return;
 			}
 			case "QUIT": {
+				if (!history && !this.isMe(msg.nick) && this.isWanted(msg.nick)) this.tryReclaim();
 				const key = this.fold(msg.nick);
 				for (const buf of this.buffers.values()) {
 					if (buf.members.has(key) || (buf.type === "query" && buf.key === key)) {
@@ -1420,6 +1491,8 @@ export class Network {
 				// Only seen when we share a channel: UnrealIRCd sends NICK to common channels, and MONITOR
 				// says just "old nick offline" / "new nick online" (src/modules/monitor.c, nick.c).
 				this.followQueryNick(msg.nick, newNick, emit);
+				if (this.isMe(newNick) && this.isWanted(newNick)) this.reclaimed(newNick);
+				else if (!this.isMe(newNick) && this.isWanted(msg.nick)) this.tryReclaim();
 				if (this.isMe(newNick)) {
 					this.emitServerNickChange(msg.nick, newNick);
 					this.pushNetwork();
@@ -1959,6 +2032,7 @@ export class Network {
 					u.online = n === "730";
 					this.pushUser(u);
 					this.notifyPresence(nick, u.online);
+					if (!u.online && this.isWanted(nick)) this.tryReclaim();
 				}
 				return;
 			}
@@ -1990,7 +2064,18 @@ export class Network {
 			case "903":
 				emit(server, { type: "info", text: rest[rest.length - 1] });
 				return;
+			case "432":
+			case "437":
 			case "433":
+				// Our own attempt to take the nick back failing is expected: say nothing, wait for the next chance.
+				if (this.isWanted(p[1]) && Date.now() - this.reclaimAsked < 10_000) {
+					if (n === "432") this.endReclaim(); // the server won't ever give us this one
+					return;
+				}
+				if (n !== "433") {
+					emit(this.currentOrServer(), { type: "error", text: [p[1], p[p.length - 1]].join(": ") });
+					return;
+				}
 				emit(this.currentOrServer(), { type: "error", text: `Nickname ${p[1]} is already in use` });
 				return;
 			case "401": {

@@ -1,4 +1,5 @@
 import { stripFormatting } from "./format.js";
+import { isQuiet } from "../../../server/quiet.js";
 
 let state;
 export function bindNotifyState(s) {
@@ -33,7 +34,8 @@ export async function requestNotificationPermission() {
 export function notifyMessage(buf, msg) {
 	if (!state || buf.muted) return;
 	const isDM = buf.type === "query" && msg.type !== "notice";
-	if (!msg.highlight && !(isDM && state.prefs.notifyDMs)) return;
+	if (!msg.highlight && !(isDM && state.prefs.notifyDMs) && !(buf.notifyAll && msg.type !== "notice")) return;
+	if (isQuiet(state.settings.quietHours, new Date(), null)) return; // by this device's clock
 	if (state.prefs.notifySound) playPing();
 	if (!state.prefs.notifyDesktop || !("Notification" in window) || Notification.permission !== "granted") return;
 	const title = isDM ? `${msg.nick}` : buf.type === "server" ? state.networks[buf.netId]?.name || msg.nick || "Server" : `${msg.nick} in ${buf.name}`;

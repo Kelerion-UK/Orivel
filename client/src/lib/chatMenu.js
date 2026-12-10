@@ -4,7 +4,23 @@
 //   confirm    label for a second click, for anything that can't be undone
 import { send } from "../store.js";
 
+const notifyAll = (buf, value) => send({ t: "buffer-flag", netId: buf.netId, bufId: buf.id, flag: "notifyAll", value });
+
 export const CHAT_ACTIONS = [
+	{
+		id: "notify-all",
+		label: /* i18n */ "Notify for every message",
+		icon: "bell",
+		when: (buf) => buf.type === "channel" && !buf.muted && !buf.notifyAll,
+		run: (buf) => notifyAll(buf, true),
+	},
+	{
+		id: "notify-mentions",
+		label: /* i18n */ "Notify for mentions only",
+		icon: "at",
+		when: (buf) => buf.type === "channel" && !buf.muted && buf.notifyAll,
+		run: (buf) => notifyAll(buf, false),
+	},
 	{
 		id: "clear-history",
 		label: /* i18n */ "Clear history",

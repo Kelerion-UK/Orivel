@@ -826,5 +826,12 @@
  "Source code": "Kode sumber",
  "Clear history": "Hapus riwayat",
  "Click again to delete it": "Klik lagi untuk menghapus",
- "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Menghapus riwayat percakapan ini yang tersimpan di sini, di semua perangkat Anda. Orang lain tetap memiliki salinannya."
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Menghapus riwayat percakapan ini yang tersimpan di sini, di semua perangkat Anda. Orang lain tetap memiliki salinannya.",
+ "Take my nickname back when it's free": "Ambil kembali nama panggilan saya saat sudah bebas",
+ "Rejoin a channel after being kicked": "Gabung lagi ke kanal setelah ditendang",
+ "Notify for every message": "Beri tahu setiap pesan",
+ "Notify for mentions only": "Beri tahu hanya saat disebut",
+ "Quiet hours": "Jam tenang",
+ "No sounds, pop-ups or push notifications between these times. Messages still arrive.": "Tanpa suara, pop-up, atau notifikasi push di antara jam ini. Pesan tetap masuk.",
+ "To": "Sampai"
 }

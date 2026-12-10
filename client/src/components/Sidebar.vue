@@ -126,7 +126,7 @@ function contextMenu(e, buf) {
 function wantsAttention(b) {
 	if (!b || b.muted) return false;
 	if (state.active === b.id && state.focused && !document.hidden) return false; // you're looking at it
-	return b.highlights > 0 || (b.type === "query" && b.unread > 0) || (b.type === "server" && b.highlights > 0);
+	return b.highlights > 0 || ((b.type === "query" || b.notifyAll) && b.unread > 0) || (b.type === "server" && b.highlights > 0);
 }
 function countTitle(b) {
 	const n = b.unread;

@@ -826,5 +826,12 @@
  "Source code": "源代码",
  "Clear history": "清除历史记录",
  "Click again to delete it": "再次点击即可删除",
- "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "删除此处保存的本会话历史记录（所有设备）。其他人仍保留他们自己的副本。"
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "删除此处保存的本会话历史记录（所有设备）。其他人仍保留他们自己的副本。",
+ "Take my nickname back when it's free": "昵称空闲时取回",
+ "Rejoin a channel after being kicked": "被踢出后重新加入频道",
+ "Notify for every message": "每条消息都通知",
+ "Notify for mentions only": "仅提及时通知",
+ "Quiet hours": "免打扰时段",
+ "No sounds, pop-ups or push notifications between these times. Messages still arrive.": "此时段内没有声音、弹窗或推送通知。消息照常到达。",
+ "To": "到"
 }

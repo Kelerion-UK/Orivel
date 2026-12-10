@@ -903,5 +903,12 @@
  "Source code": "الشيفرة المصدرية",
  "Clear history": "مسح السجل",
  "Click again to delete it": "انقر مرة أخرى للحذف",
- "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "يحذف سجل هذه المحادثة المحفوظ هنا على جميع أجهزتك. يحتفظ الآخرون بنسخهم."
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "يحذف سجل هذه المحادثة المحفوظ هنا على جميع أجهزتك. يحتفظ الآخرون بنسخهم.",
+ "Take my nickname back when it's free": "استعادة اسمي المستعار عند توفره",
+ "Rejoin a channel after being kicked": "العودة إلى القناة بعد الطرد",
+ "Notify for every message": "التنبيه لكل رسالة",
+ "Notify for mentions only": "التنبيه عند الإشارة فقط",
+ "Quiet hours": "ساعات الهدوء",
+ "No sounds, pop-ups or push notifications between these times. Messages still arrive.": "لا أصوات ولا نوافذ منبثقة ولا إشعارات بين هذين الوقتين. تصل الرسائل كالمعتاد.",
+ "To": "إلى"
 }

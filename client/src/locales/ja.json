@@ -826,5 +826,12 @@
  "Source code": "ソースコード",
  "Clear history": "履歴を消去",
  "Click again to delete it": "もう一度クリックすると削除します",
- "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "ここに保存されているこの会話の履歴を、すべての端末で削除します。相手側のコピーは残ります。"
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "ここに保存されているこの会話の履歴を、すべての端末で削除します。相手側のコピーは残ります。",
+ "Take my nickname back when it's free": "ニックネームが空いたら取り戻す",
+ "Rejoin a channel after being kicked": "キックされたら再参加する",
+ "Notify for every message": "すべてのメッセージを通知",
+ "Notify for mentions only": "メンションのみ通知",
+ "Quiet hours": "おやすみ時間",
+ "No sounds, pop-ups or push notifications between these times. Messages still arrive.": "この時間帯は音、ポップアップ、プッシュ通知を出しません。メッセージは届きます。",
+ "To": "終了"
 }

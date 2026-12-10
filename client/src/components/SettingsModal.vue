@@ -104,6 +104,8 @@ const srv = reactive({
 	noticesToServer: state.settings.noticesToServer,
 	whoisOpensQuery: state.settings.whoisOpensQuery !== false,
 	pushPreview: state.settings.pushPreview !== false,
+	// the time zone is this device's: the server needs it to hold pushes back at the right hours
+	quietHours: { on: false, from: "22:00", to: "07:00", ...state.settings.quietHours, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "" },
 });
 // Server-side settings save themselves as you change them (no Save button to forget)
 const saveState = ref(""); // "" | "pending" | "saved"
@@ -756,6 +758,14 @@ async function forgetFolder() {
 						</div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Sound on this device") }}</b><span>{{ $t("Just this phone or computer, including its push notifications. Turn it off here and leave it on elsewhere.") }}</span></div><button class="btn sm ghost" @click="playPing">{{ $t("Test") }}</button><input type="checkbox" class="switch" :checked="p.notifySound" @change="setSound($event.target.checked)" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Notify for every direct message") }}</b></div><input type="checkbox" class="switch" :checked="p.notifyDMs" @change="set('notifyDMs', $event.target.checked)" /></div>
+						<div class="setting-row">
+							<div class="s-text"><b>{{ $t("Quiet hours") }}</b><span>{{ $t("No sounds, pop-ups or push notifications between these times. Messages still arrive.") }}</span></div>
+							<template v-if="srv.quietHours.on">
+								<input v-model="srv.quietHours.from" type="time" class="input" style="width: auto" :aria-label="$t('From')" />
+								<input v-model="srv.quietHours.to" type="time" class="input" style="width: auto" :aria-label="$t('To')" />
+							</template>
+							<input v-model="srv.quietHours.on" type="checkbox" class="switch" />
+						</div>
 						<div v-if="state.pushDevices?.length" class="setting-row">
 							<div class="s-text"><b>{{ $t("Show message text in push notifications") }}</b><span>{{ $t("Off: just “New message”. Lock screens can show notification text.") }}</span></div>
 							<input v-model="srv.pushPreview" type="checkbox" class="switch" />
