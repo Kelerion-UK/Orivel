@@ -862,5 +862,10 @@
  "Add passkey": "添加通行密钥",
  "Passkey": "通行密钥",
  "Remove…": "移除…",
- "No answer from the server": "服务器无响应"
+ "No answer from the server": "服务器无响应",
+ "{name} hasn't chatted with you before. They aren't told whether you've seen this.": "{name} 以前没有和你聊过。对方不会知道你是否看过。",
+ "Accept": "接受",
+ "Ignore them": "忽略对方",
+ "Message requests": "消息请求",
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "陌生人的第一条消息会单独列出：接受之前没有通知，也不显示链接或图片预览。"
 }

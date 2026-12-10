@@ -103,6 +103,7 @@ const srv = reactive({
 	partMessage: state.settings.partMessage,
 	sendTyping: state.settings.sendTyping,
 	noticesToServer: state.settings.noticesToServer,
+	dmRequests: state.settings.dmRequests === true,
 	whoisOpensQuery: state.settings.whoisOpensQuery !== false,
 	pushPreview: state.settings.pushPreview !== false,
 	// the time zone is this device's: the server needs it to hold pushes back at the right hours
@@ -802,6 +803,7 @@ async function forgetFolder() {
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Send typing notifications") }}</b></div><input v-model="srv.sendTyping" type="checkbox" class="switch" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Mark me away when no browser is open") }}</b></div><input v-model="srv.autoAway" type="checkbox" class="switch" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Send notices from strangers to the server tab") }}</b></div><input v-model="srv.noticesToServer" type="checkbox" class="switch" /></div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Message requests") }}</b><span>{{ $t("A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.") }}</span></div><input v-model="srv.dmRequests" type="checkbox" class="switch" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("/whois opens a conversation") }}</b><span>{{ $t("Switches to a private window with them and shows the WHOIS details there") }}</span></div><input v-model="srv.whoisOpensQuery" type="checkbox" class="switch" /></div>
 						<div class="field" style="margin-top: 1em"><label>{{ $t("Away message") }}</label><input v-model="srv.awayMessage" class="input" /></div>
 						<div v-if="!state.guest" class="row">

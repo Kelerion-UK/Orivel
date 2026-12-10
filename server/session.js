@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS = {
 	partMessage: "", // empty = the server's default (config "partMessage")
 	sendTyping: true,
 	noticesToServer: true,
+	dmRequests: false, // first-time DMs wait under "Message requests" without notifying
 	whoisOpensQuery: true, // "/whois nick" opens a conversation with them
 	pushEnabled: true, // Web Push to subscribed devices when no Orivel tab is visible
 	pushPreview: true, // include the message text (it's end-to-end encrypted to the device)
@@ -470,7 +471,7 @@ export class UserSession {
 	/** The number on the app icon, as in the tab title: unread DMs plus highlights elsewhere, muted ones left out. */
 	badgeCount() {
 		let n = 0;
-		for (const net of this.networks.values()) for (const b of net.buffers.values()) if (!b.muted) n += b.type === "query" ? b.unread || 0 : b.highlights || 0;
+		for (const net of this.networks.values()) for (const b of net.buffers.values()) if (!b.muted && !b.request) n += b.type === "query" ? b.unread || 0 : b.highlights || 0;
 		return n;
 	}
 
@@ -780,6 +781,7 @@ export class UserSession {
 				if (net) net.setBufferOrder(m.keys);
 				return;
 			case "buffer-flag":
+				if (net && buf && m.flag === "request" && !m.value) return net.acceptRequest(buf);
 				if (net && buf && ["muted", "pinned", "notifyAll"].includes(m.flag)) net.setBufferFlag(buf, m.flag, m.value);
 				return;
 			case "network-add": {

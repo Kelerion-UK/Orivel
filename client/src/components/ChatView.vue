@@ -125,6 +125,15 @@ function headTouchEnd() {
 	clearTimeout(headPress);
 }
 onUnmounted(headTouchEnd);
+
+// A first DM from a stranger (server setting "dmRequests")
+function answerRequest(what) {
+	const { netId, id: bufId, name } = props.buffer;
+	if (what === "accept") return send({ t: "buffer-flag", netId, bufId, flag: "request", value: false });
+	if (what === "ignore") send({ t: "send", netId, bufId, text: "/ignore " + name });
+	send({ t: "buffer-clear", netId, bufId });
+	send({ t: "close", netId, bufId });
+}
 </script>
 
 <template>
@@ -163,6 +172,12 @@ onUnmounted(headTouchEnd);
 				<slot name="frame" />
 			</div>
 		</header>
+		<div v-if="buffer.request" class="request-bar">
+			<span class="grow">{{ $t("{name} hasn't chatted with you before. They aren't told whether you've seen this.", { name: buffer.name }) }}</span>
+			<button class="btn sm primary" @click="answerRequest('accept')">{{ $t("Accept") }}</button>
+			<button class="btn sm" @click="answerRequest('delete')">{{ $t("Delete") }}</button>
+			<button class="btn sm danger" @click="answerRequest('ignore')">{{ $t("Ignore them") }}</button>
+		</div>
 		<MessageList :buffer="buffer" />
 		<Composer ref="composer" :buffer="buffer" @drop-hover="overBox = $event" />
 	</section>
@@ -170,3 +185,8 @@ onUnmounted(headTouchEnd);
 	<MemberList v-if="showMembers" :buffer="buffer" />
 	</div>
 </template>
+
+<style scoped>
+.request-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding: 0.5em 0.9em; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2)); font-size: 0.92em; }
+.request-bar .grow { min-width: 14em; }
+</style>

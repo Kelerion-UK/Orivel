@@ -32,7 +32,7 @@ export async function requestNotificationPermission() {
 }
 
 export function notifyMessage(buf, msg) {
-	if (!state || buf.muted) return;
+	if (!state || buf.muted || buf.request) return;
 	const isDM = buf.type === "query" && msg.type !== "notice";
 	if (!msg.highlight && !(isDM && state.prefs.notifyDMs) && !(buf.notifyAll && msg.type !== "notice")) return;
 	if (isQuiet(state.settings.quietHours, new Date(), null)) return; // by this device's clock

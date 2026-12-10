@@ -222,7 +222,7 @@ function openUser(e) {
 				<span v-if="msg.failed" class="faint" style="font-size: 0.78em"> {{ $t("— not confirmed by server") }}</span>
 			</div>
 			<div v-if="urls.length" class="previews">
-				<LinkPreview v-for="u in urls" :key="u" :url="u" :ask="previewAsk" />
+				<LinkPreview v-for="u in buffer.request ? [] : urls" :key="u" :url="u" :ask="previewAsk" />
 			</div>
 			<div v-if="reactions.length" class="reactions">
 				<button v-for="r in reactions" :key="r.emoji" class="reaction" :class="{ mine: r.mine }" :data-emoji="r.emoji" :title="r.nicks.join(', ')" :disabled="!canReact" @click="react(r.emoji, r.mine)">

@@ -128,6 +128,11 @@ export class MessageStore {
 		return { unread: r?.n || 0, highlights: r?.h || 0 };
 	}
 
+	/** Has this user ever written in the conversation? */
+	wroteIn(uid, net, buf) {
+		return !!this.db.prepare(`SELECT 1 FROM messages WHERE uid=? AND net=? AND buf=? AND data LIKE '%"self":true%' LIMIT 1`).get(uid, net, buf);
+	}
+
 	/** Buffer keys that have history on a network. */
 	bufferKeys(uid, net) {
 		return this.db.prepare(`SELECT DISTINCT buf FROM messages WHERE uid=? AND net=?`).all(uid, net).map((r) => r.buf);

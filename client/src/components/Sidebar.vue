@@ -124,7 +124,7 @@ function contextMenu(e, buf) {
 }
 // Something that made the notification sound (a DM or a mention) pulses until it's opened — never when muted
 function wantsAttention(b) {
-	if (!b || b.muted) return false;
+	if (!b || b.muted || b.request) return false;
 	if (state.active === b.id && state.focused && !document.hidden) return false; // you're looking at it
 	return b.highlights > 0 || ((b.type === "query" || b.notifyAll) && b.unread > 0) || (b.type === "server" && b.highlights > 0);
 }
@@ -288,6 +288,7 @@ function chanLabel(b) {
 						{ label: 'Channels', list: g.channels },
 						{ label: 'Pinned', list: g.pinned },
 						{ label: 'Direct messages', list: g.queries },
+						{ label: 'Message requests', list: g.requests },
 					]" :key="section.label">
 						<div
 							v-if="section.list.length"
@@ -320,7 +321,7 @@ function chanLabel(b) {
 							<span v-if="isTyping(b)" class="typing-dots sb-typing" :title="typingTitle(b)"><i></i><i></i><i></i></span>
 							<span v-if="b.unread && b.muted && state.active !== b.id" class="count muted-count" :title="countTitle(b) + $t(' (muted)')">{{ b.unread > 999 ? "999+" : b.unread }}</span>
 							<Icon v-if="b.muted" name="bell-off" :size="13" class="faint mute-icon" />
-							<span v-if="b.unread && !b.muted && state.active !== b.id" class="count" :class="{ hl: b.highlights || b.type === 'query' }" :title="countTitle(b)">{{ b.unread > 999 ? "999+" : b.unread }}</span>
+							<span v-if="b.unread && !b.muted && state.active !== b.id" class="count" :class="{ hl: !b.request && (b.highlights || b.type === 'query') }" :title="countTitle(b)">{{ b.unread > 999 ? "999+" : b.unread }}</span>
 							<!-- DMs: close in one click (history is kept). Channels only for guests: for everyone else, leaving is a right-click away, not one stray click. -->
 							<button v-if="b.type === 'query' || (state.guest && b.type !== 'server')" class="buf-x" :title="b.type === 'channel' ? $t('Leave ') + b.name : $t('Close this conversation (its history is kept)')" @click.stop="closeBuf(b)"><Icon name="x" :size="13" /></button>
 						</div>

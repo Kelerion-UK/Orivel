@@ -862,5 +862,10 @@
  "Add passkey": "パスキーを追加",
  "Passkey": "パスキー",
  "Remove…": "削除…",
- "No answer from the server": "サーバーから応答がありません"
+ "No answer from the server": "サーバーから応答がありません",
+ "{name} hasn't chatted with you before. They aren't told whether you've seen this.": "{name} とはこれまで会話したことがありません。あなたが見たかどうかは相手に伝わりません。",
+ "Accept": "承認",
+ "Ignore them": "無視する",
+ "Message requests": "メッセージリクエスト",
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "初めての相手からのメッセージは専用の一覧で待機します。承認するまで通知もプレビューもありません。"
 }

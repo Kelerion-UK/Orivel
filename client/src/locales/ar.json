@@ -939,5 +939,10 @@
  "Add passkey": "إضافة مفتاح مرور",
  "Passkey": "مفتاح مرور",
  "Remove…": "إزالة…",
- "No answer from the server": "لا رد من الخادم"
+ "No answer from the server": "لا رد من الخادم",
+ "{name} hasn't chatted with you before. They aren't told whether you've seen this.": "لم يسبق أن تحدث {name} معك. لن يعرف ما إذا كنت قد رأيت هذا.",
+ "Accept": "قبول",
+ "Ignore them": "تجاهل",
+ "Message requests": "طلبات المراسلة",
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "تنتظر أول رسالة من شخص جديد في قائمة خاصة: بلا إشعار ولا معاينات حتى تقبلها."
 }

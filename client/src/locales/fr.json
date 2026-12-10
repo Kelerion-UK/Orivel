@@ -862,5 +862,10 @@
  "Add passkey": "Ajouter la clé d'accès",
  "Passkey": "Clé d'accès",
  "Remove…": "Retirer…",
- "No answer from the server": "Pas de réponse du serveur"
+ "No answer from the server": "Pas de réponse du serveur",
+ "{name} hasn't chatted with you before. They aren't told whether you've seen this.": "{name} n'a jamais discuté avec vous. Cette personne ne sait pas si vous avez vu ceci.",
+ "Accept": "Accepter",
+ "Ignore them": "Ignorer",
+ "Message requests": "Demandes de messages",
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Le premier message d'une nouvelle personne attend dans sa propre liste : ni notification ni aperçu tant que vous n'acceptez pas."
 }

@@ -1120,7 +1120,7 @@ export const totalUnread = computed(() => {
 	let unread = 0;
 	let highlights = 0;
 	for (const b of Object.values(state.buffers)) {
-		if (b.muted) continue;
+		if (b.muted || b.request) continue;
 		// A DM counts its unread messages; a mention in one isn't counted a second time.
 		if (b.type === "query") unread += b.unread || 0;
 		else highlights += b.highlights || 0;
@@ -1172,8 +1172,9 @@ export const sidebarTree = computed(() => {
 		const byName = (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 		const pinned = bufs.filter((b) => b.pinned && b.type !== "server").sort(byName);
 		const channels = bufs.filter((b) => b.type === "channel" && !b.pinned).sort(byName);
-		const queries = bufs.filter((b) => b.type === "query" && !b.pinned).sort(byName);
-		return { net, server, pinned, channels, queries };
+		const queries = bufs.filter((b) => b.type === "query" && !b.pinned && !b.request).sort(byName);
+		const requests = bufs.filter((b) => b.type === "query" && !b.pinned && b.request).sort(byName);
+		return { net, server, pinned, channels, queries, requests };
 	});
 });
 
@@ -1198,7 +1199,7 @@ export function moveBuffer(bufId, delta) {
 	const b = state.buffers[bufId];
 	const g = b && sidebarTree.value.find((x) => x.net.id === b.netId);
 	if (!g) return;
-	const list = [g.pinned, g.channels, g.queries].find((l) => l.some((x) => x.id === bufId)).map((x) => x.id);
+	const list = [g.pinned, g.channels, g.queries, g.requests].find((l) => l.some((x) => x.id === bufId)).map((x) => x.id);
 	const i = list.indexOf(bufId);
 	const j = i + delta;
 	if (j < 0 || j >= list.length) return;
@@ -1208,12 +1209,12 @@ export function moveBuffer(bufId, delta) {
 export function groupPosition(bufId) {
 	const b = state.buffers[bufId];
 	const g = b && sidebarTree.value.find((x) => x.net.id === b.netId);
-	const list = g && [g.pinned, g.channels, g.queries].find((l) => l.some((x) => x.id === bufId));
+	const list = g && [g.pinned, g.channels, g.queries, g.requests].find((l) => l.some((x) => x.id === bufId));
 	return list ? { index: list.findIndex((x) => x.id === bufId), size: list.length } : { index: 0, size: 1 };
 }
 
 export const flatBufferOrder = computed(() =>
-	sidebarTree.value.flatMap((g) => [g.server, ...g.pinned, ...g.channels, ...g.queries].filter(Boolean).map((b) => b.id)),
+	sidebarTree.value.flatMap((g) => [g.server, ...g.pinned, ...g.channels, ...g.queries, ...g.requests].filter(Boolean).map((b) => b.id)),
 );
 
 /** The name shown top-left and in the browser tab: config "title", else the network's name for guests, else config "name" (Orivel). */

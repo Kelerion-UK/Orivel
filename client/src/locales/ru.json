@@ -917,5 +917,10 @@
  "Add passkey": "Добавить ключ доступа",
  "Passkey": "Ключ доступа",
  "Remove…": "Удалить…",
- "No answer from the server": "Сервер не отвечает"
+ "No answer from the server": "Сервер не отвечает",
+ "{name} hasn't chatted with you before. They aren't told whether you've seen this.": "{name} раньше с вами не общался. Собеседник не узнает, видели ли вы это.",
+ "Accept": "Принять",
+ "Ignore them": "Игнорировать",
+ "Message requests": "Запросы на переписку",
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Первое сообщение от нового человека ждёт в отдельном списке: без уведомлений и предпросмотра, пока вы не примете."
 }

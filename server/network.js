@@ -60,6 +60,7 @@ export class Network {
 			metadata: config.metadata || {},
 			ignores: config.ignores || [],
 			buffers: config.buffers || {},
+			dmAccepted: Array.isArray(config.dmAccepted) ? config.dmAccepted.slice(-1000) : [],
 			cleared: config.cleared || {}, // buffer key -> when "Clear history" was used; kept even after the window is closed
 			stsPolicy: config.stsPolicy || null,
 			autoconnect: config.autoconnect ?? true,
@@ -416,6 +417,45 @@ export class Network {
 		for (let i = 0; i < list.length; i += 20) this.conn.raw("MONITOR", ["+", list.slice(i, i + 20).join(",")]);
 	}
 
+	// ---------------- DM requests from strangers ----------------
+
+	/** A conversation they started: the next message decides whether it's a request. */
+	openedByThem(nick) {
+		const had = this.getBuffer(nick);
+		const b = this.ensureBuffer(nick, "query");
+		if (!had) b.fresh = true;
+		return b;
+	}
+
+	/** Someone you've had to do with: accepted, watched, allowed to call, written to before, or network services. */
+	knowsSender(b) {
+		return (
+			/serv$/i.test(b.name) ||
+			this.isOnNotify(b.name) ||
+			!!this.config.dmAccepted?.includes(b.key) ||
+			!!this.session.settings.callAllow?.some((c) => c.net === this.id && this.fold(c.nick) === b.key) ||
+			this.store.wroteIn(this.uid, this.id, b.key)
+		);
+	}
+
+	screenRequest(b, msg) {
+		if (msg.self) {
+			b.fresh = false;
+			if (b.request) this.acceptRequest(b); // replying accepts it
+			return;
+		}
+		if (!b.fresh || !["message", "action"].includes(msg.type)) return;
+		b.fresh = false;
+		if (!this.session.settings.dmRequests || this.knowsSender(b)) return;
+		this.setBufferFlag(b, "request", true);
+	}
+
+	acceptRequest(b) {
+		b.fresh = false;
+		this.config.dmAccepted = [...(this.config.dmAccepted || []).filter((k) => k !== b.key), b.key].slice(-1000);
+		this.setBufferFlag(b, "request", false);
+	}
+
 	// ---------------- taking your nick back ----------------
 
 	/**
@@ -562,6 +602,7 @@ export class Network {
 			lastRead: saved.lastRead || 0,
 			muted: !!saved.muted,
 			notifyAll: !!saved.notifyAll,
+			request: !!saved.request, // a DM from a stranger, waiting for you to accept it
 			pinned: !!saved.pinned,
 			meta: {},
 			unread: 0,
@@ -846,6 +887,7 @@ export class Network {
 			highlights: b.highlights,
 			muted: b.muted,
 			notifyAll: !!b.notifyAll,
+			request: !!b.request,
 			pinned: b.pinned,
 			memberCount: b.members.size,
 			meta: b.meta,
@@ -928,6 +970,7 @@ export class Network {
 			statusmsg: m.statusmsg || undefined,
 		};
 		if (history && msg.time <= this.clearedAt(b.key)) return null; // replay of something you cleared
+		if (b.type === "query" && (b.fresh || b.request)) this.screenRequest(b, msg); // before it's stored
 		const isNew = this.store.insert(this.uid, this.id, b.key, msg);
 		if (!isNew) return null;
 		this.session.textLog?.(this, b.key, msg);
@@ -941,7 +984,7 @@ export class Network {
 		}
 		if (!silent) {
 			this.session.broadcast({ t: "msg", netId: this.id, bufId: b.id, msg, history });
-			if ((msg.highlight || ((b.type === "query" || b.notifyAll) && ["message", "action"].includes(msg.type))) && !msg.self && !b.muted && !history) this.session.notifyHighlight(this, b, msg);
+			if ((msg.highlight || ((b.type === "query" || b.notifyAll) && ["message", "action"].includes(msg.type))) && !msg.self && !b.muted && !b.request && !history) this.session.notifyHighlight(this, b, msg);
 		}
 		this.lastSeen = Math.max(this.lastSeen || 0, msg.time);
 		if (!silent) this.shownCount = (this.shownCount || 0) + 1;
@@ -1023,7 +1066,7 @@ export class Network {
 				if (m.command === "CHATHISTORY" && m.params[0] === "TARGETS") {
 					const target = m.params[1];
 					if (!this.conn.isChannel(target) && !this.isMe(target) && !this.getBuffer(target)) {
-						const buf = this.ensureBuffer(target, "query");
+						const buf = this.openedByThem(target);
 						this.fetchLatestHistory(buf);
 					}
 				}
@@ -1303,7 +1346,7 @@ export class Network {
 				else if (type === "notice" && !this.getBuffer(msg.nick) && (buf = this.serviceReplyBuffer(msg.nick))) {
 					// answering a /ns, /cs… typed in another window: shown there
 				} else if (type === "notice" && !this.getBuffer(msg.nick) && this.session.settings.noticesToServer !== false) buf = this.buffers.get("*server*");
-				else buf = this.ensureBuffer(msg.nick, "query");
+				else buf = this.openedByThem(msg.nick);
 
 				let tempId;
 				if (fromMe && msg.tags.label && this.labelToTemp.has(msg.tags.label)) {

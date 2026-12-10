@@ -862,5 +862,10 @@
  "Add passkey": "Tambah passkey",
  "Passkey": "Passkey",
  "Remove…": "Hapus…",
- "No answer from the server": "Tidak ada jawaban dari server"
+ "No answer from the server": "Tidak ada jawaban dari server",
+ "{name} hasn't chatted with you before. They aren't told whether you've seen this.": "{name} belum pernah mengobrol dengan Anda. Mereka tidak diberi tahu apakah Anda sudah melihat ini.",
+ "Accept": "Terima",
+ "Ignore them": "Abaikan",
+ "Message requests": "Permintaan pesan",
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Pesan pertama dari orang baru menunggu di daftar tersendiri: tanpa notifikasi atau pratinjau sampai Anda menerimanya."
 }
