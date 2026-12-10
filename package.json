@@ -1,6 +1,6 @@
 {
 	"name": "orivel-irc",
-	"version": "1.5.19",
+	"version": "1.5.20",
 	"private": true,
 	"description": "A modern, self-hosted IRCv3 web client with avatars, reactions, replies, typing indicators and a full theme engine.",
 	"type": "module",
