@@ -877,5 +877,15 @@
  "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "irc:// と ircs:// のリンクをこのアプリに渡すようブラウザーに依頼します。参加や接続の前には必ず確認します。",
  "Set up": "設定",
  "Your browser will ask you to confirm": "ブラウザーが確認を求めます",
- "This browser wouldn't allow it": "ブラウザーが許可しませんでした"
+ "This browser wouldn't allow it": "ブラウザーが許可しませんでした",
+ "Saved": "保存済み",
+ "Date": "日付",
+ "Messages you saved": "保存したメッセージ",
+ "Links and files, newest first": "リンクとファイル（新しい順）",
+ "Remove from saved": "保存から削除",
+ "Saved. Find it under Search → Saved.": "保存しました。検索 → 保存済みにあります。",
+ "Couldn't save that": "保存できませんでした",
+ "Save message": "メッセージを保存",
+ "Links and files": "リンクとファイル",
+ "Jump to date…": "日付へ移動…"
 }

@@ -877,5 +877,15 @@
  "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "让浏览器将 irc:// 和 ircs:// 链接交给本应用。加入或连接前一定会先询问你。",
  "Set up": "设置",
  "Your browser will ask you to confirm": "浏览器会要求你确认",
- "This browser wouldn't allow it": "浏览器不允许"
+ "This browser wouldn't allow it": "浏览器不允许",
+ "Saved": "已收藏",
+ "Date": "日期",
+ "Messages you saved": "你收藏的消息",
+ "Links and files, newest first": "链接和文件（最新在前）",
+ "Remove from saved": "从收藏中移除",
+ "Saved. Find it under Search → Saved.": "已收藏。在 搜索 → 已收藏 中查看。",
+ "Couldn't save that": "无法收藏",
+ "Save message": "收藏消息",
+ "Links and files": "链接和文件",
+ "Jump to date…": "跳转到日期…"
 }

@@ -2,7 +2,7 @@
 // To add an option, add an entry here.
 //   when(buf)  show it for this conversation (omit: always)
 //   confirm    label for a second click, for anything that can't be undone
-import { send } from "../store.js";
+import { send, openModal } from "../store.js";
 
 const notifyAll = (buf, value) => send({ t: "buffer-flag", netId: buf.netId, bufId: buf.id, flag: "notifyAll", value });
 
@@ -20,6 +20,20 @@ export const CHAT_ACTIONS = [
 		icon: "at",
 		when: (buf) => buf.type === "channel" && !buf.muted && buf.notifyAll,
 		run: (buf) => notifyAll(buf, false),
+	},
+	{
+		id: "links",
+		label: /* i18n */ "Links and files",
+		icon: "list",
+		when: (buf) => buf.type !== "server",
+		run: (buf) => openModal("search", { bufId: buf.id, mode: "links" }),
+	},
+	{
+		id: "date",
+		label: /* i18n */ "Jump to date…",
+		icon: "search",
+		when: (buf) => buf.type !== "server",
+		run: (buf) => openModal("search", { bufId: buf.id, mode: "date" }),
 	},
 	{
 		id: "clear-history",

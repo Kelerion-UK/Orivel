@@ -954,5 +954,15 @@
  "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "اطلب من المتصفح إرسال روابط irc:// وircs:// إلى هذا التطبيق. تُسأل دائمًا قبل الانضمام أو الاتصال.",
  "Set up": "إعداد",
  "Your browser will ask you to confirm": "سيطلب المتصفح تأكيدك",
- "This browser wouldn't allow it": "لم يسمح المتصفح بذلك"
+ "This browser wouldn't allow it": "لم يسمح المتصفح بذلك",
+ "Saved": "المحفوظة",
+ "Date": "التاريخ",
+ "Messages you saved": "الرسائل التي حفظتها",
+ "Links and files, newest first": "الروابط والملفات، الأحدث أولًا",
+ "Remove from saved": "إزالة من المحفوظات",
+ "Saved. Find it under Search → Saved.": "تم الحفظ. تجده في البحث ← المحفوظة.",
+ "Couldn't save that": "تعذر الحفظ",
+ "Save message": "حفظ الرسالة",
+ "Links and files": "الروابط والملفات",
+ "Jump to date…": "الانتقال إلى تاريخ…"
 }

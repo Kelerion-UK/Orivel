@@ -877,5 +877,15 @@
  "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "Minta peramban mengirim tautan irc:// dan ircs:// ke aplikasi ini. Anda selalu ditanya sebelum bergabung atau tersambung.",
  "Set up": "Atur",
  "Your browser will ask you to confirm": "Peramban akan meminta konfirmasi",
- "This browser wouldn't allow it": "Peramban tidak mengizinkannya"
+ "This browser wouldn't allow it": "Peramban tidak mengizinkannya",
+ "Saved": "Tersimpan",
+ "Date": "Tanggal",
+ "Messages you saved": "Pesan yang Anda simpan",
+ "Links and files, newest first": "Tautan dan berkas, terbaru dulu",
+ "Remove from saved": "Hapus dari tersimpan",
+ "Saved. Find it under Search → Saved.": "Tersimpan. Lihat di Cari → Tersimpan.",
+ "Couldn't save that": "Tidak bisa menyimpan",
+ "Save message": "Simpan pesan",
+ "Links and files": "Tautan dan berkas",
+ "Jump to date…": "Lompat ke tanggal…"
 }

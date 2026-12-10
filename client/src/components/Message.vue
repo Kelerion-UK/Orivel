@@ -126,6 +126,11 @@ function redact() {
 	send({ t: "redact", netId: props.buffer.netId, bufId: props.buffer.id, msgid: props.msg.id });
 	menuOpen.value = false;
 }
+async function saveIt() {
+	menuOpen.value = false;
+	const r = await request({ t: "save-message", netId: props.buffer.netId, bufId: props.buffer.id, msgid: props.msg.id });
+	toast(r?.ok ? t("Saved. Find it under Search → Saved.") : r?.error || t("Couldn't save that"), r?.ok ? "info" : "error");
+}
 function hideForMe(e) {
 	// Shift-click skips the question
 	menuOpen.value = false;
@@ -241,6 +246,7 @@ function openUser(e) {
 			<div v-if="menuOpen" class="popover menu" :style="popStyle">
 				<div class="menu-item" @click="copy"><Icon name="copy" :size="16" /> {{ $t("Copy text") }}</div>
 				<div class="menu-item" @click="quote"><Icon name="reply" :size="16" /> {{ $t("Quote") }}</div>
+				<div v-if="!state.guest && !msg.redacted && !msg.pending" class="menu-item" @click="saveIt"><Icon name="pin" :size="16" /> {{ $t("Save message") }}</div>
 				<div v-if="canEdit" class="menu-item" :title="$t('Orivel users on this network see the change; other IRC clients keep the original')" @click="startEdit"><Icon name="edit" :size="16" /> {{ $t("Edit (for Orivel users)") }}</div>
 				<div v-if="!msg.self" class="menu-item" @click="openUser($event); menuOpen = false"><Icon name="user" :size="16" /> {{ $t("View profile") }}</div>
 				<div v-if="!msg.id.startsWith('l-')" class="menu-item" @click="copyId"><Icon name="hash" :size="16" /> {{ $t("Copy message ID") }}</div>

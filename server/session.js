@@ -80,7 +80,7 @@ export function historyIsSecret(line) {
 /** How long a message must stay unread, while you're using Orivel elsewhere, before other devices get a silent push. */
 const quietDelay = () => Number((process.env.ORIVEL_QUIET_PUSH_MS || process.env.LUMEN_QUIET_PUSH_MS)) || 8000;
 
-const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal", "account"]);
+const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal", "account", "save-message", "saved"]);
 
 /** The old built-in default; treated as "not set" so the configured default applies. */
 const OLD_QUIT = "Lumen — a modern IRC client"; // the default quit text before the rename (and before config quitMessage)
@@ -939,6 +939,16 @@ export class UserSession {
 				reply({ t: "search", results: this.decorateResults(results) });
 				return;
 			}
+			case "links":
+				return reply({ t: "links", results: this.decorateResults(this.store.withLinks(this.username, { net: m.netId, buf: buf?.key })) });
+			case "history-from":
+				if (!net || !buf) return reply({ t: "history-from", results: [] });
+				return reply({ t: "history-from", results: this.decorateResults(this.store.from(this.username, net.id, buf.key, Number(m.time) || 0)) });
+			case "save-message":
+				if (!net || !buf) return reply({ ok: false });
+				return reply(this.saveMessage(net, buf, String(m.msgid || ""), m.on !== false));
+			case "saved":
+				return reply({ t: "saved", results: this.decorateResults(this.savedMessages()) });
 			case "mentions":
 				reply({ t: "mentions", results: this.decorateResults(this.store.mentions(this.username, 200)) });
 				return;
@@ -954,6 +964,32 @@ export class UserSession {
 				reply({ t: "pong" });
 				return;
 		}
+	}
+
+	/** Keep (or drop) a copy of a message you want to find again. The copy is taken from your own history. */
+	saveMessage(net, buf, msgid, on) {
+		const list = (this.data.saved || []).filter((x) => !(x.net === net.id && x.msg.id === msgid));
+		if (on) {
+			const found = this.store.get(this.username, net.id, msgid);
+			if (!found || found.msg.type === "hidden" || found.msg.redacted) return { ok: false, error: "That message can't be saved" };
+			list.push({ net: net.id, buf: buf.key, msg: found.msg });
+		}
+		this.data.saved = list.slice(-500);
+		this.save();
+		return { ok: true };
+	}
+
+	/** Newest first. One deleted since (by you or for everyone) goes; one merely cleared or aged out stays. */
+	savedMessages() {
+		const kept = (this.data.saved || []).filter((x) => {
+			const now = this.store.get(this.username, x.net, x.msg.id)?.msg;
+			return !now || (now.type !== "hidden" && !now.redacted);
+		});
+		if (kept.length !== (this.data.saved || []).length) {
+			this.data.saved = kept;
+			this.save();
+		}
+		return [...kept].reverse();
 	}
 
 	decorateResults(results) {

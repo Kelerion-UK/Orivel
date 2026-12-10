@@ -128,6 +128,26 @@ export class MessageStore {
 		return { unread: r?.n || 0, highlights: r?.h || 0 };
 	}
 
+	/** Messages that carry a link, newest first (for "Links and files"). */
+	withLinks(uid, { net, buf, limit = 300 } = {}) {
+		const where = ["uid = ?", "type IN ('message','action','notice')", "(text LIKE '%http://%' OR text LIKE '%https://%' OR text LIKE '%www.%')"];
+		const params = [uid];
+		if (net) where.push("net = ?"), params.push(net);
+		if (buf) where.push("buf = ?"), params.push(buf);
+		return this.db
+			.prepare(`SELECT data, buf, net FROM messages WHERE ${where.join(" AND ")} ORDER BY time DESC LIMIT ?`)
+			.all(...params, limit)
+			.map((r) => ({ net: r.net, buf: r.buf, msg: JSON.parse(r.data) }));
+	}
+
+	/** One conversation from a point in time onwards, oldest first (for "Jump to date"). */
+	from(uid, net, buf, time, limit = 200) {
+		return this.db
+			.prepare(`SELECT data FROM messages WHERE uid=? AND net=? AND buf=? AND time >= ? AND type IN ('message','action','notice') ORDER BY time, id LIMIT ?`)
+			.all(uid, net, buf, time, limit)
+			.map((r) => ({ net, buf, msg: JSON.parse(r.data) }));
+	}
+
 	/** Has this user ever written in the conversation? */
 	wroteIn(uid, net, buf) {
 		return !!this.db.prepare(`SELECT 1 FROM messages WHERE uid=? AND net=? AND buf=? AND data LIKE '%"self":true%' LIMIT 1`).get(uid, net, buf);

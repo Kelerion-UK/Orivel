@@ -877,5 +877,15 @@
  "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "Pede ao navegador para enviar links irc:// e ircs:// a este app. Você sempre é consultado antes de entrar ou conectar.",
  "Set up": "Configurar",
  "Your browser will ask you to confirm": "O navegador vai pedir confirmação",
- "This browser wouldn't allow it": "O navegador não permitiu"
+ "This browser wouldn't allow it": "O navegador não permitiu",
+ "Saved": "Salvas",
+ "Date": "Data",
+ "Messages you saved": "Mensagens que você salvou",
+ "Links and files, newest first": "Links e arquivos, mais recentes primeiro",
+ "Remove from saved": "Remover das salvas",
+ "Saved. Find it under Search → Saved.": "Salva. Veja em Pesquisar → Salvas.",
+ "Couldn't save that": "Não foi possível salvar",
+ "Save message": "Salvar mensagem",
+ "Links and files": "Links e arquivos",
+ "Jump to date…": "Ir para uma data…"
 }
