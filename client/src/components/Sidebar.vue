@@ -4,6 +4,8 @@ import { ref, computed, watch, nextTick } from "vue";
 import { state, sidebarTree, setActive, openModal, send, getUser, activeNetwork, markRead, moveNetwork, setNetworkOrder, moveBuffer, setGroupOrder, groupPosition, openUserMenu, brandName, logout, layoutMode, openBeside } from "../store.js";
 import Icon from "./Icon.vue";
 import Avatar from "./Avatar.vue";
+import ChatMenuItems from "./ChatMenuItems.vue";
+import { chatActions } from "../lib/chatMenu.js";
 import { customNickColor } from "../lib/format.js";
 
 // Guests: clicking your name offers "Log out" (there are no account settings to open)
@@ -112,6 +114,7 @@ function contextMenu(e, buf) {
 			{ id: "c-mute", label: buf.muted ? "Unmute" : "Mute", icon: buf.muted ? "bell" : "bell-off", run: () => flag(buf, "muted") },
 			pos.index > 0 && { id: "c-up", label: "Move up", icon: "chevron-up", run: () => moveBuffer(buf.id, -1) },
 			pos.index < pos.size - 1 && { id: "c-down", label: "Move down", icon: "chevron-down", run: () => moveBuffer(buf.id, 1) },
+			...chatActions(buf).map((a) => ({ ...a, id: "c-" + a.id, run: () => a.run(buf) })),
 			{ id: "c-close", label: "Close conversation", icon: "x", danger: true, run: () => closeBuf(buf) },
 		].filter(Boolean);
 		return openUserMenu(e, buf.netId, buf.name, buf.id, { label: "Conversation", items: extra });
@@ -389,12 +392,15 @@ function chanLabel(b) {
 					<div class="menu-item" @click="send({ t: state.networks[menu.buf.netId]?.status === 'connected' ? 'network-disconnect' : 'network-connect', netId: menu.buf.netId }); closeMenu()">
 						<Icon name="plug" :size="16" /> {{ state.networks[menu.buf.netId]?.status === "connected" ? $t("Disconnect") : $t("Connect") }}
 					</div>
+					<div class="menu-sep"></div>
+					<ChatMenuItems :key="menu.buf.id + menu.x + menu.y" :buffer="menu.buf" @done="closeMenu" />
 				</template>
 				<template v-else>
 					<div v-if="menu.buf.type === 'channel' && !menu.buf.joined" class="menu-item" @click="rejoin(menu.buf); closeMenu()"><Icon name="hash" :size="16" /> {{ $t("Rejoin") }}</div>
 					<div v-if="groupPosition(menu.buf.id).index > 0" class="menu-item" @click="moveBuffer(menu.buf.id, -1); closeMenu()"><Icon name="chevron-down" :size="16" style="transform: rotate(180deg)" /> {{ $t("Move up") }}</div>
 					<div v-if="groupPosition(menu.buf.id).index < groupPosition(menu.buf.id).size - 1" class="menu-item" @click="moveBuffer(menu.buf.id, 1); closeMenu()"><Icon name="chevron-down" :size="16" /> {{ $t("Move down") }}</div>
 					<div class="menu-sep"></div>
+					<ChatMenuItems :key="menu.buf.id + menu.x + menu.y" :buffer="menu.buf" @done="closeMenu" />
 					<div class="menu-item danger" @click="closeBuf(menu.buf); closeMenu()"><Icon name="x" :size="16" /> {{ menu.buf.type === "channel" ? $t("Leave & close") : $t("Close") }}</div>
 				</template>
 			</div>

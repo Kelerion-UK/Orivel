@@ -823,5 +823,8 @@
  "🔒 Secure connection": "🔒 Connexion sécurisée",
  "Preview not loaded: loading it would let the sender know you've seen this": "Aperçu non chargé : le charger indiquerait à l'expéditeur que vous l'avez vu",
  "Show preview": "Afficher l'aperçu",
- "Source code": "Code source"
+ "Source code": "Code source",
+ "Clear history": "Effacer l'historique",
+ "Click again to delete it": "Cliquez à nouveau pour l'effacer",
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Efface l'historique de cette conversation enregistré ici, sur tous vos appareils. Les autres gardent leurs copies."
 }

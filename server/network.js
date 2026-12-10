@@ -60,6 +60,7 @@ export class Network {
 			metadata: config.metadata || {},
 			ignores: config.ignores || [],
 			buffers: config.buffers || {},
+			cleared: config.cleared || {}, // buffer key -> when "Clear history" was used; kept even after the window is closed
 			stsPolicy: config.stsPolicy || null,
 			autoconnect: config.autoconnect ?? true,
 			orivelSignals: config.orivelSignals === true || undefined,
@@ -128,6 +129,7 @@ export class Network {
 			this.store?.renameBuffer(this.uid, this.id, oldKey, newKey);
 			if (this.config.buffers[oldKey] && !this.config.buffers[newKey]) this.config.buffers[newKey] = this.config.buffers[oldKey];
 			delete this.config.buffers[oldKey];
+			this.moveClearedMark(oldKey, newKey);
 			const o = this.config.bufferOrder.indexOf(oldKey);
 			if (o !== -1) this.config.bufferOrder[o] = newKey;
 			moved++;
@@ -807,6 +809,36 @@ export class Network {
 
 	// ---------------- message creation ----------------
 
+	/** When this conversation's history was last cleared (0: never). */
+	clearedAt(key) {
+		return this.config.cleared?.[key] || 0;
+	}
+
+	moveClearedMark(from, to) {
+		const at = this.clearedAt(from);
+		if (!at) return;
+		this.config.cleared[to] = Math.max(at, this.clearedAt(to));
+		delete this.config.cleared[from];
+	}
+
+	/**
+	 * "Clear history": delete this user's stored copy of one conversation. The IRC server may still hold
+	 * it (CHATHISTORY, or playback on join), so remember when, and never take anything older back.
+	 */
+	clearHistory(buf) {
+		// A server clock ahead of ours mustn't leave the newest message on the wrong side of the mark.
+		const at = Math.max(Date.now(), this.store.latestTime(this.uid, this.id, buf.key) || 0);
+		this.setRead(buf, at, { by: "Clear history" }); // before deleting: the read marker needs a real message's time
+		this.store.deleteBuffer(this.uid, this.id, buf.key);
+		const marks = Object.entries({ ...this.config.cleared, [buf.key]: at }).sort((a, b) => b[1] - a[1]);
+		this.config.cleared = Object.fromEntries(marks.slice(0, 500));
+		buf.unread = 0;
+		buf.highlights = 0;
+		this.session.save();
+		this.session.broadcast({ t: "buffer-clear", netId: this.id, bufId: buf.id });
+		this.pushBuffer(buf);
+	}
+
 	/** Create, store and broadcast a message in a buffer. */
 	addMessage(b, m, { history = false, silent = false } = {}) {
 		const msg = {
@@ -826,6 +858,7 @@ export class Network {
 			tempId: m.tempId || undefined,
 			statusmsg: m.statusmsg || undefined,
 		};
+		if (history && msg.time <= this.clearedAt(b.key)) return null; // replay of something you cleared
 		const isNew = this.store.insert(this.uid, this.id, b.key, msg);
 		if (!isNew) return null;
 		this.session.textLog?.(this, b.key, msg);
@@ -998,7 +1031,7 @@ export class Network {
 	fetchLatestHistory(b) {
 		if (!this.conn?.chathistoryCap || b.type === "server") return;
 		if (this.session.guestAllow?.("history", 30, 60_000) === false) return;
-		const latest = this.store.latestTime(this.uid, this.id, b.key);
+		const latest = this.store.latestTime(this.uid, this.id, b.key) || this.clearedAt(b.key);
 		const limit = parseInt(this.conn.isupport.get("CHATHISTORY"), 10) || HISTORY_LIMIT;
 		const ref = latest ? "timestamp=" + new Date(latest).toISOString() : "*";
 		this.conn.raw("CHATHISTORY", ["LATEST", b.name, ref, String(Math.min(limit, HISTORY_LIMIT))]);
@@ -1007,6 +1040,8 @@ export class Network {
 	/** Ask the server for history older than `before`. Resolves with number of new messages. */
 	fetchOlderHistory(b, before) {
 		if (!this.conn?.chathistoryCap || !this.conn.registered || b.type === "server") return Promise.resolve(0);
+		const cleared = this.clearedAt(b.key);
+		if (cleared && before <= cleared + 1) return Promise.resolve(0);
 		const key = this.fold(b.name);
 		if (this.chathistoryPending.has(key)) return this.chathistoryPending.get(key).promise;
 		if (this.session.guestAllow?.("history", 30, 60_000) === false) return Promise.resolve(0);
@@ -1510,6 +1545,7 @@ export class Network {
 			this.config.buffers[newKey] = this.config.buffers[buf.key];
 			delete this.config.buffers[buf.key];
 		}
+		this.moveClearedMark(buf.key, newKey);
 		const list = buf.type === "channel" ? this.config.autojoin : this.config.queries;
 		const i = list.findIndex((n) => this.fold(n) === buf.key);
 		if (i !== -1) list[i] = newName;

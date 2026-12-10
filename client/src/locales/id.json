@@ -823,5 +823,8 @@
  "🔒 Secure connection": "🔒 Sambungan aman",
  "Preview not loaded: loading it would let the sender know you've seen this": "Pratinjau tidak dimuat: memuatnya akan memberi tahu pengirim bahwa Anda telah melihatnya",
  "Show preview": "Tampilkan pratinjau",
- "Source code": "Kode sumber"
+ "Source code": "Kode sumber",
+ "Clear history": "Hapus riwayat",
+ "Click again to delete it": "Klik lagi untuk menghapus",
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Menghapus riwayat percakapan ini yang tersimpan di sini, di semua perangkat Anda. Orang lain tetap memiliki salinannya."
 }

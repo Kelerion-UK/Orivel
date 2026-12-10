@@ -2,7 +2,7 @@
 import { t } from "../lib/i18n.js";
 const STATUS = { connected: /* i18n */ "connected", connecting: /* i18n */ "connecting", disconnected: /* i18n */ "disconnected", registering: /* i18n */ "registering" };
 import { computed, ref, onMounted, onUnmounted } from "vue";
-import { state, openModal, getUser, savePrefs, send, openUserMenu } from "../store.js";
+import { state, openModal, getUser, savePrefs, send, openUserMenu, openChatMenu } from "../store.js";
 import { call, callsSupported, canCallFrom, videoSupported, startCall } from "../lib/calls.js";
 import Icon from "./Icon.vue";
 import Avatar from "./Avatar.vue";
@@ -108,6 +108,23 @@ const resetDrag = () => {
 };
 onMounted(() => window.addEventListener("orivel-drag-end", resetDrag));
 onUnmounted(() => window.removeEventListener("orivel-drag-end", resetDrag));
+
+// iOS never sends contextmenu: press and hold the header for the conversation's menu
+let headPress = null;
+function headTouchStart(e) {
+	headTouchEnd();
+	if (e.touches.length !== 1 || e.target.closest("button, a, .avatar")) return;
+	const { clientX, clientY } = e.touches[0];
+	const target = e.target;
+	headPress = setTimeout(() => {
+		navigator.vibrate?.(12);
+		openChatMenu({ clientX, clientY, target, preventDefault() {} }, props.buffer.id);
+	}, 480);
+}
+function headTouchEnd() {
+	clearTimeout(headPress);
+}
+onUnmounted(headTouchEnd);
 </script>
 
 <template>
@@ -120,7 +137,7 @@ onUnmounted(() => window.removeEventListener("orivel-drag-end", resetDrag));
 				<span>{{ $t("or drop on the message box to add a message first") }}</span>
 			</div>
 		</div>
-		<header class="chat-head" :class="{ 'frame-grip': frame }" :draggable="frame === 'tile'" @dragstart="onHeadDragStart" @pointerdown="onHeadPointerDown">
+		<header class="chat-head" :class="{ 'frame-grip': frame }" :draggable="frame === 'tile'" @dragstart="onHeadDragStart" @pointerdown="onHeadPointerDown" @contextmenu="openChatMenu($event, buffer.id)" @touchstart.passive="headTouchStart" @touchmove.passive="headTouchEnd" @touchend="headTouchEnd" @touchcancel="headTouchEnd">
 			<button class="icon-btn mobile-only" :title="$t('Menu')" @click="state.ui.sidebarOpen = true"><Icon name="menu" /></button>
 			<Avatar v-if="buffer.type === 'query'" :nick="buffer.name" :user="peer" :size="32" presence style="cursor: pointer" @click="openPeer" @contextmenu="openUserMenu($event, buffer.netId, buffer.name, buffer.id)" />
 			<span v-else-if="buffer.type === 'channel' && buffer.avatar" class="avatar" style="width: 32px; height: 32px"><img class="face" :src="buffer.avatar" alt="" style="border-radius: 9px" /></span>

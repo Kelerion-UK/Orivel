@@ -16,6 +16,7 @@ import NetworkInfo from "./components/NetworkInfo.vue";
 import UserCard from "./components/UserCard.vue";
 import Icon from "./components/Icon.vue";
 import UserMenu from "./components/UserMenu.vue";
+import ChatMenu from "./components/ChatMenu.vue";
 import CallBar from "./components/CallBar.vue";
 import CallVideo from "./components/CallVideo.vue";
 import { call } from "./lib/calls.js";
@@ -78,6 +79,7 @@ function onKey(e) {
 	} else if (e.key === "Escape") {
 		if (state.ui.lightbox) state.ui.lightbox = null;
 		else if (state.ui.userMenu) state.ui.userMenu = null;
+		else if (state.ui.chatMenu) state.ui.chatMenu = null;
 		else if (state.ui.userCard) state.ui.userCard = null;
 		else if (modal.value) closeModal();
 	}
@@ -127,6 +129,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 		<UserCard v-if="state.ui.userCard" />
 		<ChannelPrompt v-if="state.ui.chanPrompt" :key="state.ui.chanPrompt.name + state.ui.chanPrompt.x + state.ui.chanPrompt.y" />
 		<UserMenu v-if="state.ui.userMenu" :key="state.ui.userMenu.nick + state.ui.userMenu.x" />
+		<ChatMenu v-if="state.ui.chatMenu" :key="state.ui.chatMenu.bufId + state.ui.chatMenu.x + state.ui.chatMenu.y" />
 		<div v-if="state.ui.lightbox" class="lightbox" @click="state.ui.lightbox = null">
 			<img :src="state.ui.lightbox" alt="" :class="{ 'lb-avatar': state.ui.lightboxAvatar }" @click.stop />
 			<template v-if="state.ui.lightboxList.length > 1">

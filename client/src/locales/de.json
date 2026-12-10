@@ -823,5 +823,8 @@
  "🔒 Secure connection": "🔒 Sichere Verbindung",
  "Preview not loaded: loading it would let the sender know you've seen this": "Vorschau nicht geladen: Das Laden würde dem Absender zeigen, dass du dies gesehen hast",
  "Show preview": "Vorschau anzeigen",
- "Source code": "Quellcode"
+ "Source code": "Quellcode",
+ "Clear history": "Verlauf löschen",
+ "Click again to delete it": "Zum Löschen erneut klicken",
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Löscht den hier gespeicherten Verlauf dieser Unterhaltung auf allen deinen Geräten. Andere behalten ihre eigenen Kopien."
 }

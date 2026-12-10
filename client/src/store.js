@@ -124,6 +124,7 @@ export const state = reactive({
 		sidebarOpen: false,
 		userCard: null, // {netId, nick, x, y}
 		userMenu: null, // {netId, nick, bufId, x, y}
+		chatMenu: null, // {bufId, x, y}: the conversation's own menu (lib/chatMenu.js)
 		replyTo: null, // {bufId, msg}
 		lightbox: null,
 		lightboxAvatar: false,
@@ -353,6 +354,10 @@ const handlers = {
 			const sameNet = Object.values(state.buffers).find((b) => b.netId === netOf(m.bufId));
 			state.active = sameNet?.id || Object.keys(state.buffers)[0] || null;
 		}
+	},
+	"buffer-clear"(m) {
+		state.messages[m.bufId] = [];
+		state.hasMore[m.bufId] = false;
 	},
 	"buffer-rename"(m) {
 		const b = m.buffer;
@@ -715,7 +720,24 @@ export function openUserMenu(e, netId, nick, bufId = state.active, extra = null,
 	e.preventDefault();
 	e.stopPropagation();
 	state.ui.userCard = null;
+	state.ui.chatMenu = null;
 	state.ui.userMenu = { netId, nick, bufId, x: e.clientX, y: e.clientY, extra, hint };
+}
+
+/**
+ * Right-click on a conversation (its messages or header). Leaves alone anything with a menu of its
+ * own: nicks, links, pictures, form fields, selected text (so Copy still works).
+ */
+export function openChatMenu(e, bufId) {
+	if (e.defaultPrevented || e.target.closest?.("a, img, video, audio, input, textarea, button, .msg-actions")) return;
+	// On a touch screen, press-and-hold on a message is that message's menu
+	if ((e.pointerType === "touch" || matchMedia("(pointer: coarse)").matches) && e.target.closest?.(".msg")) return;
+	const sel = getSelection();
+	if (sel && !sel.isCollapsed && sel.containsNode(e.target, true)) return;
+	e.preventDefault();
+	state.ui.userCard = null;
+	state.ui.userMenu = null;
+	state.ui.chatMenu = { bufId, x: e.clientX, y: e.clientY };
 }
 
 // ---- reactions: detect servers that silently drop them ----
@@ -788,7 +810,7 @@ export function hoverCard(netId, nick, rect) {
 	clearTimeout(hoverOpenTimer);
 	const current = state.ui.userCard;
 	if (current && !current.hover) return; // a clicked (pinned) card is open: leave it alone
-	if (state.ui.userMenu || state.ui.modal || state.ui.lightbox) return;
+	if (state.ui.userMenu || state.ui.chatMenu || state.ui.modal || state.ui.lightbox) return;
 	hoverOpenTimer = setTimeout(
 		() => {
 			state.ui.userCard = { netId, nick, hover: true, x: rect.left - 320 - 10, y: rect.top - 8 };

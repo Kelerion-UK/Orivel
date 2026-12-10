@@ -878,5 +878,8 @@
  "🔒 Secure connection": "🔒 Защищённое соединение",
  "Preview not loaded: loading it would let the sender know you've seen this": "Предпросмотр не загружен: его загрузка сообщит отправителю, что вы это видели",
  "Show preview": "Показать предпросмотр",
- "Source code": "Исходный код"
+ "Source code": "Исходный код",
+ "Clear history": "Очистить историю",
+ "Click again to delete it": "Нажмите ещё раз, чтобы удалить",
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "Удаляет сохранённую здесь историю этой беседы на всех ваших устройствах. У других людей их копии останутся."
 }

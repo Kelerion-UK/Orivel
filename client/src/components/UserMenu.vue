@@ -65,7 +65,13 @@ function run(lines, action = null) {
 	for (const text of lines) send({ t: "send", netId: c.netId, bufId, text: text.startsWith("/") ? text : "/" + text, quiet });
 }
 
+const armed = ref(null); // an action waiting for its second click (it can't be undone)
+
 function choose(action) {
+	if (action.confirm && armed.value !== action.id) {
+		armed.value = action.id;
+		return;
+	}
 	if (action.run) {
 		action.run();
 		return close();
@@ -176,7 +182,7 @@ function configure() {
 					<span v-if="s.id === 'ircop' && !ctx.amOper" class="faint" style="text-transform: none; letter-spacing: 0" :title="$t('You\'re not opered up')">{{ $t("· not opered") }}</span>
 				</div>
 				<div v-for="a in collapsed[s.id] ? [] : s.items" :key="a.id" class="menu-item" :class="{ danger: a.danger }" style="padding-top: 0.34em; padding-bottom: 0.34em" @click="choose(a)">
-					<Icon :name="a.icon || 'terminal'" :size="15" /> {{ a.run ? $t(a.label) : label(a, ctx) }}
+					<Icon :name="a.icon || 'terminal'" :size="15" /> {{ armed === a.id ? $t(a.confirm) : a.run ? $t(a.label) : label(a, ctx) }}
 				</div>
 			</template>
 			<div class="menu-sep"></div>

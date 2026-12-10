@@ -1,0 +1,19 @@
+// What right-clicking a conversation offers: its messages, its header, or its entry in the sidebar.
+// To add an option, add an entry here.
+//   when(buf)  show it for this conversation (omit: always)
+//   confirm    label for a second click, for anything that can't be undone
+import { send } from "../store.js";
+
+export const CHAT_ACTIONS = [
+	{
+		id: "clear-history",
+		label: /* i18n */ "Clear history",
+		confirm: /* i18n */ "Click again to delete it",
+		title: /* i18n */ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.",
+		icon: "trash",
+		danger: true,
+		run: (buf) => send({ t: "buffer-clear", netId: buf.netId, bufId: buf.id }),
+	},
+];
+
+export const chatActions = (buf) => CHAT_ACTIONS.filter((a) => !a.when || a.when(buf));

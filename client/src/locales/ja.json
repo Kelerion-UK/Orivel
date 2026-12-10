@@ -823,5 +823,8 @@
  "🔒 Secure connection": "🔒 安全な接続",
  "Preview not loaded: loading it would let the sender know you've seen this": "プレビューは読み込まれていません：読み込むと、あなたが見たことが送信者に伝わります",
  "Show preview": "プレビューを表示",
- "Source code": "ソースコード"
+ "Source code": "ソースコード",
+ "Clear history": "履歴を消去",
+ "Click again to delete it": "もう一度クリックすると削除します",
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "ここに保存されているこの会話の履歴を、すべての端末で削除します。相手側のコピーは残ります。"
 }

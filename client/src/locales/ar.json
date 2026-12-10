@@ -900,5 +900,8 @@
  "🔒 Secure connection": "🔒 اتصال آمن",
  "Preview not loaded: loading it would let the sender know you've seen this": "لم يتم تحميل المعاينة: تحميلها سيُعلم المرسل بأنك رأيت هذا",
  "Show preview": "عرض المعاينة",
- "Source code": "الشيفرة المصدرية"
+ "Source code": "الشيفرة المصدرية",
+ "Clear history": "مسح السجل",
+ "Click again to delete it": "انقر مرة أخرى للحذف",
+ "Deletes the history stored here for this conversation, on all your devices. Other people keep their own copies.": "يحذف سجل هذه المحادثة المحفوظ هنا على جميع أجهزتك. يحتفظ الآخرون بنسخهم."
 }

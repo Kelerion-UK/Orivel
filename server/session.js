@@ -733,7 +733,7 @@ export class UserSession {
 					const n = await net.fetchOlderHistory(buf, oldest);
 					if (n > 0) messages = this.store.before(this.username, net.id, buf.key, before, 100);
 				}
-				reply({ t: "history", netId: net.id, bufId: buf.id, messages, more: messages.length >= 50 || !!net.conn?.chathistoryCap });
+				reply({ t: "history", netId: net.id, bufId: buf.id, messages, more: messages.length >= 50 || (!!net.conn?.chathistoryCap && !net.clearedAt(buf.key)) });
 				return;
 			}
 			case "open": {
@@ -749,6 +749,11 @@ export class UserSession {
 				}
 				return;
 			}
+			case "buffer-clear":
+				if (!net || !buf) return;
+				if (this.guestAllow?.("clear", 10, 60_000) === false) return reply({ t: "error", error: "You're doing that too quickly — wait a moment" });
+				net.clearHistory(buf);
+				return;
 			case "close":
 				if (net && buf) handleCommand(net, buf, "/close");
 				return;

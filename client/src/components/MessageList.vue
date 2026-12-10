@@ -2,7 +2,7 @@
 import { evKind, summaryParts, leaveReason } from "../lib/events.js";
 import { t } from "../lib/i18n.js";
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { state, loadOlder, scheduleMarkRead, openUserMenu } from "../store.js";
+import { state, loadOlder, scheduleMarkRead, openUserMenu, openChatMenu } from "../store.js";
 import { fold, nickColor, nickStyle, stripFormatting } from "../lib/format.js";
 import { formatTime, formatDay } from "../lib/time.js";
 import Message from "./Message.vue";
@@ -288,7 +288,7 @@ function openUser(e, nick) {
 </script>
 
 <template>
-	<div ref="scroller" class="msg-scroll" @scroll.passive="onScroll" @copy="onCopy">
+	<div ref="scroller" class="msg-scroll" @scroll.passive="onScroll" @copy="onCopy" @contextmenu="openChatMenu($event, buffer.id)">
 		<div>
 			<div class="load-more">
 				<template v-if="loading">{{ $t("Loading history…") }}</template>
