@@ -1,7 +1,7 @@
 <script setup>
 import { t, tn } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { state, sendText, send, getUser, uploadFile, transcribeFile, toast, request, predictor, ensureDictionary } from "../store.js";
+import { state, sendText, send, getUser, uploadFile, transcribeFile, toast, request, predictor, ensureDictionary, setDraft } from "../store.js";
 import { applySuggestion } from "../lib/predict.js";
 import { fold, stripFormatting, nickColor, nickStyle } from "../lib/format.js";
 import { searchEmoji, replaceShortcodes } from "../lib/emoji.js";
@@ -22,24 +22,15 @@ let sendAsTyped = null;
 const showEmoji = ref(false);
 const uploading = ref(0);
 
-// per-buffer drafts and input history
+// per-buffer drafts (synced between your devices) and input history
 function loadDraft() {
-	try {
-		return JSON.parse(sessionStorage.getItem("orivel.drafts") || "{}")[props.buffer.id] || "";
-	} catch {
-		return "";
-	}
+	return state.drafts[props.buffer.id] || "";
 }
 function saveDraft() {
 	// While editing a sent message the box holds that message, not a draft: saving it would bring
 	// the old line back the next time this window opens.
 	if (state.ui.editing?.bufId === props.buffer.id) return;
-	try {
-		const d = JSON.parse(sessionStorage.getItem("orivel.drafts") || "{}");
-		if (text.value) d[props.buffer.id] = text.value;
-		else delete d[props.buffer.id];
-		sessionStorage.setItem("orivel.drafts", JSON.stringify(d));
-	} catch {}
+	setDraft(props.buffer.id, text.value);
 }
 // ↑/↓ history is shared by all windows and kept on the server (survives reloads, follows you between devices)
 let historyPos = -1;
@@ -578,9 +569,38 @@ function onPaste(e) {
 	const files = [...(e.clipboardData?.files || [])];
 	if (files.length) {
 		e.preventDefault();
-		handleFiles(files);
+		return handleFiles(files);
+	}
+	// A wall of text: offer to send it as a file and a link instead of flooding the channel
+	const clip = e.clipboardData?.getData("text/plain") || "";
+	if (state.server.uploads && props.buffer.type !== "server" && (clip.split("\n").length > 10 || clip.length > 2000)) {
+		e.preventDefault();
+		longPaste.value = { text: clip, lines: clip.split("\n").length };
 	}
 }
+const longPaste = ref(null);
+function pasteAsFile() {
+	const p = longPaste.value;
+	longPaste.value = null;
+	handleFiles([new File([p.text], "paste.txt", { type: "text/plain;charset=utf-8" })]);
+}
+function pasteAsText() {
+	const p = longPaste.value;
+	longPaste.value = null;
+	const el = ta.value;
+	el.setRangeText(p.text, el.selectionStart, el.selectionEnd, "end");
+	el.dispatchEvent(new Event("input"));
+	el.focus();
+}
+// Typed on another device while this window isn't being typed in: show it here too
+watch(
+	() => state.drafts[props.buffer.id] || "",
+	(v) => {
+		if (v === text.value || editing.value || document.activeElement === ta.value) return;
+		text.value = v;
+		nextTick(autoSize);
+	},
+);
 
 function insertEmoji(em) {
 	const el = ta.value;
@@ -642,6 +662,12 @@ onMounted(() => {
 				</span>
 				<button class="btn sm" @mousedown.prevent="applyFix">{{ $t("Use it") }}</button>
 				<button class="icon-btn" style="width: 24px; height: 24px" :title="$t('Dismiss (Esc)')" @mousedown.prevent="dismissFix"><Icon name="x" :size="14" /></button>
+			</div>
+			<div v-if="longPaste" class="replying" style="flex-wrap: wrap; gap: 0.5em">
+				<span class="grow">{{ $t("Long paste ({lines} lines). Send it as a text file? Anyone with the link can read it.", { lines: longPaste.lines }) }}</span>
+				<button type="button" class="btn sm primary" @click="pasteAsFile">{{ $t("Upload as file") }}</button>
+				<button type="button" class="btn sm" @click="pasteAsText">{{ $t("Paste as text") }}</button>
+				<button type="button" class="btn sm ghost" @click="longPaste = null">{{ $t("Cancel") }}</button>
 			</div>
 			<div v-if="editing" class="replying editing">
 				<Icon name="edit" :size="15" />

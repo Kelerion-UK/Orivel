@@ -109,6 +109,15 @@ const srv = reactive({
 	// the time zone is this device's: the server needs it to hold pushes back at the right hours
 	quietHours: { on: false, from: "22:00", to: "07:00", ...state.settings.quietHours, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "" },
 });
+const canHandleIrcLinks = !!navigator.registerProtocolHandler && window.isSecureContext;
+function handleIrcLinks() {
+	try {
+		for (const p of ["irc", "ircs"]) navigator.registerProtocolHandler(p, location.origin + "/?irc=%s");
+		toast(t("Your browser will ask you to confirm"));
+	} catch {
+		toast(t("This browser wouldn't allow it"), "error");
+	}
+}
 // Server-side settings save themselves as you change them (no Save button to forget)
 const saveState = ref(""); // "" | "pending" | "saved"
 let saveTimer = null;
@@ -804,6 +813,7 @@ async function forgetFolder() {
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Mark me away when no browser is open") }}</b></div><input v-model="srv.autoAway" type="checkbox" class="switch" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Send notices from strangers to the server tab") }}</b></div><input v-model="srv.noticesToServer" type="checkbox" class="switch" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Message requests") }}</b><span>{{ $t("A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.") }}</span></div><input v-model="srv.dmRequests" type="checkbox" class="switch" /></div>
+						<div v-if="!state.guest && canHandleIrcLinks" class="setting-row"><div class="s-text"><b>{{ $t("Open irc:// links here") }}</b><span>{{ $t("Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.") }}</span></div><button class="btn sm" @click="handleIrcLinks">{{ $t("Set up") }}</button></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("/whois opens a conversation") }}</b><span>{{ $t("Switches to a private window with them and shows the WHOIS details there") }}</span></div><input v-model="srv.whoisOpensQuery" type="checkbox" class="switch" /></div>
 						<div class="field" style="margin-top: 1em"><label>{{ $t("Away message") }}</label><input v-model="srv.awayMessage" class="input" /></div>
 						<div v-if="!state.guest" class="row">

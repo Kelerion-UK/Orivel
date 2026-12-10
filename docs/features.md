@@ -56,7 +56,11 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - joins and parts condensed into one line
   - pin and mute conversations; set a channel to notify for every message rather than just mentions
   - sign-in security (Settings → Profile): change your password, two-factor codes from an authenticator app with recovery codes, and passkeys (fingerprint, face or device PIN; needs HTTPS on a host name). Locked out? The admin runs `orivel 2fa-off <user>`
-  - message requests (off by default, Settings → Behaviour or Notifications): a first DM from someone new waits in its own list with no notification or previews until you accept, delete or ignore it. Replying accepts. People on your notify or call list, services, and anyone you've written to before are never held
+  - message requests (off by default, Settings → Behaviour): a first DM from someone new waits in its own list with no notification or previews until you accept, delete or ignore it. Replying accepts. People on your notify or call list, services, and anyone you've written to before are never held
+  - `inline code` and ```code blocks``` are shown as code
+  - pasting a long block of text offers to upload it as a text file and send the link instead
+  - unsent text follows you between devices (never lines that carry passwords)
+  - irc:// and ircs:// links open in the app: it asks before joining a channel, or fills in a network form for you to save
   - quiet hours: no sounds, pop-ups or pushes between two times of day (Settings → Notifications)
   - if your nick is in use when you connect, it's taken back as soon as it's free (per network, on by default); optional rejoin after a kick (off by default; gives up on the third kick in ten minutes)
   - desktop notifications with sound

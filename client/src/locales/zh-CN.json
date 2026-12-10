@@ -867,5 +867,15 @@
  "Accept": "接受",
  "Ignore them": "忽略对方",
  "Message requests": "消息请求",
- "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "陌生人的第一条消息会单独列出：接受之前没有通知，也不显示链接或图片预览。"
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "陌生人的第一条消息会单独列出：接受之前没有通知，也不显示链接或图片预览。",
+ "That isn't a link this app understands": "无法识别该链接",
+ "That link is for another IRC server, which can't be added here": "该链接指向另一个 IRC 服务器，无法在此添加",
+ "Long paste ({lines} lines). Send it as a text file? Anyone with the link can read it.": "粘贴内容较长（{lines} 行）。作为文本文件发送？任何有链接的人都能查看。",
+ "Upload as file": "作为文件上传",
+ "Paste as text": "作为文本粘贴",
+ "Open irc:// links here": "在此打开 irc:// 链接",
+ "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "让浏览器将 irc:// 和 ircs:// 链接交给本应用。加入或连接前一定会先询问你。",
+ "Set up": "设置",
+ "Your browser will ask you to confirm": "浏览器会要求你确认",
+ "This browser wouldn't allow it": "浏览器不允许"
 }

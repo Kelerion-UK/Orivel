@@ -867,5 +867,15 @@
  "Accept": "Accepter",
  "Ignore them": "Ignorer",
  "Message requests": "Demandes de messages",
- "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Le premier message d'une nouvelle personne attend dans sa propre liste : ni notification ni aperçu tant que vous n'acceptez pas."
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Le premier message d'une nouvelle personne attend dans sa propre liste : ni notification ni aperçu tant que vous n'acceptez pas.",
+ "That isn't a link this app understands": "Ce lien n'est pas compris par l'application",
+ "That link is for another IRC server, which can't be added here": "Ce lien vise un autre serveur IRC, qui ne peut pas être ajouté ici",
+ "Long paste ({lines} lines). Send it as a text file? Anyone with the link can read it.": "Long collage ({lines} lignes). L'envoyer en fichier texte ? Quiconque a le lien peut le lire.",
+ "Upload as file": "Envoyer en fichier",
+ "Paste as text": "Coller en texte",
+ "Open irc:// links here": "Ouvrir les liens irc:// ici",
+ "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "Demander au navigateur d'envoyer les liens irc:// et ircs:// à cette application. On vous demande toujours avant de rejoindre ou de se connecter.",
+ "Set up": "Configurer",
+ "Your browser will ask you to confirm": "Le navigateur va vous demander de confirmer",
+ "This browser wouldn't allow it": "Le navigateur ne l'a pas permis"
 }

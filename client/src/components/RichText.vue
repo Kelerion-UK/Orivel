@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { renderModel, styleFor, findIPs, fold, stripFormatting } from "../lib/format.js";
 import { hasEmoji, splitEmoji } from "../lib/emoji.js";
 import { addons, addonNicks, withAddonNicks } from "../lib/addons.js";
-import { state, setActive, openMedia, isImageUrl, openUserMenu } from "../store.js";
+import { state, setActive, openMedia, isImageUrl, openUserMenu, openIrcLink } from "../store.js";
 
 // sender/bufferName: who sent this line and where (for optional add-ons, lib/addons.js)
 const props = defineProps({ text: { type: String, default: "" }, netId: String, nick: String, sender: String, bufferName: String });
@@ -94,6 +94,10 @@ function nickSegments() {
 // Ctrl/Cmd/Shift/middle-click still open it in a tab.
 const inlineImage = (href) => !state.server?.prefetch && isImageUrl(href);
 function openImageLink(e, href) {
+	if (/^ircs?:/i.test(href)) {
+		e.preventDefault();
+		return openIrcLink(href, e.clientX, e.clientY);
+	}
 	if (!inlineImage(href) || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 	e.preventDefault();
 	openMedia(href, href, e.currentTarget);
@@ -102,7 +106,8 @@ function openImageLink(e, href) {
 
 <template>
 	<template v-for="(s, i) in segments" :key="i"
-		><a v-if="s.type === 'url'" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :style="styleFor(s.style)" :data-lb-src="inlineImage(s.href) ? s.href : null" :data-lb-href="inlineImage(s.href) ? s.href : null" @click="openImageLink($event, s.href)">{{ s.text }}</a
+		><code v-if="s.type === 'code'" class="msg-code" :class="{ block: s.block }" :style="styleFor(s.style)">{{ s.text }}</code
+		><a v-else-if="s.type === 'url'" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :style="styleFor(s.style)" :data-lb-src="inlineImage(s.href) ? s.href : null" :data-lb-href="inlineImage(s.href) ? s.href : null" @click="openImageLink($event, s.href)">{{ s.text }}</a
 		><a v-else-if="s.type === 'ip'" class="ip-link" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :title="$t('Look up {ip}', { ip: s.text })" :style="styleFor(s.style)">{{ s.text }}</a
 		><span v-else-if="s.type === 'channel'" class="channel-link" :style="styleFor(s.style)" @click="clickChannel($event, s.text)">{{ s.text }}</span
 		><span v-else-if="s.type === 'mention'" class="mention">{{ s.text }}</span
@@ -112,3 +117,8 @@ function openImageLink(e, href) {
 		><template v-else>{{ s.text }}</template></template
 	>
 </template>
+
+<style scoped>
+.msg-code { font-family: var(--font-mono); font-size: 0.92em; background: var(--code-bg); border-radius: 4px; padding: 0 0.25em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-code.block { display: block; padding: 0.5em 0.7em; margin: 0.25em 0; max-height: 24em; overflow: auto; }
+</style>

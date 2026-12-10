@@ -69,7 +69,7 @@ export function stripFormatting(s) {
 	return String(s || "").replace(/\x03(\d{1,2}(,\d{1,2})?)?|\x04([0-9a-fA-F]{6}(,[0-9a-fA-F]{6})?)?|[\x02\x1D\x1F\x1E\x11\x16\x0F]/g, "");
 }
 
-const URL_RE = /\b((?:https?:\/\/|www\.)[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}])|(^|[\s(])(#[^\s,:\x07]{1,64}[^\s,:\x07.!?)])/gi;
+const URL_RE = /\b((?:https?:\/\/|ircs?:\/\/|www\.)[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}])|(^|[\s(])(#[^\s,:\x07]{1,64}[^\s,:\x07.!?)])/gi;
 
 /** Split plain text into text / url / channel segments. */
 // IP addresses (for IRC operators: "nick!account@172.115.93.47", "[2001:db8::1]")
@@ -134,14 +134,35 @@ export function linkify(text) {
 }
 
 export function extractUrls(text) {
-	return linkify(stripFormatting(text)).filter((s) => s.type === "url").map((s) => s.href);
+	return linkify(stripFormatting(text)).filter((s) => s.type === "url" && !/^ircs?:/i.test(s.href)).map((s) => s.href);
 }
 
-/** Full render model: formatting spans, each split into link segments. */
+// `code` and ```blocks```, as other chat apps write them. A backtick is also a legal nick character ("ka`ziah"),
+// so an inline one only counts at the start of a word and must close at the end of one.
+const CODE_RE = /```\n?([\s\S]+?)\n?```|(?<![^\s([{"'])`(?=\S)([^`\n]*?[^`\s])`(?![^\s.,:;!?)\]}"'])/g;
+
+export function splitCode(text) {
+	const out = [];
+	let last = 0;
+	for (const m of text.matchAll(CODE_RE)) {
+		if (m.index > last) out.push({ text: text.slice(last, m.index) });
+		out.push({ type: "code", block: m[1] !== undefined, text: m[1] ?? m[2] });
+		last = m.index + m[0].length;
+	}
+	if (last < text.length) out.push({ text: text.slice(last) });
+	return out;
+}
+
+/** Full render model: formatting spans, each split into code and link segments. */
 export function renderModel(text) {
 	const spans = parseFormatting(text || "");
 	const out = [];
-	for (const span of spans) for (const seg of linkify(span.text)) out.push({ ...seg, style: span.style });
+	for (const span of spans) {
+		for (const part of splitCode(span.text)) {
+			if (part.type === "code") out.push({ ...part, style: span.style }); // no links or highlights inside code
+			else for (const seg of linkify(part.text)) out.push({ ...seg, style: span.style });
+		}
+	}
 	return out;
 }
 

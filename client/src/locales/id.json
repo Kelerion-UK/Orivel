@@ -867,5 +867,15 @@
  "Accept": "Terima",
  "Ignore them": "Abaikan",
  "Message requests": "Permintaan pesan",
- "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Pesan pertama dari orang baru menunggu di daftar tersendiri: tanpa notifikasi atau pratinjau sampai Anda menerimanya."
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Pesan pertama dari orang baru menunggu di daftar tersendiri: tanpa notifikasi atau pratinjau sampai Anda menerimanya.",
+ "That isn't a link this app understands": "Tautan itu tidak dipahami aplikasi ini",
+ "That link is for another IRC server, which can't be added here": "Tautan itu untuk server IRC lain yang tidak bisa ditambahkan di sini",
+ "Long paste ({lines} lines). Send it as a text file? Anyone with the link can read it.": "Tempelan panjang ({lines} baris). Kirim sebagai berkas teks? Siapa pun yang punya tautan bisa membacanya.",
+ "Upload as file": "Unggah sebagai berkas",
+ "Paste as text": "Tempel sebagai teks",
+ "Open irc:// links here": "Buka tautan irc:// di sini",
+ "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "Minta peramban mengirim tautan irc:// dan ircs:// ke aplikasi ini. Anda selalu ditanya sebelum bergabung atau tersambung.",
+ "Set up": "Atur",
+ "Your browser will ask you to confirm": "Peramban akan meminta konfirmasi",
+ "This browser wouldn't allow it": "Peramban tidak mengizinkannya"
 }

@@ -867,5 +867,15 @@
  "Accept": "承認",
  "Ignore them": "無視する",
  "Message requests": "メッセージリクエスト",
- "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "初めての相手からのメッセージは専用の一覧で待機します。承認するまで通知もプレビューもありません。"
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "初めての相手からのメッセージは専用の一覧で待機します。承認するまで通知もプレビューもありません。",
+ "That isn't a link this app understands": "このリンクは解釈できません",
+ "That link is for another IRC server, which can't be added here": "このリンクは別のIRCサーバー用で、ここでは追加できません",
+ "Long paste ({lines} lines). Send it as a text file? Anyone with the link can read it.": "長い貼り付け（{lines}行）です。テキストファイルとして送りますか？リンクを知っていれば誰でも読めます。",
+ "Upload as file": "ファイルとしてアップロード",
+ "Paste as text": "テキストとして貼り付け",
+ "Open irc:// links here": "irc:// リンクをここで開く",
+ "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "irc:// と ircs:// のリンクをこのアプリに渡すようブラウザーに依頼します。参加や接続の前には必ず確認します。",
+ "Set up": "設定",
+ "Your browser will ask you to confirm": "ブラウザーが確認を求めます",
+ "This browser wouldn't allow it": "ブラウザーが許可しませんでした"
 }

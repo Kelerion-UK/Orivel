@@ -38,5 +38,15 @@
 		}
 	],
 	"id": "/",
-	"scope": "/"
+	"scope": "/",
+	"protocol_handlers": [
+		{
+			"protocol": "irc",
+			"url": "/?irc=%s"
+		},
+		{
+			"protocol": "ircs",
+			"url": "/?irc=%s"
+		}
+	]
 }

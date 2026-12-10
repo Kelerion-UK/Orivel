@@ -7,7 +7,7 @@ import Icon from "./Icon.vue";
 const arg = state.ui.modalArg || {};
 const existing = computed(() => (arg.netId ? state.networks[arg.netId] : null));
 const c = existing.value?.config || {};
-const d = state.server.defaultNetwork || {};
+const d = arg.preset || state.server.defaultNetwork || {}; // preset: from an irc:// link
 const locked = state.server.lockNetwork;
 
 const form = reactive({

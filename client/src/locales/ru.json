@@ -922,5 +922,15 @@
  "Accept": "Принять",
  "Ignore them": "Игнорировать",
  "Message requests": "Запросы на переписку",
- "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Первое сообщение от нового человека ждёт в отдельном списке: без уведомлений и предпросмотра, пока вы не примете."
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "Первое сообщение от нового человека ждёт в отдельном списке: без уведомлений и предпросмотра, пока вы не примете.",
+ "That isn't a link this app understands": "Приложение не понимает эту ссылку",
+ "That link is for another IRC server, which can't be added here": "Эта ссылка ведёт на другой IRC-сервер, который здесь нельзя добавить",
+ "Long paste ({lines} lines). Send it as a text file? Anyone with the link can read it.": "Большая вставка ({lines} строк). Отправить файлом? Прочитать сможет любой, у кого есть ссылка.",
+ "Upload as file": "Загрузить файлом",
+ "Paste as text": "Вставить текстом",
+ "Open irc:// links here": "Открывать ссылки irc:// здесь",
+ "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "Попросить браузер передавать ссылки irc:// и ircs:// этому приложению. Перед входом или подключением всегда будет вопрос.",
+ "Set up": "Настроить",
+ "Your browser will ask you to confirm": "Браузер запросит подтверждение",
+ "This browser wouldn't allow it": "Браузер не разрешил"
 }

@@ -4,6 +4,7 @@ import { reactive, computed, watch, ref } from "vue";
 import { fold, textColors, setTextBackground, bindNickPrefs } from "./lib/format.js";
 import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
 import { usePasskey } from "./lib/passkey.js";
+import { parseIrcUrl } from "./lib/irc-url.js";
 import { notifyMessage } from "./lib/notify.js";
 import { Predictor } from "./lib/predict.js";
 import wordsUrl from "./assets/words-en.txt?url";
@@ -100,6 +101,7 @@ let pendingFocus = null; // { bufId, until }: a "switch to" that arrived before 
 export const state = reactive({
 	auth: "unknown", // unknown | anonymous | authed
 	networkOrder: [], // network ids, in the order the user arranged them
+	drafts: {}, // bufId -> unsent text, shared with your other devices
 	inputHistory: [], // lines you've typed, {b: window id, t: text}, kept on the server like .bash_history; ↑/↓ per window
 	pushDevices: [], // devices getting Web Push (Settings → Notifications)
 	user: null,
@@ -312,6 +314,7 @@ const handlers = {
 			state.hasMore[bufId] = true;
 		}
 		state.pushDevices = m.pushDevices || [];
+		state.drafts = m.drafts || {};
 		const saved = localStorage.getItem("orivel.active");
 		// Opened from a push notification: /#<conversation>
 		const linked = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : null;
@@ -325,6 +328,12 @@ const handlers = {
 		}
 		if (!m.networks.length) openModal("network", { first: true });
 		applyCurrentTheme();
+		// Opened as the handler for an irc:// link (manifest protocol_handlers, or Settings → Behaviour)
+		const irc = new URLSearchParams(location.search).get("irc");
+		if (irc) {
+			history.replaceState(null, "", location.pathname + location.hash);
+			openIrcLink(irc, innerWidth / 2, innerHeight / 3);
+		}
 	},
 	network(m) {
 		state.networks[m.network.id] = m.network;
@@ -402,6 +411,10 @@ const handlers = {
 		const b = m.bufId ?? null;
 		if (state.inputHistory.findLast((h) => h.b === b)?.t !== m.text) state.inputHistory.push({ b, t: m.text });
 		if (state.inputHistory.length > 3000) state.inputHistory.splice(0, state.inputHistory.length - 3000);
+	},
+	draft(m) {
+		if (m.text) state.drafts[m.bufId] = m.text;
+		else delete state.drafts[m.bufId];
 	},
 	"history-clear"() {
 		state.inputHistory = [];
@@ -828,6 +841,30 @@ export function hoverCardLeave() {
 }
 export function hoverCardKeep() {
 	clearTimeout(hoverCloseTimer);
+}
+
+const draftTimers = {};
+/** Keep what's typed but not sent, and (after a pause) hand it to your other devices. */
+export function setDraft(bufId, text) {
+	if ((state.drafts[bufId] || "") === text) return;
+	if (text) state.drafts[bufId] = text;
+	else delete state.drafts[bufId];
+	clearTimeout(draftTimers[bufId]);
+	draftTimers[bufId] = setTimeout(() => send({ t: "draft", bufId, text }), text ? 800 : 0);
+}
+
+export function openIrcLink(href, x, y) {
+	const u = parseIrcUrl(href);
+	if (!u) return toast(t("That isn't a link this app understands"), "error");
+	const net = Object.values(state.networks).find((n) => String(n.config?.host || "").toLowerCase() === u.host) || (state.guest && state.server.defaultNetwork?.host?.toLowerCase() === u.host ? Object.values(state.networks)[0] : null);
+	if (net) {
+		if (u.channel) state.ui.chanPrompt = { netId: net.id, name: u.channel, x, y };
+		else if (u.nick) openQuery(net.id, u.nick);
+		return;
+	}
+	if (state.guest || state.server.lockNetwork) return toast(t("That link is for another IRC server, which can't be added here"), "error");
+	// Only fills in the form: nothing connects until you press Save
+	openModal("network", { preset: { name: u.host, host: u.host, port: u.port, tls: u.tls, autojoin: u.channel ? [u.channel] : [] } });
 }
 
 export function openModal(name, arg = null) {

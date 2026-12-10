@@ -224,6 +224,21 @@ export class UserSession {
 		}
 	}
 
+	/** Unsent text, kept so it follows you between devices. Never anything carrying a password. */
+	setDraft(ws, m) {
+		const bufId = String(m.bufId || "").slice(0, 200);
+		if (!bufId) return;
+		const text = String(m.text || "").slice(0, 4000);
+		const drafts = (this.data.drafts ||= {});
+		const keep = text && !text.split("\n").some((l) => HISTORY_SECRET.test(l.trim()));
+		delete drafts[bufId]; // re-added at the end: the oldest go first
+		if (keep) drafts[bufId] = text;
+		const ids = Object.keys(drafts);
+		for (const id of ids.slice(0, Math.max(0, ids.length - (this.guest ? 20 : 100)))) delete drafts[id];
+		this.saveSoon();
+		for (const other of this.sockets) if (other !== ws && other.readyState === 1) other.send(JSON.stringify({ t: "draft", bufId, text: keep ? text : "" }));
+	}
+
 	attach(ws, ip) {
 		const wasEmpty = this.sockets.size === 0;
 		this.sockets.add(ws);
@@ -562,6 +577,7 @@ export class UserSession {
 			messages,
 			commands: COMMANDS,
 			inputHistory: this.inputHistory,
+			drafts: Object.fromEntries(Object.entries(this.data.drafts || {})),
 			pushDevices: this.pushDeviceList(),
 			server: { ...this.server.publicInfo(), layouts: (this.layoutsSent = this.layoutsAllowed()) },
 		};
@@ -700,6 +716,8 @@ export class UserSession {
 				const r = await this.server.push(this, { title: this.server.appName?.() || "Orivel", body: "Notifications work on this device ✓", tag: "orivel-test" }, { force: true, only: m.endpoint });
 				return reply({ ok: r.some((x) => x.status >= 200 && x.status < 300), results: r });
 			}
+			case "draft":
+				return this.setDraft(ws, m);
 			case "history-clear":
 				this.inputHistory = [];
 				try {

@@ -944,5 +944,15 @@
  "Accept": "قبول",
  "Ignore them": "تجاهل",
  "Message requests": "طلبات المراسلة",
- "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "تنتظر أول رسالة من شخص جديد في قائمة خاصة: بلا إشعار ولا معاينات حتى تقبلها."
+ "A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.": "تنتظر أول رسالة من شخص جديد في قائمة خاصة: بلا إشعار ولا معاينات حتى تقبلها.",
+ "That isn't a link this app understands": "هذا الرابط غير مفهوم للتطبيق",
+ "That link is for another IRC server, which can't be added here": "هذا الرابط لخادم IRC آخر لا يمكن إضافته هنا",
+ "Long paste ({lines} lines). Send it as a text file? Anyone with the link can read it.": "لصق طويل ({lines} سطرًا). إرساله كملف نصي؟ يمكن لأي شخص لديه الرابط قراءته.",
+ "Upload as file": "رفع كملف",
+ "Paste as text": "لصق كنص",
+ "Open irc:// links here": "فتح روابط irc:// هنا",
+ "Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.": "اطلب من المتصفح إرسال روابط irc:// وircs:// إلى هذا التطبيق. تُسأل دائمًا قبل الانضمام أو الاتصال.",
+ "Set up": "إعداد",
+ "Your browser will ask you to confirm": "سيطلب المتصفح تأكيدك",
+ "This browser wouldn't allow it": "لم يسمح المتصفح بذلك"
 }
