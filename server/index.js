@@ -9,6 +9,7 @@ import { WebSocketServer } from "ws";
 import { MessageStore } from "./storage.js";
 import { UserSession } from "./session.js";
 import { verifyPassword, newToken, hashToken, RateLimiter } from "./auth.js";
+import { secondFactor, passkeyChallenge, passkeyLogin } from "./account.js";
 import { getPreview, imageSize } from "./preview.js";
 import { startControl, stopControl } from "./control.js";
 import { TlsManager } from "./tls.js";
@@ -188,6 +189,16 @@ export class OrivelServer {
 		fs.rmSync(file.replace(/\.json$/, ".history"), { force: true });
 		if (purge) this.store.deleteUser(name);
 		console.log(`[admin] user ${name} removed${purge ? " (logs purged)" : ""}`);
+	}
+
+	/** The admin's way back in for someone locked out: removes sign-in codes and passkeys. */
+	resetSecondFactor(name) {
+		const s = this.sessions.get(name);
+		if (!s) throw new Error(`No such user ${name}`);
+		delete s.data.totp;
+		delete s.data.passkeys;
+		s.save();
+		console.log(`[admin] sign-in codes and passkeys removed for ${name}`);
 	}
 
 	setPassword(name, passwordHash, { keepSessions = false } = {}) {
@@ -496,7 +507,7 @@ export class OrivelServer {
 		try {
 			if (p === "/api/health") return json(res, 200, { ok: true });
 			if (this.isGuestReq(req)) {
-				if (p === "/api/login") return json(res, 403, { error: "This is the guest chat" });
+				if (p === "/api/login" || p.startsWith("/api/passkey/")) return json(res, 403, { error: "This is the guest chat" });
 				if (p === "/api/guest" && req.method === "POST") return await this.apiGuest(req, res);
 				if (p === "/api/guest/challenge") return this.apiGuestChallenge(req, res);
 				if (p === "/api/logout" && req.method === "POST") return this.apiGuestLeave(req, res);
@@ -516,6 +527,7 @@ export class OrivelServer {
 				}
 			}
 			if (p === "/api/login" && req.method === "POST") return await this.apiLogin(req, res);
+			if ((p === "/api/passkey/options" || p === "/api/passkey/login") && req.method === "POST") return await this.apiPasskey(req, res, p);
 			if (p === "/api/logout" && req.method === "POST") return this.apiLogout(req, res);
 			if (p === "/api/me") {
 				const auth = this.sessionFromRequest(req);
@@ -546,6 +558,33 @@ export class OrivelServer {
 		const file = this.userFile(name);
 		const s = file && this.sessions.get(name);
 		if (!s || !verifyPassword(body.password || "", s.data.password)) return json(res, 401, { error: "Invalid username or password" });
+		const second = secondFactor(this, s, body.code);
+		if (second) return json(res, second.status, second.body);
+		this.signIn(req, res, s);
+	}
+
+	async apiPasskey(req, res, p) {
+		if (!this.sameOrigin(req)) return json(res, 403, { error: "bad origin" });
+		if (!this.loginLimiter.hit(this.clientIp(req))) return json(res, 429, { error: "Too many attempts, try again later" });
+		let rpId = "";
+		try {
+			rpId = new URL(req.headers.origin).hostname;
+		} catch {
+			return json(res, 403, { error: "bad origin" });
+		}
+		if (p === "/api/passkey/options") return json(res, 200, { challenge: passkeyChallenge(this), rpId });
+		let session;
+		try {
+			session = passkeyLogin(this, JSON.parse((await readBody(req, 20_000)).toString() || "{}"), { origin: req.headers.origin, rpId });
+		} catch (e) {
+			return json(res, 401, { error: e.message });
+		}
+		this.signIn(req, res, session);
+	}
+
+	/** Start a browser sign-in for a user who has just proved who they are. */
+	signIn(req, res, s) {
+		const ip = this.clientIp(req);
 		const token = newToken();
 		s.data.tokens = [
 			...(s.data.tokens || []).slice(-19),
@@ -557,7 +596,7 @@ export class OrivelServer {
 			"Set-Cookie",
 			`orivel_token=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}${secure ? "; Secure" : ""}`,
 		);
-		json(res, 200, { ok: true, user: name });
+		json(res, 200, { ok: true, user: s.username });
 	}
 
 	/** Guest chat: pick a nick (and optionally a NickServ password) and go. */
@@ -1247,6 +1286,7 @@ export class OrivelServer {
 		this.wss.handleUpgrade(req, socket, head, (ws) => {
 			ws.ua = deviceLabel(req.headers["user-agent"]); // for log lines, e.g. "Chrome on Android"
 			ws.tokenHash = auth.tokenHash; // which sign-in this window uses (Settings → Signed-in devices)
+			ws.origin = req.headers.origin || ""; // passkeys are tied to the address you're using
 			const ip = this.clientIp(req);
 			if (auth.tokenHash) auth.session.tokenUsed?.(auth.tokenHash, ip, req.headers["user-agent"]);
 			this.onSocket(ws, auth.session, ip);

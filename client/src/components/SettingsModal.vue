@@ -10,6 +10,7 @@ import { pushSupport, currentSubscription, enablePush, disablePush, testPush, fo
 import { normalizeTheme } from "../lib/themes.js";
 import Icon from "./Icon.vue";
 import SignedInDevices from "./SignedInDevices.vue";
+import AccountSecurity from "./AccountSecurity.vue";
 import Avatar from "./Avatar.vue";
 import ThemeEditor from "./ThemeEditor.vue";
 import { ACTIONS, ROLES, PROFILES, IRCD_FAMILIES, defaultsForProfile, operTemplate, detectIrcd } from "../lib/actions.js";
@@ -669,6 +670,7 @@ async function forgetFolder() {
 								</div>
 							</div>
 						</div>
+						<AccountSecurity v-if="!state.guest" />
 						<SignedInDevices v-if="!state.guest" />
 					</template>
 

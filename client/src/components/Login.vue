@@ -1,11 +1,26 @@
 <script setup>
 import { ref } from "vue";
-import { state, login, guestJoin, brandName } from "../store.js";
+import { state, login, passkeySignIn, guestJoin, brandName } from "../store.js";
+import { passkeysSupported } from "../lib/passkey.js";
 
 const username = ref("");
 const password = ref("");
 const error = ref("");
 const busy = ref(false);
+const code = ref("");
+const needCode = ref(false); // this account has sign-in codes on
+
+async function withPasskey() {
+	error.value = "";
+	busy.value = true;
+	try {
+		await passkeySignIn();
+	} catch (e) {
+		if (e.name !== "NotAllowedError") error.value = e.message; // NotAllowedError: you cancelled
+	} finally {
+		busy.value = false;
+	}
+}
 
 // Guest chat (public web chat on its own port)
 // Last nickname used here, else a suggestion from the server ("ExampleChat48213")
@@ -21,9 +36,11 @@ async function submit() {
 		if (state.guest) {
 			localStorage.setItem("orivel.guestNick", nick.value.trim());
 			await guestJoin(nick.value.trim(), channels.value.split(/[\s,]+/).filter(Boolean), registered.value ? nickPass.value : null);
-		} else await login(username.value.trim(), password.value);
+		} else await login(username.value.trim(), password.value, needCode.value ? code.value : undefined);
 	} catch (e) {
-		error.value = e.message;
+		const asking = e.need === "code" && !needCode.value; // the first time it's a question, not an error
+		if (e.need === "code") needCode.value = true;
+		error.value = asking ? "" : e.message;
 	} finally {
 		busy.value = false;
 	}
@@ -65,8 +82,13 @@ async function submit() {
 				<label for="p">{{ $t("Password") }}</label>
 				<input id="p" v-model="password" class="input" type="password" autocomplete="current-password" required />
 			</div>
+			<div v-if="needCode" class="field">
+				<label for="o">{{ $t("Code from your authenticator app (or a recovery code)") }}</label>
+				<input id="o" v-model="code" class="input" autocomplete="one-time-code" inputmode="text" autofocus required spellcheck="false" />
+			</div>
 			<div v-if="error" class="error-text">{{ error }}</div>
 			<button class="btn primary" style="width: 100%" :disabled="busy">{{ busy ? $t("Signing in…") : $t("Sign in") }}</button>
+			<button v-if="passkeysSupported()" type="button" class="btn ghost" style="width: 100%; margin-top: 0.5em" :disabled="busy" @click="withPasskey">{{ $t("Sign in with a passkey") }}</button>
 		</form>
 	</div>
 </template>

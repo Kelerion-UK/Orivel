@@ -100,6 +100,9 @@ async function handle(server, req) {
 		case "user-del":
 			server.removeUser(req.name, { purge: !!req.purge });
 			return {};
+		case "user-2fa-off":
+			server.resetSecondFactor(req.name);
+			return {};
 		case "user-passwd":
 			server.setPassword(req.name, req.passwordHash, { keepSessions: !!req.keepSessions });
 			return {};

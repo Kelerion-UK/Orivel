@@ -232,6 +232,22 @@ try {
 			break;
 		}
 
+		case "2fa-off": {
+			const name = args[0];
+			if (!validName(name)) throw new Error("Usage: orivel 2fa-off <username>");
+			const file = path.join(usersDir(), name + ".json");
+			if (!fs.existsSync(file)) throw new Error(`No such user ${name}`);
+			const r = await request(home, { cmd: "user-2fa-off", name });
+			if (!r) {
+				const data = JSON.parse(fs.readFileSync(file, "utf8"));
+				delete data.totp;
+				delete data.passkeys;
+				fs.writeFileSync(file, JSON.stringify(data, null, "\t"), { mode: 0o600 });
+			}
+			console.log(`Sign-in codes and passkeys removed for ${name} ${r ? "" : offlineNote}`.trim());
+			break;
+		}
+
 		case "passwd": {
 			const name = args[0];
 			if (!validName(name)) throw new Error("Usage: orivel passwd <username> [--keep-sessions]");
@@ -738,6 +754,7 @@ Updates (no IRC disconnects when the update can be hot-applied):
 
 Users (applied live when the service is running):
   orivel add <user>                 Create a user
+  orivel 2fa-off <user>             Remove someone's sign-in codes and passkeys (locked out)
   orivel passwd <user>              Change a password (signs them out everywhere;
                                      --keep-sessions to keep them signed in)
   orivel del <user> [--purge]       Delete a user (--purge also deletes their logs; --yes to skip the prompt)

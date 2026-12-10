@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { compileHider, compileHighlighter, normalizeRules, normalizeExceptions, rulesFromWords } from "./highlight.js";
 import { isQuiet, normalizeQuiet } from "./quiet.js";
+import { accountMessage } from "./account.js";
 import path from "node:path";
 import { Network } from "./network.js";
 import { handleCommand, COMMANDS } from "./commands.js";
@@ -78,7 +79,7 @@ export function historyIsSecret(line) {
 /** How long a message must stay unread, while you're using Orivel elsewhere, before other devices get a silent push. */
 const quietDelay = () => Number((process.env.ORIVEL_QUIET_PUSH_MS || process.env.LUMEN_QUIET_PUSH_MS)) || 8000;
 
-const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal"]);
+const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal", "account"]);
 
 /** The old built-in default; treated as "not set" so the configured default applies. */
 const OLD_QUIT = "Lumen — a modern IRC client"; // the default quit text before the rename (and before config quitMessage)
@@ -681,6 +682,8 @@ export class UserSession {
 				console.log(`[push] ${this.username}: unsubscribed a device`);
 				this.pushDevicesChanged();
 				return reply({ ok: true, devices: this.data.push.length });
+			case "account":
+				return reply(accountMessage(this, ws, m));
 			case "sessions":
 				return reply({ ok: true, list: this.sessionList(ws.tokenHash) });
 			case "session-signout": {

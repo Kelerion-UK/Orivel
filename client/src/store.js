@@ -3,6 +3,7 @@ import { t, setAppName, appName } from "./lib/i18n.js";
 import { reactive, computed, watch, ref } from "vue";
 import { fold, textColors, setTextBackground, bindNickPrefs } from "./lib/format.js";
 import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
+import { usePasskey } from "./lib/passkey.js";
 import { notifyMessage } from "./lib/notify.js";
 import { Predictor } from "./lib/predict.js";
 import wordsUrl from "./assets/words-en.txt?url";
@@ -979,14 +980,30 @@ export async function guestJoin(nick, channels, password) {
 	await checkAuth();
 }
 
-export async function login(username, password) {
+export async function login(username, password, code) {
 	const r = await fetch("/api/login", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ username, password }),
+		body: JSON.stringify({ username, password, code }),
 	});
 	const j = await r.json().catch(() => ({}));
-	if (!r.ok) throw new Error(j.error || t("Login failed"));
+	if (!r.ok) throw Object.assign(new Error(j.error || t("Login failed")), { need: j.need });
+	signedIn();
+}
+
+export async function passkeySignIn() {
+	const post = async (url, body) => {
+		const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+		const j = await r.json().catch(() => ({}));
+		if (!r.ok) throw new Error(j.error || t("Login failed"));
+		return j;
+	};
+	const options = await post("/api/passkey/options");
+	await post("/api/passkey/login", await usePasskey(options));
+	signedIn();
+}
+
+function signedIn() {
 	state.auth = "authed";
 	connectSocket();
 }
