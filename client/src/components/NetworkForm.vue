@@ -26,7 +26,6 @@ const form = reactive({
 	saslPassword: "",
 	autojoin: (c.autojoin ?? d.autojoin ?? []).join(", "),
 	commands: (c.commands || []).join("\n"),
-	ignores: (c.ignores || []).join("\n"),
 	autoconnect: c.autoconnect ?? true,
 	keepNick: c.keepNick !== false,
 	rejoinOnKick: c.rejoinOnKick === true,
@@ -37,7 +36,7 @@ const form = reactive({
 	logFolder: c.logFolder || "",
 });
 const advanced = ref(false);
-// Renaming or editing autojoin/commands/ignores doesn't need a reconnect.
+// Renaming or editing autojoin/commands doesn't need a reconnect.
 const needsReconnect = computed(() => {
 	if (!existing.value) return true;
 	return (
@@ -68,7 +67,6 @@ async function save() {
 		realname: form.realname,
 		autojoin: form.autojoin.split(/[\s,]+/).filter(Boolean),
 		commands: form.commands.split("\n").map((s) => s.trim()).filter(Boolean),
-		ignores: form.ignores.split("\n").map((s) => s.trim()).filter(Boolean),
 		autoconnect: form.autoconnect,
 		keepNick: form.keepNick,
 		rejoinOnKick: form.rejoinOnKick,
@@ -121,6 +119,7 @@ const IP_SITES = [
 						<button v-for="p in state.server.presets" :key="p.host" type="button" class="btn sm" :class="{ primary: form.host === p.host }" @click="preset(p)">{{ p.name }}</button>
 					</div>
 				</div>
+				<h3 class="settings-h">{{ $t("Connection") }}</h3>
 				<div class="field">
 					<label>{{ $t("Name") }}</label>
 					<input v-model="form.name" class="input" :placeholder="$t('Shown in the sidebar, e.g. Libera or Work')" maxlength="64" :autofocus="!!existing" />
@@ -131,19 +130,16 @@ const IP_SITES = [
 						<div class="field" style="width: 100px"><label>{{ $t("Port") }}</label><input v-model="form.port" class="input" type="number" min="1" max="65535" /></div>
 					</div>
 					<label class="row" style="margin-bottom: 0.9em"><input v-model="form.tls" type="checkbox" class="switch" /> {{ $t("Use TLS (recommended)") }}</label>
-					<div v-if="advanced || form.servers" class="field">
-						<label>{{ $t("Fallback servers") }}</label>
-						<input v-model="form.servers" class="input" :placeholder="$t('irc2.example.net, irc3.example.net:6697')" spellcheck="false" />
-						<div class="hint">{{ $t("If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add") }} <code>:port</code>.</div>
-					</div>
 				</template>
+				<label class="row" style="margin-bottom: 0.6em"><input v-model="form.autoconnect" type="checkbox" class="switch" /> {{ $t("Connect automatically") }}</label>
+				<h3 class="settings-h">{{ $t("You") }}</h3>
 				<div class="row">
 					<div class="field grow"><label>{{ $t("Nickname") }}</label><input v-model="form.nick" class="input" :placeholder="'orivel' + 123" autocomplete="off" /></div>
 					<div class="field grow"><label>{{ $t("Real name") }}</label><input v-model="form.realname" class="input" :placeholder="$t('Orivel IRC user')" /></div>
 				</div>
 				<div class="field"><label>{{ $t("Channels to join") }}</label><input v-model="form.autojoin" class="input" :placeholder="$t('#orivel, #ircv3')" /></div>
 
-				<h3 class="settings-h">{{ $t("Authentication (SASL)") }}</h3>
+				<h3 class="settings-h">{{ $t("Sign-in") }}</h3>
 				<div class="row">
 					<div class="field grow"><label>{{ $t("Account") }}</label><input v-model="form.saslAccount" class="input" autocomplete="off" :placeholder="$t('Leave empty to skip')" /></div>
 					<div class="field grow">
@@ -162,14 +158,24 @@ const IP_SITES = [
 					<span class="hint">{{ $t("Automatic picks SCRAM-SHA-256 when offered, then PLAIN. EXTERNAL uses a client certificate (CertFP).") }}</span>
 				</div>
 
+				<div class="field"><label>{{ $t("Commands on connect") }}</label><textarea v-model="form.commands" class="textarea" placeholder="/msg NickServ identify …&#10;/mode +x"></textarea></div>
+				<h3 class="settings-h">{{ $t("Behaviour") }}</h3>
+				<label class="row" style="margin-bottom: 0.6em"><input v-model="form.keepNick" type="checkbox" class="switch" /> {{ $t("Take my nickname back when it's free") }}</label>
+				<label class="row" style="margin-bottom: 0.6em"><input v-model="form.rejoinOnKick" type="checkbox" class="switch" /> {{ $t("Rejoin a channel after being kicked") }}</label>
+				<p class="hint">{{ $t("Ignored people are listed in Settings → Privacy.") }}</p>
 				<button type="button" class="btn ghost sm" @click="advanced = !advanced">{{ advanced ? $t("Hide advanced options") : $t("Show advanced options") }}</button>
 				<template v-if="advanced">
-					<div class="row" style="margin-top: 0.8em">
+					<template v-if="!locked">
+					<div class="field">
+						<label>{{ $t("Fallback servers") }}</label>
+						<input v-model="form.servers" class="input" :placeholder="$t('irc2.example.net, irc3.example.net:6697')" spellcheck="false" />
+						<div class="hint">{{ $t("If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add") }} <code>:port</code>.</div>
+					</div>
+					</template>
+					<div class="row">
 						<div class="field grow"><label>{{ $t("Username (ident)") }}</label><input v-model="form.username" class="input" /></div>
 						<div class="field grow"><label>{{ $t("Server password") }} {{ c.hasPassword ? $t("(saved)") : "" }}</label><input v-model="form.password" class="input" type="password" autocomplete="new-password" /></div>
 					</div>
-					<div class="field"><label>{{ $t("Commands on connect") }}</label><textarea v-model="form.commands" class="textarea" placeholder="/msg NickServ identify …&#10;/mode +x"></textarea></div>
-					<div class="field"><label>{{ $t("Ignore list (nick or mask per line)") }}</label><textarea v-model="form.ignores" class="textarea" placeholder="spambot&#10;*!*@bad.host"></textarea></div>
 					<div class="field">
 						<label>{{ $t("Client certificate (PEM)") }} {{ c.hasClientCert ? $t("— a certificate is saved") : "" }}</label>
 						<textarea v-model="form.cert" class="textarea" :placeholder="$t('-----BEGIN CERTIFICATE-----')"></textarea>
@@ -189,9 +195,6 @@ const IP_SITES = [
 						<input v-model="form.logFolder" class="input" :placeholder="c.logFolder ? '' : $t('chosen automatically on the first message')" />
 						<span class="hint">{{ $t("Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.") }}</span>
 					</div>
-					<label class="row" style="margin-bottom: 0.6em"><input v-model="form.keepNick" type="checkbox" class="switch" /> {{ $t("Take my nickname back when it's free") }}</label>
-					<label class="row" style="margin-bottom: 0.6em"><input v-model="form.rejoinOnKick" type="checkbox" class="switch" /> {{ $t("Rejoin a channel after being kicked") }}</label>
-					<label class="row" style="margin-bottom: 0.6em"><input v-model="form.autoconnect" type="checkbox" class="switch" /> {{ $t("Connect automatically") }}</label>
 					<label class="row" style="margin-bottom: 0.2em"><input v-model="form.orivelSignals" type="checkbox" class="switch" /> {{ $t("Also send deletions to Orivel users on other installations") }}</label>
 					<span class="hint" style="display: block; margin: 0 0 0.7em">{{ $t("“Delete for Orivel users” always works for everyone on this Orivel server. This also tells other Orivel servers, over IRC — on servers that strip custom tags it's a small CTCP that other IRC apps may show as “CTCP ORIVEL”.") }}</span>
 					<label v-if="!locked" class="row"><input v-model="form.rejectUnauthorized" type="checkbox" class="switch" /> {{ $t("Verify TLS certificate") }}</label>

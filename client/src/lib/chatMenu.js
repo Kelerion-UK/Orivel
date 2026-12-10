@@ -2,11 +2,21 @@
 // To add an option, add an entry here.
 //   when(buf)  show it for this conversation (omit: always)
 //   confirm    label for a second click, for anything that can't be undone
-import { send, openModal } from "../store.js";
+//   inSidebar  false: the sidebar's own menu already offers it
+import { send, openModal, state } from "../store.js";
+import { fold } from "./format.js";
 
-const notifyAll = (buf, value) => send({ t: "buffer-flag", netId: buf.netId, bufId: buf.id, flag: "notifyAll", value });
+const flag = (buf, name, value) => send({ t: "buffer-flag", netId: buf.netId, bufId: buf.id, flag: name, value });
+const notifyAll = (buf, value) => flag(buf, "notifyAll", value);
+const ignored = (buf) => (state.networks[buf.netId]?.config?.ignores || []).some((x) => fold(x) === fold(buf.name));
+const command = (buf, text) => send({ t: "send", netId: buf.netId, bufId: buf.id, text });
+const toggle = (id, on, label, icon, name, value) => ({ id, label, icon, inSidebar: false, when: on, run: (buf) => flag(buf, name, value) });
 
 export const CHAT_ACTIONS = [
+	toggle("pin", (b) => b.type !== "server" && !b.pinned, /* i18n */ "Pin", "pin", "pinned", true),
+	toggle("unpin", (b) => b.type !== "server" && b.pinned, /* i18n */ "Unpin", "pin", "pinned", false),
+	toggle("mute", (b) => !b.muted, /* i18n */ "Mute", "bell-off", "muted", true),
+	toggle("unmute", (b) => b.muted, /* i18n */ "Unmute", "bell", "muted", false),
 	{
 		id: "notify-all",
 		label: /* i18n */ "Notify for every message",
@@ -43,6 +53,22 @@ export const CHAT_ACTIONS = [
 		run: (buf) => openModal("search", { bufId: buf.id, mode: "date" }),
 	},
 	{
+		id: "ignore",
+		label: /* i18n */ "Ignore this person",
+		icon: "eye-off",
+		inSidebar: false,
+		when: (buf) => buf.type === "query" && !ignored(buf),
+		run: (buf) => command(buf, "/ignore " + buf.name),
+	},
+	{
+		id: "unignore",
+		label: /* i18n */ "Stop ignoring",
+		icon: "eye",
+		inSidebar: false,
+		when: (buf) => buf.type === "query" && ignored(buf),
+		run: (buf) => command(buf, "/unignore " + buf.name),
+	},
+	{
 		id: "clear-history",
 		label: /* i18n */ "Clear history",
 		confirm: /* i18n */ "Click again to delete it",
@@ -53,4 +79,4 @@ export const CHAT_ACTIONS = [
 	},
 ];
 
-export const chatActions = (buf) => CHAT_ACTIONS.filter((a) => !a.when || a.when(buf));
+export const chatActions = (buf, { sidebar = false } = {}) => CHAT_ACTIONS.filter((a) => (!a.when || a.when(buf)) && !(sidebar && a.inSidebar === false));

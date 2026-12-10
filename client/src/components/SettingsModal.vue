@@ -3,8 +3,10 @@ import { t as tr, LANGUAGES, resolveLanguage } from "../lib/i18n.js";
 import HighlightRules from "./HighlightRules.vue";
 import HideRules from "./HideRules.vue";
 import { folderSaveSupported, getSaveFolder, chooseSaveFolder, clearSaveFolder } from "../lib/download.js";
-import { computed, onUnmounted, reactive, ref, watch } from "vue";
-import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, setCallAllowed, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale } from "../store.js";
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
+import { searchSettings } from "../lib/settingsIndex.js";
+import IgnoreList from "./IgnoreList.vue";
+import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, setCallAllowed, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale, openModal } from "../store.js";
 import { requestNotificationPermission, playPing } from "../lib/notify.js";
 import { pushSupport, currentSubscription, enablePush, disablePush, testPush, forgetDevice, setPushSound } from "../lib/push.js";
 import { normalizeTheme } from "../lib/themes.js";
@@ -16,22 +18,65 @@ import ThemeEditor from "./ThemeEditor.vue";
 import { ACTIONS, ROLES, PROFILES, IRCD_FAMILIES, defaultsForProfile, operTemplate, detectIrcd } from "../lib/actions.js";
 import { isEnabled } from "../lib/menuContext.js";
 
-const tab = ref(state.ui.modalArg?.tab || "appearance");
+const tab = ref(state.ui.modalArg?.tab === "behaviour" ? "chat" : state.ui.modalArg?.tab || "appearance");
 const editing = ref(null);
 const p = state.prefs;
 const TABS = [
 	{ id: "appearance", label: "Appearance", icon: "eye" },
 	{ id: "themes", label: "Themes", icon: "palette" },
+	{ id: "chat", label: "Chat & media", short: "Chat", icon: "speech" },
+	{ id: "notifications", label: "Notifications", short: "Alerts", icon: "bell" },
+	{ id: "privacy", label: "Privacy", icon: "eye-off" },
+	{ id: "account", label: "Account & security", short: "Account", icon: "settings" },
 	{ id: "profile", label: "Profile & avatar", short: "Profile", icon: "user" },
 	{ id: "menus", label: "Right-click menus", short: "Menus", icon: "list" },
-	{ id: "notifications", label: "Notifications", short: "Alerts", icon: "bell" },
-	{ id: "behaviour", label: "Behaviour", icon: "settings" },
-	{ id: "about", label: "About & shortcuts", short: "About", icon: "info" },
+	{ id: "about", label: "Help & about", short: "Help", icon: "info" },
 ];
 
-// Guest (public) chat: only the personal-look sections
-const GUEST_TABS = ["appearance", "themes", "profile", "behaviour", "about"];
+// Guest (public) chat: no account to secure, and only the personal sections
+const GUEST_TABS = ["appearance", "themes", "chat", "privacy", "profile", "about"];
 const shownTabs = computed(() => (state.guest ? TABS.filter((t) => GUEST_TABS.includes(t.id)) : TABS));
+
+const WHERE = [
+	[/* i18n */ "A conversation's options", /* i18n */ "The ⋯ button at the top of it, or right-click it (on a phone, press and hold its title)"],
+	[/* i18n */ "A person's options", /* i18n */ "Right-click or press and hold their name or picture"],
+	[/* i18n */ "One message", /* i18n */ "Its ⋯ button: copy, quote, save, edit, delete"],
+	[/* i18n */ "A network's settings", /* i18n */ "The cog beside its name in the sidebar"],
+	[/* i18n */ "Saved messages, mentions, links", /* i18n */ "The magnifying glass: Search"],
+];
+
+// ---------- search ----------
+const query = ref("");
+const results = computed(() =>
+	searchSettings(query.value, tr, (e) => {
+		if (state.guest && (e.account || e.network || (e.tab && !GUEST_TABS.includes(e.tab)))) return false;
+		return !(e.calls && !state.server.calls);
+	}),
+);
+const tabName = (id) => tr(TABS.find((t) => t.id === id)?.label || id);
+function flash(root, label) {
+	const want = tr(label);
+	const el = [...root.querySelectorAll("h3, b, label")].find((x) => x.textContent.trim().startsWith(want));
+	if (!el) return;
+	el.scrollIntoView({ block: "center" });
+	const row = el.closest(".setting-row, .field, .sec-row, .row") || el;
+	row.classList.add("flash");
+	setTimeout(() => row.classList.remove("flash"), 1800);
+}
+async function go(e) {
+	if (e.menu) return;
+	query.value = "";
+	if (e.network) {
+		const netId = activeNetwork.value?.id || Object.keys(state.networks)[0];
+		openModal("network", { netId });
+		return setTimeout(() => flash(document, e.label), 150);
+	}
+	tab.value = e.tab;
+	editing.value = null;
+	await nextTick();
+	setTimeout(() => body.value && flash(body.value, e.label), 60); // some sections load themselves first
+}
+const body = ref(null);
 
 // ---------- right-click menus ----------
 // IRC-operator choices only while you're opered on a connected network (a profile you already
@@ -425,30 +470,32 @@ async function forgetFolder() {
 			<div class="modal-head">
 				<Icon name="settings" />
 				<h2>{{ $t("Settings") }}</h2>
+				<input v-model="query" type="search" class="input settings-search" :placeholder="$t('Search settings')" :aria-label="$t('Search settings')" @keydown.enter="results.length && go(results[0])" @keydown.esc.stop="query = ''" />
 				<button class="icon-btn" @click="closeModal"><Icon name="x" /></button>
 			</div>
 			<div class="settings-layout" style="display: flex; flex: 1; min-height: 0">
 				<nav class="tabs">
-					<button v-for="t in shownTabs" :key="t.id" class="tab" :class="{ on: tab === t.id }" @click="tab = t.id; editing = null; $event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })">
+					<button v-for="t in shownTabs" :key="t.id" class="tab" :class="{ on: tab === t.id }" @click="tab = t.id; editing = null; query = ''; $event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })">
 						<Icon :name="t.icon" :size="16" /><span class="tab-long">{{ $t(t.label) }}</span><span class="tab-short">{{ $t(t.short || t.label) }}</span>
 					</button>
 					<div class="grow"></div>
 					<button class="tab tab-signout" @click="logout"><Icon name="logout" :size="16" /><span>{{ state.guest ? $t("Leave chat") : $t("Sign out") }}</span></button>
 				</nav>
-				<div class="modal-body">
+				<div ref="body" class="modal-body">
+					<template v-if="query.trim()">
+						<p v-if="!results.length" class="muted">{{ $t("Nothing found.") }}</p>
+						<component :is="e.menu ? 'div' : 'button'" v-for="e in results" :key="e.label + (e.tab || e.menu || 'net')" type="button" class="search-hit" :class="{ plain: e.menu }" @click="go(e)">
+							<b>{{ $t(e.label) }}</b>
+							<span>{{ e.menu ? $t(e.menu) : e.network ? $t("Network settings") : tabName(e.tab) }}</span>
+						</component>
+					</template>
 					<!-- APPEARANCE -->
-					<template v-if="tab === 'appearance'">
+					<template v-else-if="tab === 'appearance'">
 						<h3 class="settings-h">{{ $t("Language") }}</h3>
-						<div class="lang-grid" role="radiogroup" :aria-label="$t('Interface language')">
-							<button type="button" role="radio" class="lang-card" :class="{ on: (p.language || 'auto') === 'auto' }" :aria-checked="(p.language || 'auto') === 'auto'" @click="set('language', 'auto')">
-								<span class="lang-flag" aria-hidden="true">🌐</span>
-								<span class="lang-names"><b>{{ $t("Automatic") }}</b><small>{{ browserLanguageName }}</small></span>
-							</button>
-							<button v-for="l in LANGUAGES" :key="l.code" type="button" role="radio" class="lang-card" :class="{ on: p.language === l.code }" :aria-checked="p.language === l.code" :lang="l.code" @click="set('language', l.code)">
-								<span class="lang-flag" aria-hidden="true">{{ l.flag }}</span>
-								<span class="lang-names"><b :dir="l.rtl ? 'rtl' : 'auto'">{{ l.name }}</b><small v-if="l.english !== l.name" lang="en" dir="ltr">{{ l.english }}</small></span>
-							</button>
-						</div>
+						<select class="select" style="width: min(100%, 24em)" :value="p.language || 'auto'" :aria-label="$t('Interface language')" @change="set('language', $event.target.value)">
+							<option value="auto">🌐 {{ $t("Automatic") }} ({{ browserLanguageName }})</option>
+							<option v-for="l in LANGUAGES" :key="l.code" :value="l.code" :lang="l.code">{{ l.flag }} {{ l.name }}{{ l.english !== l.name ? " — " + l.english : "" }}</option>
+						</select>
 						<p class="hint" style="margin: 0.4em 0 1em">{{ $t("Menus, buttons and settings. Messages from IRC stay as they are.") }}</p>
 						<template v-if="state.server?.layouts">
 							<h3 class="settings-h">{{ $t("Windows") }}</h3>
@@ -507,70 +554,6 @@ async function forgetFolder() {
 							<label class="row" style="font-size: 0.88em"><input type="checkbox" class="switch" :checked="p.showSeconds" @change="set('showSeconds', $event.target.checked)" /> {{ $t("seconds") }}</label>
 						</div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Timestamps on every line") }}</b><span>{{ $t("Off: only on the first message of a group, and on hover") }}</span></div><input type="checkbox" class="switch" :checked="p.timestampsEveryLine !== false" @change="set('timestampsEveryLine', $event.target.checked)" /></div>
-						<h3 class="settings-h">{{ $t("Events & media") }}</h3>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Show joins, parts & quits") }}</b></div><input type="checkbox" class="switch" :checked="p.showEvents" @change="set('showEvents', $event.target.checked)" /></div>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Condense events") }}</b><span>{{ $t("“alice, bob and 3 others joined”") }}</span></div><input type="checkbox" class="switch" :checked="p.condenseEvents" @change="set('condenseEvents', $event.target.checked)" /></div>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Link previews") }}</b><span>{{ $t("Fetched by your Orivel server, so your IP isn't exposed to sites") }}</span></div><input type="checkbox" class="switch" :checked="p.linkPreviews" @change="set('linkPreviews', $event.target.checked)" /></div>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Show images & videos automatically") }}</b><span>{{ $t("Otherwise they wait for a click") }}</span></div><input type="checkbox" class="switch" :checked="p.autoExpandMedia" @change="set('autoExpandMedia', $event.target.checked)" /></div>
-						<div class="setting-row">
-							<div class="s-text">
-								<b>{{ $t("Largest file to show automatically") }}</b>
-								<span>{{ $t("Bigger images and videos show a “Show (23 MB)” button instead. This server's own limit is {n} MB.", { n: state.server.mediaMaxMB || 50 }) }}</span>
-							</div>
-							<select class="select" style="width: auto" :value="p.mediaMaxMB ?? 10" @change="set('mediaMaxMB', Number($event.target.value))">
-								<option v-for="mb in [1, 2, 5, 10, 25, 50, 100].filter((x) => x <= (state.server.mediaMaxMB || 50))" :key="mb" :value="mb">{{ mb }} MB</option>
-								<option :value="0">{{ $t("Up to the server's limit") }}</option>
-							</select>
-						</div>
-						<div class="setting-row">
-							<div class="s-text">
-								<b>{{ $t("Save folder for downloads") }}</b>
-								<span v-if="!canPickFolder">{{ $t("Downloads go to your browser's downloads folder. Picking a folder here needs Chrome, Edge, Brave or Opera, and Orivel on HTTPS.") }}</span>
-								<span v-else-if="saveFolder">{{ $t("Images are saved straight into") }} <b>{{ saveFolder }}</b> {{ $t("(this browser only)") }}</span>
-								<span v-else>{{ $t("Not set: your browser's downloads folder is used") }}</span>
-							</div>
-							<div v-if="canPickFolder" class="row" style="gap: 0.4em">
-								<button class="btn sm" @click="pickFolder">{{ saveFolder ? $t("Change…") : $t("Choose folder…") }}</button>
-								<button v-if="saveFolder" class="btn sm ghost" @click="forgetFolder">{{ $t("Use downloads") }}</button>
-							</div>
-						</div>
-						<div class="setting-row">
-							<div class="s-text"><b>{{ $t("Preview size") }}</b><span>{{ $t("Image thumbnail size (click any image to see it full size), and the size of videos and link cards") }}</span></div>
-							<div class="seg"><button v-for="sz in ['small', 'medium', 'large']" :key="sz" :class="{ on: (p.mediaSize || 'medium') === sz }" @click="set('mediaSize', sz)">{{ sz }}</button></div>
-						</div>
-						<div class="setting-row">
-							<div class="s-text"><b>{{ $t("Emoji reactions when hovering a message") }}</b><span>{{ $t("Quick 👍 ❤️ 😂 and the add-reaction button. Reactions others add still show.") }}</span></div>
-							<input type="checkbox" class="switch" :checked="p.hoverReactions !== false" @change="set('hoverReactions', $event.target.checked)" />
-						</div>
-						<div v-for="(on, id) in state.reactionsDropped" :key="id" class="setting-row">
-							<div class="s-text"><b>{{ $t("Reactions are off on {network}", { network: state.networks[id]?.name || $t("a network") }) }}</b><span>{{ $t("Its server didn't pass reactions on. Turn them back on after fixing the server (e.g. loading third/react on UnrealIRCd).") }}</span></div>
-							<button class="btn sm" @click="resetReactionCheck(id)">{{ $t("Try again") }}</button>
-						</div>
-						<div v-if="state.server.calls && !state.guest" class="setting-row">
-							<div class="s-text"><b>{{ $t("Voice calls") }}</b><span>{{ $t("Who can ring you. Calls only work between people using this Orivel server, and go through its relay so nobody sees your address.") }}</span></div>
-							<select class="select" style="width: auto" :value="p.callsFrom || 'known'" @change="set('callsFrom', $event.target.value)">
-								<option value="known">{{ $t("People I allow") }}</option>
-								<option value="everyone">{{ $t("Everyone") }}</option>
-								<option value="nobody">{{ $t("Nobody") }}</option>
-							</select>
-						</div>
-						<div v-if="state.server.calls && !state.guest && (p.callsFrom || 'known') === 'known'" class="setting-row">
-							<div class="s-text">
-								<b>{{ $t("Allowed to call me") }}</b>
-								<span v-if="!state.settings.callAllow?.length">{{ $t("Nobody yet. Right-click someone and choose “Allow to call me”.") }}</span>
-								<div v-else class="chips">
-									<span v-for="e in state.settings.callAllow" :key="e.net + e.nick" class="chip">{{ e.nick }}<small v-if="Object.keys(state.networks).length > 1"> · {{ state.networks[e.net]?.name || e.net }}</small><button :title="$t('Remove')" @click="setCallAllowed(e.net, e.nick, false)">×</button></span>
-								</div>
-							</div>
-						</div>
-						<div v-if="state.server.voiceNotes && state.server.uploads" class="setting-row">
-							<div class="s-text"><b>{{ $t("Voice notes") }}</b><span>{{ state.server.speechToText ? $t("The microphone button next to the paperclip. Send the recording as an audio link, or turn what you say into text.") : $t("The microphone button next to the paperclip sends the recording as an audio link.") }}</span></div>
-							<select v-if="state.server.speechToText" class="select" style="width: auto" :value="p.voiceMode || 'link'" @change="set('voiceMode', $event.target.value)">
-								<option value="link">{{ $t("Send audio link") }}</option>
-								<option value="text">{{ $t("Speech to text") }}</option>
-							</select>
-						</div>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Show typing indicators") }}</b></div><input type="checkbox" class="switch" :checked="p.showTyping" @change="set('showTyping', $event.target.checked)" /></div>
 					</template>
 
 					<!-- THEMES -->
@@ -680,8 +663,6 @@ async function forgetFolder() {
 								</div>
 							</div>
 						</div>
-						<AccountSecurity v-if="!state.guest" />
-						<SignedInDevices v-if="!state.guest" />
 					</template>
 
 					<!-- RIGHT-CLICK MENUS -->
@@ -790,13 +771,60 @@ async function forgetFolder() {
 							</div>
 						</div>
 						<HighlightRules :cfg="srv" />
-						<HideRules :cfg="srv" />
-						<p class="hint" style="margin: 0.8em 0">{{ $t("To silence a whole conversation instead, mute it from its right-click menu.") }}</p>
+						<p class="hint" style="margin: 0.8em 0">{{ $t("To silence a whole conversation instead, mute it from its ⋯ button.") }}</p>
 						<p class="save-state" :class="saveState">{{ saveState === "pending" ? $t("Saving…") : saveState === "saved" ? $t("Saved ✓ — kept on the server for all your devices") : $t("Changes are saved automatically") }}</p>
 					</template>
 
-					<!-- BEHAVIOUR -->
-					<template v-else-if="tab === 'behaviour'">
+					<!-- CHAT & MEDIA -->
+					<template v-else-if="tab === 'chat'">
+						<h3 class="settings-h">{{ $t("Messages and media") }}</h3>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Show joins, parts & quits") }}</b></div><input type="checkbox" class="switch" :checked="p.showEvents" @change="set('showEvents', $event.target.checked)" /></div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Condense events") }}</b><span>{{ $t("“alice, bob and 3 others joined”") }}</span></div><input type="checkbox" class="switch" :checked="p.condenseEvents" @change="set('condenseEvents', $event.target.checked)" /></div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Link previews") }}</b><span>{{ $t("Fetched by your Orivel server, so your IP isn't exposed to sites") }}</span></div><input type="checkbox" class="switch" :checked="p.linkPreviews" @change="set('linkPreviews', $event.target.checked)" /></div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Show images & videos automatically") }}</b><span>{{ $t("Otherwise they wait for a click") }}</span></div><input type="checkbox" class="switch" :checked="p.autoExpandMedia" @change="set('autoExpandMedia', $event.target.checked)" /></div>
+						<div class="setting-row">
+							<div class="s-text">
+								<b>{{ $t("Largest file to show automatically") }}</b>
+								<span>{{ $t("Bigger images and videos show a “Show (23 MB)” button instead. This server's own limit is {n} MB.", { n: state.server.mediaMaxMB || 50 }) }}</span>
+							</div>
+							<select class="select" style="width: auto" :value="p.mediaMaxMB ?? 10" @change="set('mediaMaxMB', Number($event.target.value))">
+								<option v-for="mb in [1, 2, 5, 10, 25, 50, 100].filter((x) => x <= (state.server.mediaMaxMB || 50))" :key="mb" :value="mb">{{ mb }} MB</option>
+								<option :value="0">{{ $t("Up to the server's limit") }}</option>
+							</select>
+						</div>
+						<div class="setting-row">
+							<div class="s-text">
+								<b>{{ $t("Save folder for downloads") }}</b>
+								<span v-if="!canPickFolder">{{ $t("Downloads go to your browser's downloads folder. Picking a folder here needs Chrome, Edge, Brave or Opera, and Orivel on HTTPS.") }}</span>
+								<span v-else-if="saveFolder">{{ $t("Images are saved straight into") }} <b>{{ saveFolder }}</b> {{ $t("(this browser only)") }}</span>
+								<span v-else>{{ $t("Not set: your browser's downloads folder is used") }}</span>
+							</div>
+							<div v-if="canPickFolder" class="row" style="gap: 0.4em">
+								<button class="btn sm" @click="pickFolder">{{ saveFolder ? $t("Change…") : $t("Choose folder…") }}</button>
+								<button v-if="saveFolder" class="btn sm ghost" @click="forgetFolder">{{ $t("Use downloads") }}</button>
+							</div>
+						</div>
+						<div class="setting-row">
+							<div class="s-text"><b>{{ $t("Preview size") }}</b><span>{{ $t("Image thumbnail size (click any image to see it full size), and the size of videos and link cards") }}</span></div>
+							<div class="seg"><button v-for="sz in ['small', 'medium', 'large']" :key="sz" :class="{ on: (p.mediaSize || 'medium') === sz }" @click="set('mediaSize', sz)">{{ sz }}</button></div>
+						</div>
+						<div class="setting-row">
+							<div class="s-text"><b>{{ $t("Emoji reactions when hovering a message") }}</b><span>{{ $t("Quick 👍 ❤️ 😂 and the add-reaction button. Reactions others add still show.") }}</span></div>
+							<input type="checkbox" class="switch" :checked="p.hoverReactions !== false" @change="set('hoverReactions', $event.target.checked)" />
+						</div>
+						<div v-for="(on, id) in state.reactionsDropped" :key="id" class="setting-row">
+							<div class="s-text"><b>{{ $t("Reactions are off on {network}", { network: state.networks[id]?.name || $t("a network") }) }}</b><span>{{ $t("Its server didn't pass reactions on. Turn them back on after fixing the server (e.g. loading third/react on UnrealIRCd).") }}</span></div>
+							<button class="btn sm" @click="resetReactionCheck(id)">{{ $t("Try again") }}</button>
+						</div>
+						<div v-if="state.server.voiceNotes && state.server.uploads" class="setting-row">
+							<div class="s-text"><b>{{ $t("Voice notes") }}</b><span>{{ state.server.speechToText ? $t("The microphone button next to the paperclip. Send the recording as an audio link, or turn what you say into text.") : $t("The microphone button next to the paperclip sends the recording as an audio link.") }}</span></div>
+							<select v-if="state.server.speechToText" class="select" style="width: auto" :value="p.voiceMode || 'link'" @change="set('voiceMode', $event.target.value)">
+								<option value="link">{{ $t("Send audio link") }}</option>
+								<option value="text">{{ $t("Speech to text") }}</option>
+							</select>
+						</div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Show typing indicators") }}</b></div><input type="checkbox" class="switch" :checked="p.showTyping" @change="set('showTyping', $event.target.checked)" /></div>
+						<h3 class="settings-h">{{ $t("Writing") }}</h3>
 						<div class="setting-row">
 							<div class="s-text"><b>{{ $t("Typing history") }}</b><span>{{ $t("↑ / ↓ in an empty message box steps through what you've typed in that window ({n} lines in all, kept on the server like .bash_history, so it follows you between devices). Lines with passwords (/oper, NickServ IDENTIFY…) are never saved.", { n: state.inputHistory.length }) }}</span></div>
 							<button class="btn sm" :disabled="!state.inputHistory.length" @click="clearHistory">{{ $t("Clear") }}</button>
@@ -808,19 +836,54 @@ async function forgetFolder() {
 						</div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Suggest fixes for typos") }}</b><span>{{ $t("Before sending a likely mistyped command, services command, nick or channel, ask \"Did you mean …?\" (Tab uses it, Enter sends as typed)") }}</span></div><input type="checkbox" class="switch" :checked="p.autocorrect !== false" @change="set('autocorrect', $event.target.checked)" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Replace :shortcodes: with emoji") }}</b></div><input type="checkbox" class="switch" :checked="p.emojiShortcodes" @change="set('emojiShortcodes', $event.target.checked)" /></div>
-						<h3 class="settings-h">{{ $t("On the server (all devices)") }}</h3>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Send typing notifications") }}</b></div><input v-model="srv.sendTyping" type="checkbox" class="switch" /></div>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Mark me away when no browser is open") }}</b></div><input v-model="srv.autoAway" type="checkbox" class="switch" /></div>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Send notices from strangers to the server tab") }}</b></div><input v-model="srv.noticesToServer" type="checkbox" class="switch" /></div>
-						<div class="setting-row"><div class="s-text"><b>{{ $t("Message requests") }}</b><span>{{ $t("A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.") }}</span></div><input v-model="srv.dmRequests" type="checkbox" class="switch" /></div>
-						<div v-if="!state.guest && canHandleIrcLinks" class="setting-row"><div class="s-text"><b>{{ $t("Open irc:// links here") }}</b><span>{{ $t("Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.") }}</span></div><button class="btn sm" @click="handleIrcLinks">{{ $t("Set up") }}</button></div>
+						<h3 class="settings-h">{{ $t("Commands and links") }}</h3>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("/whois opens a conversation") }}</b><span>{{ $t("Switches to a private window with them and shows the WHOIS details there") }}</span></div><input v-model="srv.whoisOpensQuery" type="checkbox" class="switch" /></div>
-						<div class="field" style="margin-top: 1em"><label>{{ $t("Away message") }}</label><input v-model="srv.awayMessage" class="input" /></div>
+						<div v-if="!state.guest && canHandleIrcLinks" class="setting-row"><div class="s-text"><b>{{ $t("Open irc:// links here") }}</b><span>{{ $t("Ask this browser to send irc:// and ircs:// links to this app. You're always asked before anything joins or connects.") }}</span></div><button class="btn sm" @click="handleIrcLinks">{{ $t("Set up") }}</button></div>
 						<div v-if="!state.guest" class="row">
 							<div class="field grow"><label>{{ $t("Quit message") }}</label><input v-model="srv.quitMessage" class="input" :placeholder="state.server?.quitMessage || $t('Server default')" /></div>
 							<div class="field grow"><label>{{ $t("Part message") }}</label><input v-model="srv.partMessage" class="input" :placeholder="state.server?.partMessage || $t('Server default')" /></div>
 						</div>
 						<p class="save-state" :class="saveState">{{ saveState === "pending" ? $t("Saving…") : saveState === "saved" ? $t("Saved ✓ — kept on the server for all your devices") : $t("Changes are saved automatically") }}</p>
+					</template>
+
+					<!-- PRIVACY -->
+					<template v-else-if="tab === 'privacy'">
+						<h3 class="settings-h">{{ $t("Direct messages") }}</h3>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Message requests") }}</b><span>{{ $t("A first message from someone new waits in its own list: no notification, no link or image previews, until you accept it.") }}</span></div><input v-model="srv.dmRequests" type="checkbox" class="switch" /></div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Send notices from strangers to the server tab") }}</b></div><input v-model="srv.noticesToServer" type="checkbox" class="switch" /></div>
+						<IgnoreList />
+						<HideRules :cfg="srv" />
+						<template v-if="state.server.calls && !state.guest">
+						<h3 class="settings-h">{{ $t("Calls") }}</h3>
+						<div v-if="state.server.calls && !state.guest" class="setting-row">
+							<div class="s-text"><b>{{ $t("Voice calls") }}</b><span>{{ $t("Who can ring you. Calls only work between people using this Orivel server, and go through its relay so nobody sees your address.") }}</span></div>
+							<select class="select" style="width: auto" :value="p.callsFrom || 'known'" @change="set('callsFrom', $event.target.value)">
+								<option value="known">{{ $t("People I allow") }}</option>
+								<option value="everyone">{{ $t("Everyone") }}</option>
+								<option value="nobody">{{ $t("Nobody") }}</option>
+							</select>
+						</div>
+						<div v-if="state.server.calls && !state.guest && (p.callsFrom || 'known') === 'known'" class="setting-row">
+							<div class="s-text">
+								<b>{{ $t("Allowed to call me") }}</b>
+								<span v-if="!state.settings.callAllow?.length">{{ $t("Nobody yet. Right-click someone and choose “Allow to call me”.") }}</span>
+								<div v-else class="chips">
+									<span v-for="e in state.settings.callAllow" :key="e.net + e.nick" class="chip">{{ e.nick }}<small v-if="Object.keys(state.networks).length > 1"> · {{ state.networks[e.net]?.name || e.net }}</small><button :title="$t('Remove')" @click="setCallAllowed(e.net, e.nick, false)">×</button></span>
+								</div>
+							</div>
+						</div>
+						</template>
+						<h3 class="settings-h">{{ $t("What others see") }}</h3>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Send typing notifications") }}</b></div><input v-model="srv.sendTyping" type="checkbox" class="switch" /></div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Mark me away when no browser is open") }}</b></div><input v-model="srv.autoAway" type="checkbox" class="switch" /></div>
+						<div class="field" style="margin-top: 1em"><label>{{ $t("Away message") }}</label><input v-model="srv.awayMessage" class="input" /></div>
+						<p class="save-state" :class="saveState">{{ saveState === "pending" ? $t("Saving…") : saveState === "saved" ? $t("Saved ✓ — kept on the server for all your devices") : $t("Changes are saved automatically") }}</p>
+					</template>
+
+					<!-- ACCOUNT -->
+					<template v-else-if="tab === 'account'">
+						<AccountSecurity />
+						<SignedInDevices />
 					</template>
 
 					<!-- ABOUT -->
@@ -835,6 +898,8 @@ async function forgetFolder() {
 								<div v-if="state.server.sourceUrl" class="muted"><a :href="state.server.sourceUrl" target="_blank" rel="noopener noreferrer">{{ $t("Source code") }}</a> · AGPL-3.0</div>
 							</div>
 						</div>
+						<h3 class="settings-h">{{ $t("Where to find things") }}</h3>
+						<div v-for="[what, where] in WHERE" :key="what" class="setting-row" style="padding: 0.4em 0"><div class="s-text"><b>{{ $t(what) }}</b><span>{{ $t(where) }}</span></div></div>
 						<h3 class="settings-h">{{ $t("Keyboard shortcuts") }}</h3>
 						<div v-for="[k, v] in SHORTCUTS" :key="k" class="setting-row" style="padding: 0.4em 0"><div class="s-text">{{ $t(v) }}</div><kbd>{{ k }}</kbd></div>
 						<h3 class="settings-h">{{ $t("IRCv3 support") }}</h3>
@@ -847,3 +912,16 @@ async function forgetFolder() {
 		</div>
 	</div>
 </template>
+
+<style scoped>
+.settings-search { margin-left: auto; width: min(18em, 55%); }
+@media (max-width: 600px) {
+	.setting-row .select { max-width: 45vw; text-overflow: ellipsis; }
+}
+.search-hit { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15em; width: 100%; text-align: start; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 0.6em 0.3em; color: var(--text); font: inherit; cursor: pointer; }
+.search-hit span { color: var(--text-muted); font-size: 0.86em; }
+.search-hit:not(.plain):hover { background: var(--bg-active); }
+.search-hit.plain { cursor: default; }
+:deep(.flash) { animation: settings-flash 1.8s ease; }
+@keyframes settings-flash { 0%, 60% { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 6px; } 100% { background: transparent; } }
+</style>

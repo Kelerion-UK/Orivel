@@ -20,7 +20,7 @@ Data lives in `$ORIVEL_HOME` (default `~/.orivel`): `config.json`, `users/*.json
 | `prefetch.enabled` | Link previews, fetched server-side with SSRF protection |
 | `prefetch.proxyImages` | Load avatars, preview images, video and audio through Orivel, so remote sites never see your users' IPs |
 | `defaultNetwork.tlsServername` | Connect to `host` (for example an IRC server's own IP address) but check its TLS certificate as this name, such as the network's round-robin name. Only for the primary server, not the fallbacks. |
-| `prefetch.maxSizeMB` | Hard limit (default 50) for any image/video/audio Orivel will relay. Users choose their own lower limit in Settings → Appearance |
+| `prefetch.maxSizeMB` | Hard limit (default 50) for any image/video/audio Orivel will relay. Users choose their own lower limit in Settings → Chat & media |
 | `prefetch.allowPrivateAddresses` | Allow previews of LAN/loopback URLs (default false — leave off unless you trust every user) |
 | `history.maxAgeDays` | Prune local logs (0 = keep forever) |
 | `lockNetwork`, `defaultNetwork`, `presets` | Limit users to a single network, or pre-fill the quick-start buttons |
@@ -30,7 +30,7 @@ Data lives in `$ORIVEL_HOME` (default `~/.orivel`): `config.json`, `users/*.json
 | `name` | Your installation's name, used everywhere people would otherwise see "Orivel": the page title, the installed app's name, the interface text, and the defaults for CTCP VERSION, the quit message and the IRC real name, plus the link-preview fetcher's User-Agent. CTCP CLIENTINFO lists `ORIVEL` only on networks that send over-IRC delete signals. Default `"Orivel"`. A reload applies it. |
 | `appLabel` | The name under the icon when the web app is installed on a phone or desktop (the web manifest's `name` and `short_name`), if it should differ from `name`. Only that: `name` also reaches IRC (quit message, real name, CTCP VERSION), `appLabel` never does. Default: `name`. Already-installed apps pick up a change on the device's own schedule, or when reinstalled. |
 | `title` | The name shown top-left and in the browser tab, if it should differ from `name` (guests: default the network's name) |
-| `sourceUrl` | A link to your Orivel's source code, shown in Settings → About. The licence (AGPL-3.0) requires it if you run a **modified** Orivel for other people; unset, no link is shown. |
+| `sourceUrl` | A link to your Orivel's source code, shown in Settings → Help & about. The licence (AGPL-3.0) requires it if you run a **modified** Orivel for other people; unset, no link is shown. |
 | `debug.push` | `true` writes each push delivery and "conversation read" event to the system log, for troubleshooting. Off by default: those lines name the people you talk to and when you were active. Failures are always logged (without names). |
 | `theme.default`, `theme.allowCustomCSS` | Instance theming policy |
 

@@ -134,6 +134,14 @@ function answerRequest(what) {
 	send({ t: "buffer-clear", netId, bufId });
 	send({ t: "close", netId, bufId });
 }
+
+// Everything right-click offers, for those who never right-click
+function moreMenu(e) {
+	const r = e.currentTarget.getBoundingClientRect();
+	state.ui.userCard = null;
+	state.ui.userMenu = null;
+	state.ui.chatMenu = { bufId: props.buffer.id, x: r.right - 220, y: r.bottom + 4 };
+}
 </script>
 
 <template>
@@ -169,6 +177,7 @@ function answerRequest(what) {
 				<button v-if="buffer.type === 'server'" class="icon-btn" :title="$t('Browse channels')" @click="openModal('chanlist', { netId: buffer.netId })"><Icon name="list" /></button>
 				<button v-if="buffer.type === 'channel'" class="icon-btn" :class="{ active: showMembers }" :title="$t('Members')" @click="toggleMembers"><Icon name="users" /></button>
 				<button v-if="buffer.type === 'channel' && !buffer.joined" class="btn sm primary" @click="send({ t: 'send', netId: buffer.netId, bufId: buffer.id, text: '/join ' + buffer.name })">{{ $t("Join") }}</button>
+				<button class="icon-btn" :title="$t('More: this conversation’s options')" :aria-label="$t('More: this conversation’s options')" @click="moreMenu"><Icon name="more" /></button>
 				<slot name="frame" />
 			</div>
 		</header>

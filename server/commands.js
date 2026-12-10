@@ -271,20 +271,22 @@ export function handleCommand(net, buf, input, opts = {}) {
 				net.info(net.config.ignores.length ? "Ignoring: " + net.config.ignores.join(", ") : "Ignore list is empty", "info", buf);
 				return true;
 			}
-			if (!net.config.ignores.includes(args[0])) net.config.ignores.push(args[0]);
+			if (!net.config.ignores.some((i) => net.fold(i) === net.fold(args[0]))) net.config.ignores.push(args[0]);
 			net.compileIgnores();
 			net.session.save();
+			net.pushNetwork(); // menus and Settings → Privacy show who's ignored
 			net.info(`Now ignoring ${args[0]}`, "info", buf);
 			return true;
 		case "unignore":
 			if (!need(args[0], "Usage: /unignore <nick|mask>")) return true;
-			if (!net.config.ignores.includes(args[0])) {
+			if (!net.config.ignores.some((i) => net.fold(i) === net.fold(args[0]))) {
 				net.info(`${args[0]} isn't on your ignore list` + (net.config.ignores.length ? ` (it has: ${net.config.ignores.join(", ")})` : ""), "info", buf);
 				return true;
 			}
-			net.config.ignores = net.config.ignores.filter((i) => i !== args[0]);
+			net.config.ignores = net.config.ignores.filter((i) => net.fold(i) !== net.fold(args[0]));
 			net.compileIgnores();
 			net.session.save();
+			net.pushNetwork();
 			net.info(`No longer ignoring ${args[0]}`, "info", buf);
 			return true;
 		case "notify": {

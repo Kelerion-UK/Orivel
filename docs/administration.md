@@ -20,7 +20,7 @@ The installer creates a `orivel` system user, installs the app to `/opt/orivel` 
 | Add a user | `sudo orivel add alice` |
 | Change a password (signs them out everywhere; `--keep-sessions` to keep them signed in) | `sudo orivel passwd alice` |
 | Delete a user (`--purge` also deletes their logs) | `sudo orivel del alice [--purge]` |
-| Sign a user out of every browser (users can see their own sign-ins and sign devices out in Settings → Profile → Signed-in devices) | `sudo orivel logout alice` |
+| Sign a user out of every browser (users can see their own sign-ins and sign devices out in Settings → Account & security → Signed-in devices) | `sudo orivel logout alice` |
 | List users | `sudo orivel list` |
 | Guests online now: count, nicks, addresses, how long, channels (`--count` for just the number) | `sudo orivel guests` |
 | What a user's IRC connections negotiated (metadata, caps) | `sudo orivel net <user>` |

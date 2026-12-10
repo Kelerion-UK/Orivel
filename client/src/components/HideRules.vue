@@ -1,5 +1,5 @@
 <script setup>
-// Settings → Notifications → Hidden lines. The opposite of highlights: a line from someone else that matches
+// Settings → Privacy → Hidden lines. The opposite of highlights: a line from someone else that matches
 // a rule is dropped by the server, so it never appears, never counts as unread and never notifies.
 import { computed, ref } from "vue";
 import { state } from "../store.js";

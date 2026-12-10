@@ -33,8 +33,8 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - <kbd>Ctrl</kbd>+<kbd>K</kbd> quick switcher, and full-text search with `from:nick`
   - mentions inbox
   - tab-completion for nicks, `#channels`, `/commands` and `:emoji:`
-  - word suggestions while you type, like T9/predictive text on a phone: no AI, just counting. A built-in dictionary ranked by how common each word is, plus the words people actually use in your chats (and how they capitalise them), plus which word usually comes next. Shown as 3 words above the box (Tab takes the first; → steps through them and Enter takes the chosen one) or greyed out inline (Tab or → takes it), in Settings → Behaviour. It's set per device, not synced: on by default on phones and tablets, off on desktops. Worked out in the browser from history it already has: nothing is sent or stored. Dictionary: [SCOWL](http://wordlist.aspell.net) by Kevin Atkinson (see `client/src/assets/words-en.LICENSE`); rebuild it with `node scripts/build-wordlist.js`
-  - "Did you mean …?" before sending a likely typo: commands (`/jion` → `/join`), services commands (`/ns idnetify` → `/ns IDENTIFY`), the IRCd's own oper commands, and nicks and channels from the current window (`Opsrey: hi` → `Osprey: hi`). Tab uses the suggestion, Enter sends what you typed, and nothing is ever changed without asking (Settings → Behaviour)
+  - word suggestions while you type, like T9/predictive text on a phone: no AI, just counting. A built-in dictionary ranked by how common each word is, plus the words people actually use in your chats (and how they capitalise them), plus which word usually comes next. Shown as 3 words above the box (Tab takes the first; → steps through them and Enter takes the chosen one) or greyed out inline (Tab or → takes it), in Settings → Chat & media. It's set per device, not synced: on by default on phones and tablets, off on desktops. Worked out in the browser from history it already has: nothing is sent or stored. Dictionary: [SCOWL](http://wordlist.aspell.net) by Kevin Atkinson (see `client/src/assets/words-en.LICENSE`); rebuild it with `node scripts/build-wordlist.js`
+  - "Did you mean …?" before sending a likely typo: commands (`/jion` → `/join`), services commands (`/ns idnetify` → `/ns IDENTIFY`), the IRCd's own oper commands, and nicks and channels from the current window (`Opsrey: hi` → `Osprey: hi`). Tab uses the suggestion, Enter sends what you typed, and nothing is ever changed without asking (Settings → Chat & media)
   - an emoji picker
   - IRC operators: IP addresses in notices and messages link to ipinfo.io (or AbuseIPDB, Shodan, or any site — per network, in Network settings)
   - clicking a #channel in a message asks before joining (channels you're already in just open)
@@ -55,14 +55,15 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - mIRC formatting rendered, plus <kbd>Ctrl</kbd>+<kbd>B</kbd>/<kbd>I</kbd>/<kbd>U</kbd> shortcuts
   - joins and parts condensed into one line
   - pin and mute conversations; set a channel to notify for every message rather than just mentions
-  - sign-in security (Settings → Profile): change your password, two-factor codes from an authenticator app with recovery codes, and passkeys (fingerprint, face or device PIN; needs HTTPS on a host name). Locked out? The admin runs `orivel 2fa-off <user>`
-  - message requests (off by default, Settings → Behaviour): a first DM from someone new waits in its own list with no notification or previews until you accept, delete or ignore it. Replying accepts. People on your notify or call list, services, and anyone you've written to before are never held
+  - sign-in security (Settings → Account & security): change your password, two-factor codes from an authenticator app with recovery codes, and passkeys (fingerprint, face or device PIN; needs HTTPS on a host name). Locked out? The admin runs `orivel 2fa-off <user>`
+  - message requests (off by default, Settings → Privacy): a first DM from someone new waits in its own list with no notification or previews until you accept, delete or ignore it. Replying accepts. People on your notify or call list, services, and anyone you've written to before are never held
   - `inline code` and ```code blocks``` are shown as code
   - pasting a long block of text offers to upload it as a text file and send the link instead
   - unsent text follows you between devices (never lines that carry passwords)
   - irc:// and ircs:// links open in the app: it asks before joining a channel, or fills in a network form for you to save
   - save a message to find it again (its ⋯ menu), list the links and files shared in a conversation, and jump to a date (all in the Search window; the last two also on a conversation's right-click menu)
   - channel settings (right-click a channel): topic, common modes, key and limit, and the ban, exception and invite lists with add and remove. Anyone can look; the server enforces who may change
+  - every conversation has a ⋯ button (pin, mute, notifications, channel settings, links, jump to date, ignore, clear history); Settings has a search box, and a Privacy tab with the ignore list, hidden lines and message requests
   - quiet hours: no sounds, pop-ups or pushes between two times of day (Settings → Notifications)
   - if your nick is in use when you connect, it's taken back as soon as it's free (per network, on by default); optional rejoin after a kick (off by default; gives up on the third kick in ten minutes)
   - desktop notifications with sound
