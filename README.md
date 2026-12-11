@@ -91,13 +91,14 @@ Orivel works out of the box. Server settings live in `/var/lib/orivel/config.jso
 | `uploads.enabled` | Let users upload files and avatars |
 | `history.maxAgeDays` | Delete messages older than this (0 keeps them) |
 
-Every setting: [Configuration](docs/configuration.md).
+The everyday settings: [Configuration](docs/configuration.md). Everything else: [Advanced configuration](docs/advanced-configuration.md).
 
 ## Documentation
 
 - [Features](docs/features.md): everything Orivel does, IRCv3 support, commands and shortcuts
 - [Running an Orivel server](docs/administration.md): install, updates, guest chat, notifications, Docker
-- [Configuration](docs/configuration.md): every setting, HTTPS, reverse proxies
+- [Configuration](docs/configuration.md): the everyday settings, HTTPS and updates
+- [Advanced configuration](docs/advanced-configuration.md): reverse proxies, WEBIRC, calls, voice notes, guest limits and the rest
 - [Security and privacy](docs/security-and-privacy.md): what Orivel protects, stores and sends
 - [History, imports and text logs](docs/history-and-logs.md): bring history from other clients
 - [Themes](docs/themes.md): the theme engine and editor

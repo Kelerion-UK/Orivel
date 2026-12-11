@@ -20,7 +20,8 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
 - **Themes.** There are 11 built-in themes and a live **theme editor**:
   - a colour picker with opacity for every surface
   - a one-click palette generator from a single hue
-  - fonts, corner radius and text size
+  - 14 bundled fonts (Inter, Atkinson Hyperlegible, OpenDyslexic, JetBrains Mono and more), or any font on your device; corner radius and text size
+  - a separate colour for `/me` lines, if you want one
   - nick-colour tuning
   - gradient or image wallpapers with glass blur
   - custom CSS (sanitised)
@@ -66,12 +67,18 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - every conversation has a ⋯ button (pin, mute, notifications, channel settings, links, jump to date, ignore, clear history); Settings has a search box, and a Privacy tab with the ignore list, hidden lines and message requests
   - quiet hours: no sounds, pop-ups or pushes between two times of day (Settings → Notifications)
   - if your nick is in use when you connect, it's taken back as soon as it's free (per network, on by default); optional rejoin after a kick (off by default; gives up on the third kick in ten minutes)
+  - the image popup shows who posted the picture and its link, and steps through every image in the conversation with ←/→
+  - CTCP answers (VERSION, PING with its round trip…) appear in the window you asked from
   - desktop notifications with sound
   - auto-away when you close the browser
   - a channel browser
   - role-aware right-click menus for regular users, channel ops and IRC operators (see below)
   - a per-network **capabilities, ISUPPORT and raw IRC log** inspector, for IRC operators (no ISUPPORT tab in guest chat)
   - an installable PWA, and a mobile layout
+- **Voice** (each is off until the server's admin turns it on; see [Advanced configuration](advanced-configuration.md#voice-notes-and-speech-to-text)):
+  - voice notes: tap the microphone, speak (up to 5 minutes), tap again to send; it plays inline
+  - speech to text: send what you said as text instead, transcribed on your own server (Settings → Appearance)
+  - voice and video calls between two people on the same Orivel server, encrypted end to end; only people you've allowed (right-click → **Allow to call me**) can ring you
 
 | Theme editor | Profile card (IRCv3 metadata) |
 |---|---|
