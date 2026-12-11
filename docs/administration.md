@@ -84,7 +84,7 @@ The interval takes minutes, hours or days (`30m`, `6h`, `1d`; at least 15 minute
 
 Automatic updates install **signed releases only**: the signature must match the Orivel release key built into your current version (or a key in `"publicKeys"`), so someone who got into the GitHub repository still couldn't push code onto your server. An unsigned release is reported, not installed; `sudo orivel update --latest` installs it by hand after checking its published SHA-256. Each update is staged, self-tested and hot-loaded as above, so it doesn't disconnect anyone, and it rolls back if its checks fail. To follow a fork's releases, set `"releaseRepo": "owner/name"` and its signing key in `"publicKeys"`. If you have your own signed feed (`"feedUrl"`), it's used instead of GitHub.
 
-Installs set up before this version need `sudo ./deploy/install.sh` once more for the commands to run as root and for the timer to follow the interval; until then the check runs once a day.
+Releases from 1.5.35 on are signed. A server on 1.5.34 doesn't know the key yet, so install 1.5.35 or later by hand once (`sudo orivel update --latest`); automatic updates work from then on. Installs set up before this version need `sudo ./deploy/install.sh` once more for the commands to run as root and for the timer to follow the interval; until then the check runs once a day.
 
 The running service also checks Node.js and its dependencies against nodejs.org's security releases and the npm advisory database once a day. It logs anything it finds to the journal and shows it in `orivel status`. Set `"securityCheck": false` (no network calls) or `"offline"` (built-in table only) in `config.json`.
 

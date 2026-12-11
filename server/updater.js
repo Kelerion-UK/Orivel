@@ -47,8 +47,9 @@ export const DEFAULT_POLICY = {
 	releaseRepo: "Kelerion-UK/Orivel",
 };
 
-/** Public keys that sign the official releases on GitHub (base64 SPKI ed25519). */
-export const RELEASE_KEYS = [];
+/** Public keys that sign the official releases on GitHub (base64 SPKI ed25519). The private half never
+ *  leaves the release machine. Replacing it means shipping the new key in a release signed with this one. */
+export const RELEASE_KEYS = ["MCowBQYDK2VwAyEAqfYbtFZwQAvID9gouIxJBXzS8L/OhioEwMyWgKm+4U4="];
 export const OFFICIAL_REPO = "Kelerion-UK/Orivel";
 /** What the last GitHub check found; written by root, read by the service (`orivel status`, admins' web app). */
 export const STATUS_FILE = path.join(PREFIX, "update-status.json");

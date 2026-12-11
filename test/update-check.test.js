@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-upd-"));
 process.env.ORIVEL_PREFIX = path.join(tmp, "opt");
@@ -133,4 +134,11 @@ test("only admins are told, and only about a newer version", async () => {
 	assert.deepEqual(notice("boss"), {}, "nothing once this server runs it");
 	fs.writeFileSync(f, JSON.stringify({ lastCheck: new Date().toISOString(), latest: bump(running), running, page: "https://evil.example/" }));
 	assert.equal(server.updateInfo().page, null, "only GitHub pages are linked");
+});
+
+test("the official release key is a valid ed25519 public key", () => {
+	assert.equal(up.RELEASE_KEYS.length, 1);
+	const k = crypto.createPublicKey({ key: Buffer.from(up.RELEASE_KEYS[0], "base64"), format: "der", type: "spki" });
+	assert.equal(k.asymmetricKeyType, "ed25519");
+	assert.equal(up.verifyFile(path.join(tmp, "z.zip"), "AAAA", up.RELEASE_KEYS), false, "garbage signatures fail");
 });
