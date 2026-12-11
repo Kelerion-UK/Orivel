@@ -1022,5 +1022,8 @@
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "لن ترى شيئًا مما يرسله. اسم أو قناع مثل *!*@bad.host.",
  "To silence a whole conversation instead, mute it from its ⋯ button.": "لكتم محادثة كاملة استخدم زر ⋯ فيها.",
  "/me text": "نص /me",
- "Same as primary text": "مثل النص الأساسي"
+ "Same as primary text": "مثل النص الأساسي",
+ "Custom (a font on this device)…": "مخصص (خط على هذا الجهاز)…",
+ "Font name, e.g. Verdana": "اسم الخط، مثل Verdana",
+ "Use font names only: letters, numbers, spaces, quotes and commas": "أسماء الخطوط فقط: حروف وأرقام ومسافات وعلامات اقتباس وفواصل"
 }

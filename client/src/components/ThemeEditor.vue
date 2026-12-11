@@ -1,7 +1,7 @@
 <script setup>
 import { t as tr } from "../lib/i18n.js";
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
-import { COLOR_VARS, FONT_UI, FONT_MONO, generatePalette, contrast, slugify, normalizeTheme } from "../lib/themes.js";
+import { COLOR_VARS, FONT_UI, FONT_MONO, generatePalette, contrast, slugify, normalizeTheme, safeFont } from "../lib/themes.js";
 import { previewTheme, toast, state } from "../store.js";
 import { nickColor } from "../lib/format.js";
 import Icon from "./Icon.vue";
@@ -40,6 +40,24 @@ function setAlpha(key, a) {
 }
 function setHex(key, v) {
 	if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim())) t.colors[key] = v.trim();
+}
+
+// Fonts: a built-in choice, or "Custom" to name any font installed on this device. A theme imported
+// with a font that isn't in the list opens in Custom, showing what it asks for.
+const CUSTOM = "custom:"; // ":" never appears in a font value (safeFont), so it can't clash
+const fontPick = reactive({ fontUi: false, fontMono: false });
+const fontLists = { fontUi: FONT_UI, fontMono: FONT_MONO };
+const fontChoice = (key) => (fontPick[key] || !fontLists[key].some((f) => f.value === t[key]) ? CUSTOM : t[key]);
+function chooseFont(key, v) {
+	fontPick[key] = v === CUSTOM;
+	if (v !== CUSTOM) t[key] = v;
+}
+function setCustomFont(key, v) {
+	const generic = key === "fontMono" ? "monospace" : "system-ui, sans-serif";
+	// a bare name gets quoted and a fallback, so "Comic Sans MS" works as typed
+	const val = v.includes(",") || /^["']/.test(v.trim()) ? v.trim() : v.trim() ? `"${v.trim()}", ${generic}` : "";
+	if (safeFont(val, null)) t[key] = val;
+	else toast(tr("Use font names only: letters, numbers, spaces, quotes and commas"), "error");
 }
 
 function generate() {
@@ -163,10 +181,18 @@ function askDelete() {
 				<div class="field"><label>{{ $t("Corner radius") }} — {{ t.radius }}px</label><input v-model.number="t.radius" type="range" min="0" max="22" /></div>
 				<div class="field"><label>{{ $t("Text size") }} — {{ t.fontSize }}px</label><input v-model.number="t.fontSize" type="range" min="12" max="20" /></div>
 				<div class="field"><label>{{ $t("Interface font") }}</label>
-					<select v-model="t.fontUi" class="select"><option v-for="f in FONT_UI" :key="f.label" :value="f.value">{{ f.label }}</option></select>
+					<select class="select" :value="fontChoice('fontUi')" @change="chooseFont('fontUi', $event.target.value)">
+						<option v-for="f in FONT_UI" :key="f.label" :value="f.value">{{ f.label }}</option>
+						<option :value="CUSTOM">{{ $t("Custom (a font on this device)…") }}</option>
+					</select>
+					<input v-if="fontChoice('fontUi') === CUSTOM" class="input" :value="t.fontUi" :placeholder="$t('Font name, e.g. Verdana')" @change="setCustomFont('fontUi', $event.target.value)" />
 				</div>
 				<div class="field"><label>{{ $t("Monospace font") }}</label>
-					<select v-model="t.fontMono" class="select"><option v-for="f in FONT_MONO" :key="f.label" :value="f.value">{{ f.label }}</option></select>
+					<select class="select" :value="fontChoice('fontMono')" @change="chooseFont('fontMono', $event.target.value)">
+						<option v-for="f in FONT_MONO" :key="f.label" :value="f.value">{{ f.label }}</option>
+						<option :value="CUSTOM">{{ $t("Custom (a font on this device)…") }}</option>
+					</select>
+					<input v-if="fontChoice('fontMono') === CUSTOM" class="input" :value="t.fontMono" :placeholder="$t('Font name, e.g. Verdana')" @change="setCustomFont('fontMono', $event.target.value)" />
 				</div>
 
 				<h3 class="settings-h">{{ $t("Nick colours") }}</h3>

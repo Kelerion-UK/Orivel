@@ -22,4 +22,4 @@ A theme is a small JSON file. See [`themes/`](../themes/) for two example themes
 }
 ```
 
-`actionText` colours `/me` lines and is optional: without it they use `text`. Colours accept `#rgb`, `#rrggbb` or `#rrggbbaa`. Use alpha on surfaces so a wallpaper shows through. In custom CSS, `@import` and remote `url()`s are stripped, so a theme someone shares with you can't track you.
+`fontUi` and `fontMono` are CSS font lists (family names, quotes and commas only). Orivel ships Inter, Nunito, Atkinson Hyperlegible Next, Lexend, IBM Plex Sans, Source Serif 4, Lora, OpenDyslexic, Comic Neue, JetBrains Mono, Fira Code, Source Code Pro, IBM Plex Mono and Cascadia Code (all SIL OFL), served from your own server, and a browser only downloads the ones its theme uses. Any other name works if that font is installed on the device. `actionText` colours `/me` lines and is optional: without it they use `text`. Colours accept `#rgb`, `#rrggbb` or `#rrggbbaa`. Use alpha on surfaces so a wallpaper shows through. In custom CSS, `@import` and remote `url()`s are stripped, so a theme someone shares with you can't track you.

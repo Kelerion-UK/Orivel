@@ -945,5 +945,8 @@
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "Anda tidak melihat apa pun yang dikirimnya. Nick, atau mask seperti *!*@bad.host.",
  "To silence a whole conversation instead, mute it from its ⋯ button.": "Untuk membisukan seluruh percakapan, gunakan tombol ⋯-nya.",
  "/me text": "Teks /me",
- "Same as primary text": "Sama dengan teks utama"
+ "Same as primary text": "Sama dengan teks utama",
+ "Custom (a font on this device)…": "Kustom (font di perangkat ini)…",
+ "Font name, e.g. Verdana": "Nama font, mis. Verdana",
+ "Use font names only: letters, numbers, spaces, quotes and commas": "Hanya nama font: huruf, angka, spasi, tanda kutip, dan koma"
 }

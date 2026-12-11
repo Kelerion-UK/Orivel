@@ -945,5 +945,8 @@
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "你看不到对方发送的任何内容。昵称或 *!*@bad.host 这样的掩码。",
  "To silence a whole conversation instead, mute it from its ⋯ button.": "若要让整个会话静音，请用它的 ⋯ 按钮。",
  "/me text": "/me 文字",
- "Same as primary text": "与主要文字相同"
+ "Same as primary text": "与主要文字相同",
+ "Custom (a font on this device)…": "自定义（本设备上的字体）…",
+ "Font name, e.g. Verdana": "字体名称，例如 Verdana",
+ "Use font names only: letters, numbers, spaces, quotes and commas": "只能填写字体名称：字母、数字、空格、引号和逗号"
 }

@@ -1,6 +1,7 @@
 import "./lib/storage-migrate.js"; // first: before anything reads browser storage
 import { createApp } from "vue";
 import App from "./App.vue";
+import "./styles/fonts.css";
 import "./styles/app.css";
 import { state, checkAuth, applyCurrentTheme, setActive, markActiveRead, send } from "./store.js";
 import { bindNotifyState } from "./lib/notify.js";

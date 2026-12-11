@@ -945,5 +945,8 @@
  "You don't see anything they send. A nick, or a mask like *!*@bad.host.": "No ves nada de lo que envíe. Un nick o una máscara como *!*@bad.host.",
  "To silence a whole conversation instead, mute it from its ⋯ button.": "Para silenciar una conversación entera, usa su botón ⋯.",
  "/me text": "Texto de /me",
- "Same as primary text": "Igual que el texto principal"
+ "Same as primary text": "Igual que el texto principal",
+ "Custom (a font on this device)…": "Personalizada (una fuente de este dispositivo)…",
+ "Font name, e.g. Verdana": "Nombre de la fuente, p. ej. Verdana",
+ "Use font names only: letters, numbers, spaces, quotes and commas": "Solo nombres de fuentes: letras, números, espacios, comillas y comas"
 }

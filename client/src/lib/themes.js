@@ -30,16 +30,30 @@ export const COLOR_VARS = [
 	{ group: "Status", key: "danger", label: "Error / danger" },
 ];
 
+// Every named font below except the "System"/"Serif" stacks ships with Orivel (styles/fonts.css, built by
+// scripts/build-fonts.js), so it looks the same on every device. Keep the existing values unchanged:
+// saved themes store the value, and the built-in themes pick by index.
 export const FONT_UI = [
 	{ label: "System", value: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' },
-	{ label: "Inter / Sans", value: 'Inter, "SF Pro Text", system-ui, sans-serif' },
-	{ label: "Rounded", value: '"SF Pro Rounded", "Nunito", "Varela Round", ui-rounded, system-ui, sans-serif' },
-	{ label: "Serif", value: 'Charter, "Iowan Old Style", Georgia, "Times New Roman", serif' },
-	{ label: "Monospace", value: '"JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace' },
+	{ label: "Inter", value: 'Inter, "SF Pro Text", system-ui, sans-serif' },
+	{ label: "Rounded (Nunito)", value: '"SF Pro Rounded", "Nunito", "Varela Round", ui-rounded, system-ui, sans-serif' },
+	{ label: "Serif (system)", value: 'Charter, "Iowan Old Style", Georgia, "Times New Roman", serif' },
+	{ label: "Monospace (JetBrains Mono)", value: '"JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace' },
+	{ label: "Atkinson Hyperlegible (easy to read)", value: '"Atkinson Hyperlegible Next", system-ui, sans-serif' },
+	{ label: "Lexend", value: 'Lexend, system-ui, sans-serif' },
+	{ label: "IBM Plex Sans", value: '"IBM Plex Sans", system-ui, sans-serif' },
+	{ label: "Source Serif", value: '"Source Serif 4", Georgia, serif' },
+	{ label: "Lora", value: 'Lora, Georgia, serif' },
+	{ label: "OpenDyslexic", value: 'OpenDyslexic, system-ui, sans-serif' },
+	{ label: "Comic Neue", value: '"Comic Neue", "Comic Sans MS", system-ui, sans-serif' },
 ];
 export const FONT_MONO = [
 	{ label: "System mono", value: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace' },
-	{ label: "JetBrains / Fira", value: '"JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, monospace' },
+	{ label: "JetBrains Mono", value: '"JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, monospace' },
+	{ label: "Fira Code", value: '"Fira Code", ui-monospace, monospace' },
+	{ label: "Source Code Pro", value: '"Source Code Pro", ui-monospace, monospace' },
+	{ label: "IBM Plex Mono", value: '"IBM Plex Mono", ui-monospace, monospace' },
+	{ label: "Cascadia Code", value: '"Cascadia Code", ui-monospace, monospace' },
 ];
 
 const base = {
@@ -261,26 +275,53 @@ export function normalizeTheme(t) {
 	return { ...base, ...fallback, ...t, colors: { ...fallback.colors, ...(t?.colors || {}) } };
 }
 
+// Theme files are shared between people, and everything below ends up inside a <style> element, so a
+// value must never be able to close the declaration and add rules of its own (custom CSS is the only
+// place for that, and it's sanitised separately).
+/** A font list: family names, quotes, commas and spaces only. */
+export function safeFont(v, fallback) {
+	return typeof v === "string" && v.length <= 300 && /^[\p{L}\p{N} ,'"._-]+$/u.test(v) && v.trim() ? v.trim() : fallback;
+}
+/** #hex, rgb()/hsl() with plain numbers, or a colour keyword. */
+export function safeColor(v) {
+	return typeof v === "string" && /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d.,%\s/]+\)|[a-z]{3,20})$/i.test(v.trim()) ? v.trim() : null;
+}
+/** Gradients only: no url(), nothing that ends the declaration, and brackets that balance. */
+function safeGradient(w) {
+	if (w.length > 2000 || !/^[a-z0-9#%.,\s()/+-]+$/i.test(w) || /url\s*\(/i.test(w)) return false;
+	let depth = 0;
+	for (const c of w) if ((depth += c === "(" ? 1 : c === ")" ? -1 : 0) < 0) return false;
+	return depth === 0;
+}
+const num = (v, lo, hi, d) => (Number.isFinite(+v) && v !== "" && v !== null ? Math.min(hi, Math.max(lo, +v)) : d);
+
 /** Build the CSS for a theme. */
 export function themeToCSS(theme, { allowCustomCSS = true } = {}) {
 	const t = normalizeTheme(theme);
-	const vars = Object.entries(t.colors).map(([k, v]) => `--${kebab(k)}: ${v};`);
-	vars.push(`--radius: ${t.radius}px;`);
-	vars.push(`--radius-sm: ${Math.round(t.radius * 0.6)}px;`);
-	vars.push(`--font-size: ${t.fontSize}px;`);
-	vars.push(`--font-ui: ${t.fontUi};`);
-	vars.push(`--font-mono: ${t.fontMono};`);
-	vars.push(`--nick-s: ${t.nickSaturation}%;`);
-	vars.push(`--nick-l: ${t.nickLightness}%;`);
-	vars.push(`--blur: ${t.blur || 0}px;`);
+	const fb = normalizeTheme({ dark: t.dark });
+	const vars = Object.entries(t.colors)
+		.filter(([k]) => /^[a-zA-Z][a-zA-Z0-9]{0,40}$/.test(k))
+		.map(([k, v]) => [k, safeColor(v) ?? (fb.colors[k] && safeColor(fb.colors[k]))])
+		.filter(([, v]) => v)
+		.map(([k, v]) => `--${kebab(k)}: ${v};`);
+	const radius = num(t.radius, 0, 40, base.radius);
+	vars.push(`--radius: ${radius}px;`);
+	vars.push(`--radius-sm: ${Math.round(radius * 0.6)}px;`);
+	vars.push(`--font-size: ${num(t.fontSize, 8, 32, base.fontSize)}px;`);
+	vars.push(`--font-ui: ${safeFont(t.fontUi, base.fontUi)};`);
+	vars.push(`--font-mono: ${safeFont(t.fontMono, base.fontMono)};`);
+	vars.push(`--nick-s: ${num(t.nickSaturation, 0, 100, base.nickSaturation)}%;`);
+	vars.push(`--nick-l: ${num(t.nickLightness, 0, 100, base.nickLightness)}%;`);
+	vars.push(`--blur: ${num(t.blur, 0, 40, 0)}px;`);
 	vars.push(`--color-scheme: ${t.dark ? "dark" : "light"};`);
 	let wallpaper = "none";
-	if (t.wallpaper) {
+	if (typeof t.wallpaper === "string" && t.wallpaper.trim()) {
 		const w = t.wallpaper.trim();
-		wallpaper = /^(linear|radial|conic|repeating)-gradient\(/.test(w) ? w : /^https?:\/\//.test(w) ? `url("${w.replace(/"/g, "")}")` : "none";
+		if (/^https?:\/\//.test(w)) wallpaper = `url("${w.replace(/[\x00-\x1f\x7f]/g, "").replace(/["'\\<>(){};\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"))}")`;
+		else if (/^((repeating-)?(linear|radial|conic)-gradient\(.*\)\s*,?\s*)+$/.test(w) && safeGradient(w)) wallpaper = w;
 	}
 	vars.push(`--wallpaper: ${wallpaper};`);
-	vars.push(`--wallpaper-dim: ${(t.wallpaperDim ?? 0) / 100};`);
+	vars.push(`--wallpaper-dim: ${num(t.wallpaperDim, 0, 100, 0) / 100};`);
 	let css = `:root{${vars.join("")}color-scheme:${t.dark ? "dark" : "light"};}`;
 	if (allowCustomCSS && t.customCSS) css += "\n" + sanitizeCSS(t.customCSS);
 	return css;
