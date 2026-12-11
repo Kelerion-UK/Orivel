@@ -9,6 +9,7 @@ SVC_USER="${ORIVEL_USER:-${LUMEN_USER:-${NAME}}}"
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
 for u in ${NAME} ${NAME}-update.path ${NAME}-update-check.timer ${NAME}-backup.timer; do systemctl disable --now "$u" 2>/dev/null || true; done
 for u in ${NAME}.service ${NAME}-update.service ${NAME}-update.path ${NAME}-update-check.service ${NAME}-update-check.timer ${NAME}-backup.service ${NAME}-backup.timer; do rm -f "/etc/systemd/system/$u"; done
+rm -rf "/etc/systemd/system/${NAME}-update-check.timer.d"
 rm -f /usr/local/bin/${NAME} /usr/local/lib/${NAME}-certbot-hook
 rm -rf /etc/${NAME}
 systemctl daemon-reload

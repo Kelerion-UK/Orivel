@@ -948,5 +948,11 @@
  "Same as primary text": "メインの文字と同じ",
  "Custom (a font on this device)…": "カスタム（この端末のフォント）…",
  "Font name, e.g. Verdana": "フォント名（例: Verdana）",
- "Use font names only: letters, numbers, spaces, quotes and commas": "フォント名のみ使えます: 文字、数字、空白、引用符、カンマ"
+ "Use font names only: letters, numbers, spaces, quotes and commas": "フォント名のみ使えます: 文字、数字、空白、引用符、カンマ",
+ "Orivel {version} is available": "Orivel {version} が利用できます",
+ "This server runs {version}. To install it, run on the server:": "このサーバーは {version} です。インストールするにはサーバーで実行:",
+ "What's new": "新機能",
+ "Orivel {version} is available for this server.": "このサーバー向けに Orivel {version} が利用できます。",
+ "Details": "詳細",
+ "Dismiss": "閉じる"
 }

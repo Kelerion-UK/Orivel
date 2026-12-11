@@ -37,7 +37,21 @@ export const DEFAULT_POLICY = {
 	// "now" (graceful restart straight away) or "HH:MM" (graceful restart at that local time).
 	restart: "never",
 	quitMessage: "Orivel is updating — back in a moment",
+	// New releases on GitHub (releaseRepo). updateCheck: look for them and say so (journal, `orivel status`, and
+	// the web app for the users in config.json "admins"); only that this server exists reaches GitHub.
+	// autoUpdate: also install them, but only releases signed by a trusted key (RELEASE_KEYS for the official
+	// repo, or publicKeys). checkEvery: how often, e.g. "30m", "6h", "1d" (at least 15 minutes).
+	updateCheck: true,
+	autoUpdate: false,
+	checkEvery: "24h",
+	releaseRepo: "Kelerion-UK/Orivel",
 };
+
+/** Public keys that sign the official releases on GitHub (base64 SPKI ed25519). */
+export const RELEASE_KEYS = [];
+export const OFFICIAL_REPO = "Kelerion-UK/Orivel";
+/** What the last GitHub check found; written by root, read by the service (`orivel status`, admins' web app). */
+export const STATUS_FILE = path.join(PREFIX, "update-status.json");
 
 export function loadPolicy() {
 	try {
@@ -397,6 +411,162 @@ export async function checkFeed({ home, serviceUser, policy = loadPolicy() }) {
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
 	}
+}
+
+// ---------------- GitHub releases ----------------
+
+const MIN_EVERY = 15 * 60_000;
+/** "30m", "6h", "1d", "90" (minutes) → milliseconds; null if it isn't a sensible interval. */
+export function parseEvery(s) {
+	const m = /^\s*(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hrs?|hours?|d|days?)?\s*$/i.exec(String(s ?? ""));
+	if (!m) return null;
+	const unit = (m[2] || "m")[0].toLowerCase();
+	const ms = Math.round(+m[1] * { m: 60_000, h: 3_600_000, d: 86_400_000 }[unit]);
+	return ms >= MIN_EVERY && ms <= 90 * 86_400_000 ? ms : null;
+}
+const everyMs = (policy) => parseEvery(policy.checkEvery) ?? 86_400_000;
+const fmtEvery = (ms) => (ms % 86_400_000 === 0 ? `${ms / 86_400_000}d` : ms % 3_600_000 === 0 ? `${ms / 3_600_000}h` : `${Math.round(ms / 60_000)}m`);
+
+export function readUpdateStatus(file = STATUS_FILE) {
+	try {
+		return JSON.parse(fs.readFileSync(file, "utf8"));
+	} catch {
+		return null;
+	}
+}
+function writeUpdateStatus(st, file = STATUS_FILE) {
+	try {
+		fs.writeFileSync(file + ".tmp", JSON.stringify(st, null, "\t") + "\n", { mode: 0o644 });
+		fs.renameSync(file + ".tmp", file);
+	} catch {} // a read-only or missing PREFIX (dev checkout) just means nothing is remembered
+}
+const runningVersion = () => {
+	try {
+		return JSON.parse(fs.readFileSync(path.join(currentRelease() || PREFIX, "package.json"), "utf8")).version;
+	} catch {
+		return JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+	}
+};
+const trustedKeys = (policy) => [...(policy.publicKeys || []), ...(policy.releaseRepo === OFFICIAL_REPO ? RELEASE_KEYS : [])];
+
+/** The newest published release of `repo`: {version, page, zip, sig, sha256} (asset URLs, null if absent). */
+export async function latestRelease(repo, { fetchImpl = fetch } = {}) {
+	if (!/^[A-Za-z0-9][\w-]*\/[A-Za-z0-9_][\w.-]*$/.test(repo || "") || repo.includes("..")) throw new Error(`releaseRepo "${repo}" isn't owner/name`);
+	const res = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, {
+		headers: { Accept: "application/vnd.github+json", "User-Agent": "Orivel-update-check" },
+		signal: AbortSignal.timeout(20_000),
+	});
+	if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status} for ${repo}'s latest release`);
+	const r = await res.json();
+	const version = String(r?.tag_name || "").replace(/^v/, "");
+	if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`the latest release's tag "${r?.tag_name}" isn't a version`);
+	// Only GitHub's own download links for this repo and tag: never somewhere the release text points to
+	const base = `https://github.com/${repo}/releases/download/`;
+	const asset = (name) => (r.assets || []).find((a) => a?.name === name && String(a.browser_download_url || "").startsWith(base))?.browser_download_url || null;
+	const zip = `orivel-${version}.zip`;
+	return { version, page: String(r.html_url || "").startsWith(`https://github.com/${repo}/`) ? r.html_url : `https://github.com/${repo}/releases`, zip: asset(zip), sig: asset(zip + ".sig"), sha256: asset(zip + ".sha256") };
+}
+
+async function download(url, file, { fetchImpl = fetch, maxBytes = 200 * 1024 * 1024 } = {}) {
+	const res = await fetchImpl(url, { headers: { "User-Agent": "Orivel-update-check" }, signal: AbortSignal.timeout(300_000) });
+	if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
+	const buf = Buffer.from(await res.arrayBuffer());
+	if (buf.length > maxBytes) throw new Error("download is larger than any release should be");
+	fs.writeFileSync(file, buf);
+}
+
+/** Download the latest release and install it. `requireSig`: only a signature from a trusted key will do
+ *  (automatic updates); otherwise (the admin asked for it by hand) a signature is checked when there is one and
+ *  the published SHA-256 when there isn't. */
+async function installRelease(rel, { home, serviceUser, policy, requireSig, fetchImpl }) {
+	if (!rel.zip) throw new Error(`release ${rel.version} has no orivel-${rel.version}.zip`);
+	const keys = trustedKeys(policy);
+	if (requireSig && !rel.sig) throw new Error(`release ${rel.version} isn't signed, so it isn't installed automatically (sudo ${path.basename(CLI)} update --latest installs it)`);
+	if (requireSig && !keys.length) throw new Error(`no key to check release signatures with (publicKeys in ${POLICY_FILE})`);
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-gh-"));
+	const zip = path.join(tmp, `orivel-${rel.version}.zip`);
+	try {
+		await download(rel.zip, zip, { fetchImpl });
+		if (rel.sig) await download(rel.sig, zip + ".sig", { fetchImpl, maxBytes: 4096 });
+		else if (rel.sha256) {
+			await download(rel.sha256, zip + ".sha256", { fetchImpl, maxBytes: 4096 });
+			const want = fs.readFileSync(zip + ".sha256", "utf8").trim().split(/\s+/)[0];
+			const got = crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
+			if (want !== got) throw new Error(`orivel-${rel.version}.zip doesn't match its published SHA-256 — not installing`);
+		}
+		const s = stage(zip, { policy: { ...policy, publicKeys: keys }, signatureRequired: requireSig, serviceUser });
+		return { version: s.version, ...(await activate(s.dir, { home, policy })) };
+	} finally {
+		fs.rmSync(tmp, { recursive: true, force: true });
+	}
+}
+
+/** The GitHub check (`orivel update --check`; the timer passes `timer`, which only acts once checkEvery has
+ *  passed since the last check). Says what it found, and installs it when autoUpdate is on. */
+export async function checkGithub({ home, serviceUser, policy = loadPolicy(), timer = false, now = Date.now(), fetchImpl = fetch, statusFile = STATUS_FILE } = {}) {
+	if (!policy.updateCheck && !policy.autoUpdate) return { mode: "off", note: `Update checks are off (updateCheck in ${POLICY_FILE})` };
+	const every = everyMs(policy);
+	const prev = readUpdateStatus(statusFile) || {};
+	if (timer && prev.lastCheck && now - Date.parse(prev.lastCheck) < every - 60_000) return { mode: "not-due", note: "" };
+	const running = runningVersion();
+	const st = { lastCheck: new Date(now).toISOString(), running, every: fmtEvery(every), autoUpdate: !!policy.autoUpdate };
+	try {
+		const rel = await latestRelease(policy.releaseRepo, { fetchImpl });
+		Object.assign(st, { latest: rel.version, page: rel.page, signed: !!rel.sig });
+		if (compareVersions(rel.version, running) <= 0) {
+			writeUpdateStatus(st, statusFile);
+			return { mode: "up-to-date", note: `Up to date (${running}; latest release ${rel.version})` };
+		}
+		if (!policy.autoUpdate) {
+			writeUpdateStatus(st, statusFile);
+			return { mode: "available", version: rel.version, note: `Orivel ${rel.version} is available (running ${running}): ${rel.page}\nInstall it with: sudo ${path.basename(CLI)} update --latest` };
+		}
+		const r = await installRelease(rel, { home, serviceUser, policy, requireSig: true, fetchImpl });
+		Object.assign(st, { running: r.version, installed: { version: r.version, at: new Date().toISOString(), note: r.note } });
+		writeUpdateStatus(st, statusFile);
+		return { mode: "installed", version: r.version, note: `Installed ${r.version} automatically: ${r.note}` };
+	} catch (e) {
+		st.error = e.message;
+		writeUpdateStatus({ ...prev, ...st }, statusFile);
+		throw e;
+	}
+}
+
+/** `sudo orivel update --latest`: install the newest GitHub release now (the admin's own choice). */
+export async function installLatest({ home, serviceUser, policy = loadPolicy(), fetchImpl = fetch } = {}) {
+	const rel = await latestRelease(policy.releaseRepo, { fetchImpl });
+	const running = runningVersion();
+	if (compareVersions(rel.version, running) <= 0) return { note: `Already up to date (${running}; latest release ${rel.version})` };
+	return installRelease(rel, { home, serviceUser, policy, requireSig: policy.requireSignature, fetchImpl });
+}
+
+/** The check timer runs every checkEvery (a drop-in, so it also replaces the daily time older units had). */
+export function applyCheckTimer(policy, { dir = "/etc/systemd/system" } = {}) {
+	const timer = `${SERVICE}-update-check.timer`;
+	if (!fs.existsSync(path.join(dir, timer))) return false; // not installed with deploy/install.sh
+	const every = Math.max(MIN_EVERY, everyMs(policy));
+	fs.mkdirSync(path.join(dir, timer + ".d"), { recursive: true });
+	fs.writeFileSync(path.join(dir, timer + ".d", "every.conf"), `# Written by "${path.basename(CLI)} auto-update / update-check": checkEvery in ${POLICY_FILE}\n[Timer]\nOnCalendar=\nOnBootSec=5min\nOnUnitActiveSec=${Math.round(every / 60_000)}min\nRandomizedDelaySec=${Math.min(10, Math.round(every / 600_000))}min\n`);
+	spawnSync("systemctl", ["daemon-reload"], { stdio: "ignore" });
+	spawnSync("systemctl", policy.updateCheck || policy.autoUpdate ? ["enable", "--now", timer] : ["stop", timer], { stdio: "ignore" });
+	if (policy.updateCheck || policy.autoUpdate) spawnSync("systemctl", ["restart", timer], { stdio: "ignore" });
+	return true;
+}
+
+/** `sudo orivel auto-update on|off [every]`, `orivel update-check on|off`: change update.json (root only). */
+export function setUpdatePolicy(changes) {
+	let cur = {};
+	try {
+		cur = JSON.parse(fs.readFileSync(POLICY_FILE, "utf8"));
+	} catch (e) {
+		if (e.code !== "ENOENT") throw new Error(`${POLICY_FILE}: ${e.message}`);
+	}
+	if ("checkEvery" in changes && parseEvery(changes.checkEvery) == null) throw new Error(`"${changes.checkEvery}" isn't an interval: use e.g. 30m, 6h or 1d (15 minutes at least)`);
+	const next = { ...cur, ...changes };
+	fs.mkdirSync(path.dirname(POLICY_FILE), { recursive: true });
+	fs.writeFileSync(POLICY_FILE + ".tmp", JSON.stringify(next, null, "\t") + "\n", { mode: 0o644 });
+	fs.renameSync(POLICY_FILE + ".tmp", POLICY_FILE);
+	return { ...DEFAULT_POLICY, ...next };
 }
 
 /** Go back to the previous release. */

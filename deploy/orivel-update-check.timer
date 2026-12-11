@@ -1,11 +1,11 @@
-# Does nothing until "feedUrl" (and "publicKeys") are set in /etc/orivel/update.json.
 [Unit]
-Description=Daily check for signed Orivel releases
+Description=Check for new Orivel releases
 
 [Timer]
-OnCalendar=*-*-* 04:17
-RandomizedDelaySec=20m
-Persistent=true
+# How often: "sudo orivel auto-update on 6h" (or update-check) writes a drop-in with checkEvery.
+OnBootSec=5min
+OnUnitActiveSec=24h
+RandomizedDelaySec=10min
 
 [Install]
 WantedBy=timers.target

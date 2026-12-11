@@ -948,5 +948,11 @@
  "Same as primary text": "Sama dengan teks utama",
  "Custom (a font on this device)…": "Kustom (font di perangkat ini)…",
  "Font name, e.g. Verdana": "Nama font, mis. Verdana",
- "Use font names only: letters, numbers, spaces, quotes and commas": "Hanya nama font: huruf, angka, spasi, tanda kutip, dan koma"
+ "Use font names only: letters, numbers, spaces, quotes and commas": "Hanya nama font: huruf, angka, spasi, tanda kutip, dan koma",
+ "Orivel {version} is available": "Orivel {version} tersedia",
+ "This server runs {version}. To install it, run on the server:": "Server ini menjalankan {version}. Untuk memasangnya, jalankan di server:",
+ "What's new": "Yang baru",
+ "Orivel {version} is available for this server.": "Orivel {version} tersedia untuk server ini.",
+ "Details": "Detail",
+ "Dismiss": "Tutup"
 }

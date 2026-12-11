@@ -948,5 +948,11 @@
  "Same as primary text": "Igual ao texto principal",
  "Custom (a font on this device)…": "Personalizada (uma fonte deste dispositivo)…",
  "Font name, e.g. Verdana": "Nome da fonte, ex.: Verdana",
- "Use font names only: letters, numbers, spaces, quotes and commas": "Use apenas nomes de fontes: letras, números, espaços, aspas e vírgulas"
+ "Use font names only: letters, numbers, spaces, quotes and commas": "Use apenas nomes de fontes: letras, números, espaços, aspas e vírgulas",
+ "Orivel {version} is available": "Orivel {version} está disponível",
+ "This server runs {version}. To install it, run on the server:": "Este servidor usa a {version}. Para instalar, execute no servidor:",
+ "What's new": "Novidades",
+ "Orivel {version} is available for this server.": "Orivel {version} está disponível para este servidor.",
+ "Details": "Detalhes",
+ "Dismiss": "Dispensar"
 }

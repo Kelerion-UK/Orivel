@@ -17,10 +17,10 @@ esac
 
 # import/export read or write files outside Orivel's data dir (e.g. /etc/thelounge, your home
 # directory), so they start as root and switch to the service user for Orivel's own files.
-# update/rollback/restart install code or control systemd, so they stay root (the service itself
+# update/rollback/restart/auto-update/update-check install code, change update.json or control systemd, so they stay root (the service itself
 # can never write to @PREFIX@).
 case "$1" in
-	update|rollback|restart)
+	update|rollback|restart|auto-update|update-check)
 		[ "$(id -u)" -eq 0 ] || exec sudo "$0" "$@"
 		exec env ORIVEL_HOME="$ORIVEL_HOME" ORIVEL_PREFIX="@PREFIX@" ORIVEL_SERVICE_USER="$SVC_USER" "$NODE" "$APP" "$@" ;;
 esac

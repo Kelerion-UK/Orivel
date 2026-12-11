@@ -67,6 +67,25 @@ orivel release-key ~/orivel-release.key          # once, on your own machine: pr
 orivel sign orivel-1.3.0.zip --key ~/orivel-release.key   # writes orivel-1.3.0.zip.sig next to it
 ```
 
+### New releases: a notice, or automatic updates
+
+Once a day, a root-run timer asks GitHub for the latest Orivel release. When there's a newer one it says so in the journal, in `orivel status`, and in the web app for the accounts listed in `config.json` → `"admins": ["yourname"]` (a banner, and Settings → Help & about). Nobody else is told which version you run. It never installs anything unless you turn on automatic updates:
+
+| Task | Command |
+|---|---|
+| Install the newest release now | `sudo orivel update --latest` |
+| Check now | `sudo orivel update --check` |
+| Automatic updates on, checking every 6 hours | `sudo orivel auto-update on 6h` |
+| Automatic updates off (the notice stays) | `sudo orivel auto-update off` |
+| No checks at all | `sudo orivel update-check off` |
+| What's set, and what the last check found | `orivel auto-update` |
+
+The interval takes minutes, hours or days (`30m`, `6h`, `1d`; at least 15 minutes). The commands write `"updateCheck"`, `"autoUpdate"` and `"checkEvery"` in `/etc/orivel/update.json` and set the timer to match. If you edit the file by hand, run `sudo orivel auto-update on` or `off` afterwards so the timer follows.
+
+Automatic updates install **signed releases only**: the signature must match the Orivel release key built into your current version (or a key in `"publicKeys"`), so someone who got into the GitHub repository still couldn't push code onto your server. An unsigned release is reported, not installed; `sudo orivel update --latest` installs it by hand after checking its published SHA-256. Each update is staged, self-tested and hot-loaded as above, so it doesn't disconnect anyone, and it rolls back if its checks fail. To follow a fork's releases, set `"releaseRepo": "owner/name"` and its signing key in `"publicKeys"`. If you have your own signed feed (`"feedUrl"`), it's used instead of GitHub.
+
+Installs set up before this version need `sudo ./deploy/install.sh` once more for the commands to run as root and for the timer to follow the interval; until then the check runs once a day.
+
 The running service also checks Node.js and its dependencies against nodejs.org's security releases and the npm advisory database once a day. It logs anything it finds to the journal and shows it in `orivel status`. Set `"securityCheck": false` (no network calls) or `"offline"` (built-in table only) in `config.json`.
 
 ## Guest web chat

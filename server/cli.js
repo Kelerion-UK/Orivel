@@ -195,6 +195,8 @@ try {
 			if (s.guests) console.log(`Guest chat${s.guests.port ? ` on port ${s.guests.port}` : ""}: ${s.guests.online} online · ${s.guests.memoryMB} MB of guest history in memory`);
 			if (s.hotLoads) console.log(`Hot updates since start: ${s.hotLoads}${s.lastHotLoad ? ` (last: ${s.lastHotLoad.from} → ${s.lastHotLoad.to})` : ""}`);
 			for (const f of s.security?.findings || []) console.log(`! security: ${f.what}`);
+			if (s.update?.available) console.log(`! update: Orivel ${s.update.available} is available (${s.update.page}). Install: sudo orivel update --latest`);
+			if (s.update?.error) console.log(`! update check failed ${s.update.lastCheck}: ${s.update.error}`);
 			for (const u of s.users) {
 				console.log(`\n  ${u.name}  (${u.browsers} browser${u.browsers === 1 ? "" : "s"} open)`);
 				for (const n of u.networks) console.log(`    ${n.status === "connected" ? "●" : "○"} ${n.name} — ${n.status}${n.nick ? " as " + n.nick : ""}${n.oper ? " [oper]" : ""}`);
@@ -652,8 +654,14 @@ try {
 				break;
 			}
 			if (has("--check")) {
-				const r = await up.checkFeed({ home, serviceUser });
-				console.log(r.note);
+				// a signed feed of your own (feedUrl) if there is one, otherwise the GitHub releases
+				const policy = up.loadPolicy();
+				const r = policy.feedUrl ? await up.checkFeed({ home, serviceUser, policy }) : await up.checkGithub({ home, serviceUser, policy, timer: has("--timer") });
+				if (r.note) console.log(r.note);
+				break;
+			}
+			if (has("--latest")) {
+				console.log((await up.installLatest({ home, serviceUser })).note);
 				break;
 			}
 			const src = args[0];
@@ -667,6 +675,27 @@ try {
 			}
 			const r = await up.activate(staged.dir, { home, restart: opt("--restart") });
 			console.log(r.note);
+			break;
+		}
+
+		case "auto-update":
+		case "update-check": {
+			const up = await import("./updater.js");
+			const what = (args[0] || "").toLowerCase();
+			const key = command === "auto-update" ? "autoUpdate" : "updateCheck";
+			if (!["on", "off", "status", ""].includes(what)) throw new Error(`usage: sudo orivel ${command} on [every] | off   (every: e.g. 30m, 6h, 1d)`);
+			let policy = up.loadPolicy();
+			if (what === "on" || what === "off") {
+				if (process.getuid?.() !== 0 && !(process.env.ORIVEL_PREFIX_WRITABLE || process.env.LUMEN_PREFIX_WRITABLE)) throw new Error(`run as root: sudo orivel ${command} ${args.join(" ")}`);
+				const changes = { [key]: what === "on" };
+				if (args[1]) changes.checkEvery = args[1];
+				policy = up.setUpdatePolicy(changes);
+				up.applyCheckTimer(policy);
+			}
+			const every = up.parseEvery(policy.checkEvery) ? policy.checkEvery : "24h";
+			console.log(`Update check: ${policy.updateCheck || policy.autoUpdate ? "on" : "off"} · automatic updates: ${policy.autoUpdate ? "on (signed releases only)" : "off"} · every ${every} · from github.com/${policy.releaseRepo}`);
+			const st = up.readUpdateStatus();
+			if (st?.lastCheck) console.log(`Last check ${st.lastCheck}: ${st.error ? "failed: " + st.error : st.latest && up.compareVersions(st.latest, st.running) > 0 ? `${st.latest} available (running ${st.running})` : `up to date (${st.running})`}`);
 			break;
 		}
 
@@ -743,7 +772,11 @@ Updates (no IRC disconnects when the update can be hot-applied):
       --dry-run                      Install it but only report whether it can be hot-applied
       --restart now|HH:MM|never      If it can't be hot-applied (e.g. new Node.js ABI)
   sudo orivel update --inbox        Install zips dropped in /opt/orivel/inbox (runs automatically)
-  sudo orivel update --check        Check the signed release feed (feedUrl in /etc/orivel/update.json)
+  sudo orivel update --check        Check for a new release now (GitHub, or your own signed feedUrl)
+  sudo orivel update --latest       Install the newest GitHub release now
+  sudo orivel update-check on|off   Look for new releases and say so (journal, status, admins' web app)
+  sudo orivel auto-update on [every] | off
+                                    Also install them by themselves (signed releases only); every: 30m, 6h, 1d…
   sudo orivel rollback              Go back to the previous release (hot when possible)
   sudo orivel restart [--at 04:00]  Graceful restart: clean QUIT, reconnect within seconds,
                                      missed messages fetched from chathistory

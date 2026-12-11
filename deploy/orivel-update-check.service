@@ -1,8 +1,10 @@
 [Unit]
-Description=Check the signed Orivel release feed
+Description=Check for new Orivel releases
 After=network-online.target orivel.service
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/orivel update --check
+# GitHub releases (or your own signed feedUrl), as set in /etc/orivel/update.json: updateCheck says so,
+# autoUpdate installs signed releases, checkEvery sets how often (the timer runs that often too).
+ExecStart=/usr/local/bin/orivel update --check --timer

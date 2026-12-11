@@ -92,6 +92,7 @@
 	},
 	"thumbnails": false,
 	"securityCheck": true,
+	"admins": [],
 	"guest": {
 		"enabled": false,
 		"port": 5001,

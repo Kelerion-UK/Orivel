@@ -25,6 +25,7 @@ What Orivel protects, what it stores, and what it sends to whom. Back to the [RE
 | Other IRC users | What any IRC client reveals: your nick, ident, real name, host (as your server shows it) and, if you allow it, typing notifications (Settings → Privacy) | CTCP replies: VERSION (configurable, `ctcpVersion`), PING, TIME (in UTC) and CLIENTINFO, at most 4 replies per 10 seconds. |
 | The IRC server, for guests | The guest's real IP address, via WEBIRC, if you configure it | That's what WEBIRC is for: bans and limits then apply to the real person, not to Orivel's address. |
 | nodejs.org and the npm registry | That an Orivel server exists (a daily security check) | `"securityCheck": false` turns it off, `"offline"` uses the built-in table only. |
+| api.github.com and github.com | That an Orivel server exists, when its root-run timer looks for a new release (once a day unless you change `checkEvery`), and downloads it if automatic updates are on | `sudo orivel update-check off` (`"updateCheck": false` in `/etc/orivel/update.json`). |
 
 ## What Orivel stores
 

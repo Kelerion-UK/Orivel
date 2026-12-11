@@ -579,8 +579,15 @@ export class UserSession {
 			inputHistory: this.inputHistory,
 			drafts: Object.fromEntries(Object.entries(this.data.drafts || {})),
 			pushDevices: this.pushDeviceList(),
-			server: { ...this.server.publicInfo(), layouts: (this.layoutsSent = this.layoutsAllowed()) },
+			server: { ...this.server.publicInfo(), layouts: (this.layoutsSent = this.layoutsAllowed()), ...this.releaseNotice() },
 		};
+	}
+
+	/** Admins only (config "admins"): a newer Orivel release is out. Nobody else learns the version. */
+	releaseNotice() {
+		if (!this.server.isAdmin?.(this.username)) return {};
+		const u = this.server.updateInfo?.();
+		return u?.available ? { newRelease: { version: u.available, page: u.page, auto: u.autoUpdate } } : {};
 	}
 
 	findBuffer(netId, bufId) {

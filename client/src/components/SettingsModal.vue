@@ -898,6 +898,13 @@ async function forgetFolder() {
 								<div v-if="state.server.sourceUrl" class="muted"><a :href="state.server.sourceUrl" target="_blank" rel="noopener noreferrer">{{ $t("Source code") }}</a> · AGPL-3.0</div>
 							</div>
 						</div>
+						<div v-if="state.server.newRelease" class="setting-row" style="padding: 0.5em 0.7em; border: 1px solid var(--accent); border-radius: var(--radius-sm); margin-bottom: 1em">
+							<div class="s-text">
+								<b>{{ $t("Orivel {version} is available", { version: state.server.newRelease.version }) }}</b>
+								<span>{{ $t("This server runs {version}. To install it, run on the server:", { version: state.server.version }) }} <code>sudo orivel update --latest</code></span>
+								<a v-if="state.server.newRelease.page" :href="state.server.newRelease.page" target="_blank" rel="noopener noreferrer">{{ $t("What's new") }}</a>
+							</div>
+						</div>
 						<h3 class="settings-h">{{ $t("Where to find things") }}</h3>
 						<div v-for="[what, where] in WHERE" :key="what" class="setting-row" style="padding: 0.4em 0"><div class="s-text"><b>{{ $t(what) }}</b><span>{{ $t(where) }}</span></div></div>
 						<h3 class="settings-h">{{ $t("Keyboard shortcuts") }}</h3>

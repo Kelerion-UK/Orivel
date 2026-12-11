@@ -87,7 +87,10 @@ mkdir -p /etc/${NAME}
 	"requireSignature": false,
 	"feedUrl": "",
 	"restart": "never",
-	"quitMessage": "Orivel is updating — back in a moment"
+	"quitMessage": "Orivel is updating — back in a moment",
+	"updateCheck": true,
+	"autoUpdate": false,
+	"checkEvery": "24h"
 }
 JSON
 chmod 644 /etc/${NAME}/update.json
@@ -132,7 +135,7 @@ for u in orivel-update.service orivel-update.path orivel-update-check.service or
 done
 systemctl daemon-reload
 systemctl enable --now ${NAME}-update.path >/dev/null 2>&1 || true
-# The feed timer only does something once feedUrl is set in /etc/orivel/update.json.
+# Looks for new releases (updateCheck/autoUpdate/checkEvery in /etc/orivel/update.json).
 systemctl enable --now ${NAME}-update-check.timer >/dev/null 2>&1 || true
 systemctl enable --now ${NAME}-backup.timer >/dev/null 2>&1 || true
 

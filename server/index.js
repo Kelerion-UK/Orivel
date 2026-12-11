@@ -16,6 +16,7 @@ import { TlsManager } from "./tls.js";
 import { TextLogWriter } from "./textlog.js";
 import { rateOk, safeFetch, deviceLabel, setFetchName } from "./util.js";
 import { HOT_ABI } from "./abi.js";
+import { readUpdateStatus, compareVersions } from "./updater.js";
 import { GuestSession, guestConfig, ipBucket, ipSite, makeGuestNick } from "./guest.js";
 import { Transcriber, sttReady } from "./transcribe.js";
 import { callsConfig, callsReady } from "./calls.js";
@@ -126,6 +127,7 @@ export class OrivelServer {
 			guests: this.guestHttp || this.config.accounts === false ? { online: this.guests?.size || 0, memoryMB: +((this.guestStore?.bytes?.() || 0) / 1048576).toFixed(1), port: this.guestHttp?.address?.()?.port || null } : null,
 			lastHotLoad: this.lastHotLoad || null,
 			security: this.security ? { ok: this.security.ok, at: this.security.at, findings: this.security.findings.filter((f) => f.severity !== "info") } : null,
+			update: this.updateInfo(),
 			uptime: Math.round((Date.now() - this.startedAt) / 1000),
 			listen: this.http?.address(),
 			home: this.home,
@@ -134,6 +136,22 @@ export class OrivelServer {
 			textLogs: this.textlog ? this.textlog.root : null,
 			users,
 		};
+	}
+
+	/** What the last release check (the root-run update timer) found. A newer release is "available" until
+	 *  this server runs it. */
+	updateInfo(file) {
+		const st = readUpdateStatus(file);
+		if (!st?.lastCheck) return null;
+		const running = this.version || VERSION;
+		const available = /^\d+\.\d+\.\d+$/.test(st.latest || "") && compareVersions(st.latest, running) > 0 ? st.latest : null;
+		const page = /^https:\/\/github\.com\//.test(st.page || "") ? st.page : null;
+		return { lastCheck: st.lastCheck, latest: st.latest || null, available, page, error: st.error ? String(st.error).slice(0, 300) : null, autoUpdate: !!st.autoUpdate };
+	}
+
+	/** Accounts listed in config "admins" are told about new releases in the web app. */
+	isAdmin(name) {
+		return Array.isArray(this.config.admins) && this.config.admins.includes(name);
 	}
 
 	listUsers() {

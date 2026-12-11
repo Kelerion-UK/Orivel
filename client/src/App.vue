@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { state, activeBuffer, totalUnread, flatBufferOrder, setActive, openModal, closeModal, downloadMedia, brandName, layoutMode, initLayout, lightboxStep } from "./store.js";
 import { layout } from "./lib/layout.js";
 import Login from "./components/Login.vue";
@@ -45,6 +45,17 @@ watch(
 
 function reload() {
 	location.reload();
+}
+
+// Admins only: a newer release is out (until dismissed for that version; Settings → Help & about keeps it)
+const releaseDismissed = ref(localStorage.getItem("orivel.releaseDismissed") || "");
+const releaseBanner = computed(() => {
+	const v = state.server?.newRelease?.version;
+	return v && v !== releaseDismissed.value ? v : null;
+});
+function dismissRelease() {
+	releaseDismissed.value = state.server.newRelease.version;
+	localStorage.setItem("orivel.releaseDismissed", releaseDismissed.value);
 }
 
 function cycle(dir, unreadOnly) {
@@ -96,6 +107,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 	</div>
 	<template v-else>
 		<div v-if="state.socket !== 'online'" class="conn-banner">{{ $t("Connection to Orivel lost — reconnecting…") }}</div>
+		<div v-else-if="releaseBanner" class="conn-banner" style="background: var(--bg-elevated); color: var(--text); border-bottom: 1px solid var(--accent)">
+			{{ $t("Orivel {version} is available for this server.", { version: releaseBanner }) }}
+			<button class="btn sm" style="margin-left: 0.6em; padding: 0.1em 0.7em" @click="openModal('settings', { tab: 'about' })">{{ $t("Details") }}</button>
+			<button class="btn sm ghost" style="margin-left: 0.3em; padding: 0.1em 0.7em" @click="dismissRelease">{{ $t("Dismiss") }}</button>
+		</div>
 		<div v-else-if="state.ui.updateAvailable" class="conn-banner" style="background: var(--accent); color: var(--accent-text)">
 			{{ $t("Orivel was updated to {version}.", { version: state.ui.updateAvailable }) }}
 			<button class="btn sm" style="margin-left: 0.6em; padding: 0.1em 0.7em" @click="reload">{{ $t("Reload to use it") }}</button>

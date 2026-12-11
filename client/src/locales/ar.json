@@ -1025,5 +1025,11 @@
  "Same as primary text": "مثل النص الأساسي",
  "Custom (a font on this device)…": "مخصص (خط على هذا الجهاز)…",
  "Font name, e.g. Verdana": "اسم الخط، مثل Verdana",
- "Use font names only: letters, numbers, spaces, quotes and commas": "أسماء الخطوط فقط: حروف وأرقام ومسافات وعلامات اقتباس وفواصل"
+ "Use font names only: letters, numbers, spaces, quotes and commas": "أسماء الخطوط فقط: حروف وأرقام ومسافات وعلامات اقتباس وفواصل",
+ "Orivel {version} is available": "Orivel {version} متاح",
+ "This server runs {version}. To install it, run on the server:": "يعمل هذا الخادم بالإصدار {version}. للتثبيت، شغّل على الخادم:",
+ "What's new": "الجديد",
+ "Orivel {version} is available for this server.": "Orivel {version} متاح لهذا الخادم.",
+ "Details": "التفاصيل",
+ "Dismiss": "إخفاء"
 }

@@ -1003,5 +1003,11 @@
  "Same as primary text": "Как основной текст",
  "Custom (a font on this device)…": "Своя (шрифт на этом устройстве)…",
  "Font name, e.g. Verdana": "Название шрифта, например Verdana",
- "Use font names only: letters, numbers, spaces, quotes and commas": "Только названия шрифтов: буквы, цифры, пробелы, кавычки и запятые"
+ "Use font names only: letters, numbers, spaces, quotes and commas": "Только названия шрифтов: буквы, цифры, пробелы, кавычки и запятые",
+ "Orivel {version} is available": "Доступна Orivel {version}",
+ "This server runs {version}. To install it, run on the server:": "На сервере сейчас {version}. Чтобы установить, выполните на сервере:",
+ "What's new": "Что нового",
+ "Orivel {version} is available for this server.": "Для этого сервера доступна Orivel {version}.",
+ "Details": "Подробнее",
+ "Dismiss": "Скрыть"
 }

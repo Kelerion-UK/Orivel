@@ -948,5 +948,11 @@
  "Same as primary text": "与主要文字相同",
  "Custom (a font on this device)…": "自定义（本设备上的字体）…",
  "Font name, e.g. Verdana": "字体名称，例如 Verdana",
- "Use font names only: letters, numbers, spaces, quotes and commas": "只能填写字体名称：字母、数字、空格、引号和逗号"
+ "Use font names only: letters, numbers, spaces, quotes and commas": "只能填写字体名称：字母、数字、空格、引号和逗号",
+ "Orivel {version} is available": "Orivel {version} 已发布",
+ "This server runs {version}. To install it, run on the server:": "此服务器运行的是 {version}。在服务器上运行以下命令安装：",
+ "What's new": "新功能",
+ "Orivel {version} is available for this server.": "此服务器可以更新到 Orivel {version}。",
+ "Details": "详情",
+ "Dismiss": "忽略"
 }

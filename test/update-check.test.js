@@ -1,0 +1,136 @@
+// New releases on GitHub: the check says so, automatic updates install only signed ones, and the interval
+// is the admin's. GitHub is faked here; signatures are real ed25519.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-upd-"));
+process.env.ORIVEL_PREFIX = path.join(tmp, "opt");
+process.env.ORIVEL_UPDATE_POLICY = path.join(tmp, "update.json");
+fs.mkdirSync(process.env.ORIVEL_PREFIX);
+const up = await import("../server/updater.js");
+const running = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+const bump = (v) => v.replace(/(\d+)$/, (n) => +n + 1);
+const statusFile = path.join(tmp, "status.json");
+
+/** A fake api.github.com + release downloads. */
+function github({ version, files = {}, assets = Object.keys(files), urlBase } = {}) {
+	const calls = [];
+	const base = urlBase || `https://github.com/Kelerion-UK/Orivel/releases/download/v${version}/`;
+	const fetchImpl = async (url) => {
+		calls.push(String(url));
+		if (String(url).startsWith("https://api.github.com/repos/Kelerion-UK/Orivel/releases/latest"))
+			return new Response(JSON.stringify({ tag_name: "v" + version, html_url: `https://github.com/Kelerion-UK/Orivel/releases/tag/v${version}`, assets: assets.map((n) => ({ name: n, browser_download_url: base + n })) }));
+		const name = String(url).slice(base.length);
+		return name in files ? new Response(files[name]) : new Response("no", { status: 404 });
+	};
+	return { fetchImpl, calls };
+}
+const policy = (o = {}) => ({ ...up.DEFAULT_POLICY, ...o });
+
+test("intervals: minutes, hours, days; never under 15 minutes", () => {
+	assert.equal(up.parseEvery("30m"), 1_800_000);
+	assert.equal(up.parseEvery("6h"), 21_600_000);
+	assert.equal(up.parseEvery("1d"), 86_400_000);
+	assert.equal(up.parseEvery("90"), 5_400_000);
+	for (const bad of ["5m", "0", "-1h", "soon", "1w", ""]) assert.equal(up.parseEvery(bad), null, bad);
+});
+
+test("a newer release is reported, an older or equal one isn't", async () => {
+	fs.rmSync(statusFile, { force: true });
+	let r = await up.checkGithub({ policy: policy(), statusFile, fetchImpl: github({ version: running }).fetchImpl });
+	assert.equal(r.mode, "up-to-date");
+	const v = bump(running);
+	r = await up.checkGithub({ policy: policy(), statusFile, fetchImpl: github({ version: v }).fetchImpl });
+	assert.equal(r.mode, "available");
+	assert.match(r.note, new RegExp(`${v.replace(/\./g, "\\.")} is available.*update --latest`, "s"));
+	const st = up.readUpdateStatus(statusFile);
+	assert.equal(st.latest, v);
+	assert.equal(st.running, running);
+});
+
+test("the timer only checks once the interval has passed", async () => {
+	fs.rmSync(statusFile, { force: true });
+	const gh = github({ version: running });
+	const t0 = Date.parse("2026-12-11T10:00:00Z");
+	await up.checkGithub({ policy: policy({ checkEvery: "6h" }), statusFile, fetchImpl: gh.fetchImpl, timer: true, now: t0 });
+	const r = await up.checkGithub({ policy: policy({ checkEvery: "6h" }), statusFile, fetchImpl: gh.fetchImpl, timer: true, now: t0 + 2 * 3_600_000 });
+	assert.equal(r.mode, "not-due");
+	await up.checkGithub({ policy: policy({ checkEvery: "6h" }), statusFile, fetchImpl: gh.fetchImpl, timer: true, now: t0 + 6 * 3_600_000 });
+	assert.equal(gh.calls.length, 2, "checked at the start and after 6 hours only");
+});
+
+test("off means no request at all", async () => {
+	const gh = github({ version: bump(running) });
+	const r = await up.checkGithub({ policy: policy({ updateCheck: false, autoUpdate: false }), statusFile, fetchImpl: gh.fetchImpl });
+	assert.equal(r.mode, "off");
+	assert.equal(gh.calls.length, 0);
+});
+
+test("automatic updates refuse an unsigned release, a bad signature and an unknown key", async () => {
+	const v = bump(running);
+	const zip = Buffer.from("PK not really a zip");
+	const keyFile = path.join(tmp, "k.key");
+	const pub = up.generateKey(keyFile);
+	fs.writeFileSync(path.join(tmp, "z.zip"), zip);
+	const goodSig = fs.readFileSync(up.signFile(path.join(tmp, "z.zip"), keyFile), "utf8");
+	const otherKey = up.generateKey(path.join(tmp, "other.key"));
+
+	// unsigned: not even downloaded
+	let gh = github({ version: v, files: { [`orivel-${v}.zip`]: zip } });
+	await assert.rejects(up.checkGithub({ policy: policy({ autoUpdate: true, publicKeys: [pub] }), statusFile, fetchImpl: gh.fetchImpl }), /isn't signed/);
+	assert.ok(!gh.calls.some((u) => u.endsWith(".zip")), "unsigned zip never fetched");
+	assert.match(up.readUpdateStatus(statusFile).error, /isn't signed/);
+
+	// signed with a key nobody trusts
+	gh = github({ version: v, files: { [`orivel-${v}.zip`]: zip, [`orivel-${v}.zip.sig`]: goodSig } });
+	await assert.rejects(up.checkGithub({ policy: policy({ autoUpdate: true, publicKeys: [otherKey] }), statusFile, fetchImpl: gh.fetchImpl }), /BAD SIGNATURE/);
+
+	// a trusted key, but the zip was changed after signing
+	gh = github({ version: v, files: { [`orivel-${v}.zip`]: Buffer.concat([zip, Buffer.from("x")]), [`orivel-${v}.zip.sig`]: goodSig } });
+	await assert.rejects(up.checkGithub({ policy: policy({ autoUpdate: true, publicKeys: [pub] }), statusFile, fetchImpl: gh.fetchImpl }), /BAD SIGNATURE/);
+
+	// no keys at all (a fork's releases with no publicKeys): refused before downloading
+	gh = github({ version: v, files: { [`orivel-${v}.zip`]: zip, [`orivel-${v}.zip.sig`]: goodSig } });
+	await assert.rejects(up.checkGithub({ policy: policy({ autoUpdate: true, releaseRepo: "someone/fork" }), statusFile, fetchImpl: async (u) => { if (String(u).includes("someone/fork")) return new Response(JSON.stringify({ tag_name: "v" + v, assets: [{ name: `orivel-${v}.zip`, browser_download_url: `https://github.com/someone/fork/releases/download/v${v}/orivel-${v}.zip` }, { name: `orivel-${v}.zip.sig`, browser_download_url: `https://github.com/someone/fork/releases/download/v${v}/orivel-${v}.zip.sig` }] })); return gh.fetchImpl(u); } }), /no key/);
+});
+
+test("download links that aren't the repo's own release files are ignored", async () => {
+	const v = bump(running);
+	const rel = await up.latestRelease("Kelerion-UK/Orivel", { fetchImpl: github({ version: v, assets: [`orivel-${v}.zip`, `orivel-${v}.zip.sig`], urlBase: "https://evil.example/" }).fetchImpl });
+	assert.equal(rel.zip, null);
+	assert.equal(rel.sig, null);
+	const never = async () => assert.fail("no request for a bad repo name");
+	for (const bad of ["../x", "a/..", "a/b/c", "", "a"]) await assert.rejects(up.latestRelease(bad, { fetchImpl: never }), /owner\/name/, bad);
+});
+
+test("the CLI's on/off writes update.json and keeps what else is in it", () => {
+	fs.writeFileSync(process.env.ORIVEL_UPDATE_POLICY, JSON.stringify({ restart: "04:00", publicKeys: ["k"] }));
+	const p = up.setUpdatePolicy({ autoUpdate: true, checkEvery: "2h" });
+	assert.equal(p.autoUpdate, true);
+	const saved = JSON.parse(fs.readFileSync(process.env.ORIVEL_UPDATE_POLICY, "utf8"));
+	assert.deepEqual(saved, { restart: "04:00", publicKeys: ["k"], autoUpdate: true, checkEvery: "2h" });
+	assert.throws(() => up.setUpdatePolicy({ checkEvery: "1m" }), /15 minutes/);
+	const dir = path.join(tmp, "systemd");
+	fs.mkdirSync(dir);
+	assert.equal(up.applyCheckTimer(p, { dir }), false, "no timer installed: nothing written");
+});
+
+test("only admins are told, and only about a newer version", async () => {
+	const { OrivelServer } = await import("../server/index.js");
+	const { UserSession } = await import("../server/session.js");
+	const f = path.join(tmp, "st.json");
+	const server = { version: running, config: { admins: ["boss"] }, isAdmin: OrivelServer.prototype.isAdmin };
+	server.updateInfo = () => OrivelServer.prototype.updateInfo.call(server, f);
+	fs.writeFileSync(f, JSON.stringify({ lastCheck: new Date().toISOString(), latest: bump(running), running, page: "https://github.com/Kelerion-UK/Orivel/releases/tag/vX" }));
+	assert.equal(server.updateInfo().available, bump(running));
+	const notice = (name) => UserSession.prototype.releaseNotice.call({ server, username: name });
+	assert.equal(notice("boss").newRelease.version, bump(running));
+	assert.deepEqual(notice("someone"), {});
+	fs.writeFileSync(f, JSON.stringify({ lastCheck: new Date().toISOString(), latest: running, running }));
+	assert.deepEqual(notice("boss"), {}, "nothing once this server runs it");
+	fs.writeFileSync(f, JSON.stringify({ lastCheck: new Date().toISOString(), latest: bump(running), running, page: "https://evil.example/" }));
+	assert.equal(server.updateInfo().page, null, "only GitHub pages are linked");
+});
