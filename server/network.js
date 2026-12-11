@@ -1380,10 +1380,12 @@ export class Network {
 						return;
 					} else {
 						if (msg.command === "PRIVMSG" && !fromMe && !history) this.replyCtcp(msg.nick, verb, arg);
-						emit(this.buffers.get("*server*"), {
+						const route = msg.command === "NOTICE" && !fromMe && !history ? this.ctcpReplyRoute(msg.nick, verb, arg) : null;
+						const took = route?.ms != null ? ` (${(route.ms / 1000).toFixed(2)} s)` : "";
+						emit(route?.buf || this.buffers.get("*server*"), {
 							type: "ctcp",
 							nick: msg.nick,
-							text: `${msg.command === "NOTICE" ? "CTCP reply" : "CTCP"} ${verb}${arg ? " " + arg : ""}`,
+							text: `${msg.command === "NOTICE" ? "CTCP reply" : "CTCP"} ${verb}${arg ? " " + arg : ""}${took}`,
 						});
 						return;
 					}
@@ -2335,6 +2337,25 @@ export class Network {
 	}
 
 	// ---------------- outgoing ----------------
+
+	/** /ctcp sent from a window: the answer is shown there (as the "will appear here" note promises), not in
+	 *  the status window. CTCP answers come back as NOTICEs carrying the same verb
+	 *  (https://modern.ircdocs.horse/ctcp), from the nick asked, or from anyone in it when a channel was. */
+	expectCtcpReply(target, verb, arg, buf) {
+		const now = Date.now();
+		this.ctcpRoutes = (this.ctcpRoutes || []).filter((r) => r.until > now).slice(-19);
+		this.ctcpRoutes.push({ target: this.fold(target), channel: !!this.conn?.isChannel(target), verb, arg, bufId: buf?.id, sentAt: now, until: now + 60_000 });
+	}
+	/** Where an incoming CTCP answer belongs, and how long it took (PING): null if nobody here asked. */
+	ctcpReplyRoute(nick, verb, arg) {
+		const now = Date.now();
+		const r = (this.ctcpRoutes || []).findLast((x) => x.until > now && x.verb === verb && (x.channel || x.target === this.fold(nick)));
+		if (!r) return null;
+		const buf = [...this.buffers.values()].find((b) => b.id === r.bufId);
+		if (!buf) return null;
+		const ms = verb === "PING" && arg === r.arg ? now - r.sentAt : null;
+		return { buf, ms };
+	}
 
 	/** /ns, /cs… typed in a channel or DM: that service's notices go to that window for a few seconds
 	 *  (kept open while it keeps answering, for long lists), not the status window. */

@@ -319,6 +319,7 @@ export function handleCommand(net, buf, input, opts = {}) {
 			if (!need(args.length >= 2, "Usage: /ctcp <nick> <verb> [args]")) return true;
 			if (!need(connected, notConnected())) return true;
 			conn.raw("PRIVMSG", [args[0], `\x01${args[1].toUpperCase()}${args.length > 2 ? " " + args.slice(2).join(" ") : ""}\x01`]);
+			net.expectCtcpReply(args[0], args[1].toUpperCase(), args.slice(2).join(" "), buf);
 			net.info(`Sent CTCP ${args[1].toUpperCase()} to ${args[0]} — any answer will appear here`, "info", buf);
 			return true;
 		case "register":
