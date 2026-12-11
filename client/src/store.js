@@ -131,8 +131,9 @@ export const state = reactive({
 		replyTo: null, // {bufId, msg}
 		lightbox: null,
 		lightboxAvatar: false,
-		lightboxList: [], // the images in the pane it was opened from: [{ src, href }]
+		lightboxList: [], // the images in the pane it was opened from: [{ src, href, nick }]
 		lightboxIndex: -1,
+		lightboxNick: "", // who posted the image on show ("" if no message did, e.g. a topic link)
 		toast: null,
 		updateAvailable: null, // server version, when newer than this page's code
 	},
@@ -529,12 +530,14 @@ watch(
 export function openMedia(src, href, el = null) {
 	const root = el?.closest?.(".chat-wrap") || document;
 	const els = [...root.querySelectorAll("[data-lb-src]")];
-	state.ui.lightboxList = els.map((x) => ({ src: x.dataset.lbSrc, href: x.dataset.lbHref }));
+	state.ui.lightboxList = els.map((x) => ({ src: x.dataset.lbSrc, href: x.dataset.lbHref, nick: posterOf(x) }));
 	state.ui.lightboxIndex = Math.max(0, els.indexOf(el));
 	state.ui.lightboxAvatar = false;
 	state.ui.lightboxHref = href;
+	state.ui.lightboxNick = posterOf(el);
 	state.ui.lightbox = src;
 }
+const posterOf = (el) => el?.closest?.(".msg[data-nick]")?.dataset.nick || "";
 
 /** A link that points straight at an image file (by its path's extension). */
 export function isImageUrl(url) {
@@ -553,6 +556,7 @@ export function lightboxStep(dir) {
 	if (!list.length || i < 0 || i >= list.length) return;
 	state.ui.lightboxIndex = i;
 	state.ui.lightboxHref = list[i].href;
+	state.ui.lightboxNick = list[i].nick;
 	state.ui.lightbox = list[i].src;
 }
 

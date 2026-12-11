@@ -191,6 +191,7 @@ function openUser(e) {
 <template>
 	<div
 		class="msg"
+		:data-nick="msg.nick"
 		@touchstart.passive="touchStart"
 		@touchmove.passive="touchMove"
 		@touchend="touchEnd"

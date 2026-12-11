@@ -139,9 +139,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 				<button class="lb-nav lb-next" :disabled="state.ui.lightboxIndex >= state.ui.lightboxList.length - 1" :title="$t('Next (→)')" @click.stop="lightboxStep(1)"><Icon name="chevron-right" :size="30" /></button>
 				<div class="lb-count">{{ state.ui.lightboxIndex + 1 }} / {{ state.ui.lightboxList.length }}</div>
 			</template>
-			<div class="lb-bar">
-				<button class="btn sm" @click.stop="downloadMedia(state.ui.lightbox, (!state.ui.lightboxAvatar && state.ui.lightboxHref) || state.ui.lightbox)"><Icon name="download" :size="14" /> {{ $t("Download") }}</button>
-				<a class="btn sm" :href="(!state.ui.lightboxAvatar && state.ui.lightboxHref) || state.ui.lightbox" target="_blank" rel="noopener" @click.stop>{{ $t("Open original") }}</a>
+			<div class="lb-top">
+				<div v-if="!state.ui.lightboxAvatar" class="lb-head" @click.stop>
+					<b v-if="state.ui.lightboxNick" class="lb-who">{{ state.ui.lightboxNick }}</b>
+					<a class="lb-link" :href="state.ui.lightboxHref || state.ui.lightbox" :title="state.ui.lightboxHref || state.ui.lightbox" target="_blank" rel="noopener noreferrer">{{ state.ui.lightboxHref || state.ui.lightbox }}</a>
+				</div>
+				<div class="lb-bar">
+					<button class="btn sm" @click.stop="downloadMedia(state.ui.lightbox, (!state.ui.lightboxAvatar && state.ui.lightboxHref) || state.ui.lightbox)"><Icon name="download" :size="14" /> {{ $t("Download") }}</button>
+					<a class="btn sm" :href="(!state.ui.lightboxAvatar && state.ui.lightboxHref) || state.ui.lightbox" target="_blank" rel="noopener" @click.stop>{{ $t("Open original") }}</a>
+				</div>
 			</div>
 		</div>
 		<div v-if="state.ui.toast" class="toast" :class="state.ui.toast.kind">{{ state.ui.toast.text }}</div>
