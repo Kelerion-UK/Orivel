@@ -954,5 +954,16 @@
  "What's new": "新機能",
  "Orivel {version} is available for this server.": "このサーバー向けに Orivel {version} が利用できます。",
  "Details": "詳細",
- "Dismiss": "閉じる"
+ "Dismiss": "閉じる",
+ "Your message history can be encrypted with a key only you can open.": "メッセージ履歴を、あなただけが開ける鍵で暗号化できます。",
+ "Your message history is locked.": "メッセージ履歴はロックされています。",
+ "Set it up": "設定する",
+ "Unlock": "ロック解除",
+ "Your Orivel password": "Orivel のパスワード",
+ "Not now": "後で",
+ "If you forget your password, and no signed-in browser is left, the history cannot be recovered.": "パスワードを忘れ、サインイン中のブラウザーも残っていない場合、履歴は復元できません。",
+ "That password doesn't unlock your history": "そのパスワードでは履歴を開けません",
+ "Your history is locked: enter your password first": "履歴はロックされています。先にパスワードを入力してください",
+ "Too many attempts, try again later": "試行回数が多すぎます。しばらくしてからやり直してください",
+ "Wrong password": "パスワードが違います"
 }

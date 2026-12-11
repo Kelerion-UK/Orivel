@@ -954,5 +954,16 @@
  "What's new": "Novidades",
  "Orivel {version} is available for this server.": "Orivel {version} está disponível para este servidor.",
  "Details": "Detalhes",
- "Dismiss": "Dispensar"
+ "Dismiss": "Dispensar",
+ "Your message history can be encrypted with a key only you can open.": "Seu histórico de mensagens pode ser criptografado com uma chave que só você abre.",
+ "Your message history is locked.": "Seu histórico de mensagens está bloqueado.",
+ "Set it up": "Configurar",
+ "Unlock": "Desbloquear",
+ "Your Orivel password": "Sua senha do Orivel",
+ "Not now": "Agora não",
+ "If you forget your password, and no signed-in browser is left, the history cannot be recovered.": "Se você esquecer a senha e não restar nenhum navegador conectado, o histórico não poderá ser recuperado.",
+ "That password doesn't unlock your history": "Essa senha não desbloqueia seu histórico",
+ "Your history is locked: enter your password first": "Seu histórico está bloqueado: digite sua senha primeiro",
+ "Too many attempts, try again later": "Muitas tentativas, tente novamente mais tarde",
+ "Wrong password": "Senha incorreta"
 }

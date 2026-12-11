@@ -17,6 +17,7 @@ import { TextLogWriter } from "./textlog.js";
 import { rateOk, safeFetch, deviceLabel, setFetchName } from "./util.js";
 import { HOT_ABI } from "./abi.js";
 import { readUpdateStatus, compareVersions } from "./updater.js";
+import { HistoryCrypto, historyMode, loadServerKey, deviceKey } from "./history-crypto.js";
 import { GuestSession, guestConfig, ipBucket, ipSite, makeGuestNick } from "./guest.js";
 import { Transcriber, sttReady } from "./transcribe.js";
 import { callsConfig, callsReady } from "./calls.js";
@@ -85,6 +86,7 @@ export class OrivelServer {
 		this.uploadsDir = path.join(this.home, "uploads");
 		fs.mkdirSync(this.uploadsDir, { recursive: true });
 		this.store = new MessageStore(path.join(this.home, "messages.sqlite"));
+		this.setupHistoryCrypto();
 		this.store.buildIndexes(); // at start only, before IRC connects (a hot update never does this)
 		this.sessions = new Map(); // username -> UserSession
 		this.peerDelete = peerDelete;
@@ -98,11 +100,110 @@ export class OrivelServer {
 		this.setupTextLogs();
 	}
 
+	/**
+	 * History encryption: config "history": { "encrypt": "off" | "server" | "account", "keyFile": "history.key" }.
+	 * Off by default. Read at start only: a change needs a restart. The server key file is made the first time
+	 * encryption is turned on, and kept when it's turned off again (to read, and convert back, what it encrypted).
+	 */
+	setupHistoryCrypto() {
+		const mode = historyMode(this.config);
+		const asked = this.config.history?.encrypt;
+		// A typo must not quietly mean "store everything unencrypted"
+		if (asked !== undefined && asked !== false && asked !== mode) throw new Error(`config history.encrypt: "${asked}" isn't "off", "server" or "account"`);
+		const file = path.resolve(this.home, this.config.history?.keyFile || "history.key");
+		let serverKey = null;
+		try {
+			const existed = fs.existsSync(file);
+			serverKey = loadServerKey(file, { create: mode !== "off" });
+			if (serverKey && !existed) console.log(`[history] created ${file}. Keep a copy somewhere safe and apart from your backups: without it the encrypted history can't be read.`);
+		} catch (e) {
+			if (mode !== "off") throw new Error(`history key: ${e.message} (history.encrypt is on, so Orivel won't store history unencrypted)`);
+			console.error(`[history] history key: ${e.message}`);
+		}
+		if (mode === "off" && !serverKey && !this.store.hasEncrypted()) return (this.historyCrypto = null);
+		this.historyCrypto = new HistoryCrypto({ mode, serverKey });
+		this.store.setCrypto(this.historyCrypto);
+		if (mode !== "off") console.log(`[history] message history is encrypted (${mode === "account" ? "a key per account" : "server key"})`);
+	}
+
+	/**
+	 * Bring stored rows to the current encryption setting, a slice at a time from row id `from`, so IRC and
+	 * browsers carry on. Runs at start (everything), then for new imports and for an account that unlocks.
+	 */
+	historyConvertSoon(from = 0) {
+		if (!this.historyCrypto || this.closing) return;
+		this.historyWant = Math.min(this.historyWant ?? Infinity, from);
+		if (this.historyConverting) return;
+		this.historyConverting = true;
+		let cursor = this.historyWant;
+		let started = cursor;
+		let total = 0;
+		let left = 0;
+		this.historyWant = Infinity;
+		const step = () => {
+			if (this.closing) return (this.historyConverting = false);
+			let r;
+			try {
+				r = this.store.convertSlice(cursor);
+			} catch (e) {
+				this.historyConverting = false;
+				return console.error(`[history] converting stored messages: ${e.message}`);
+			}
+			total += r.changed;
+			left += r.left;
+			cursor = r.next;
+			// Someone unlocked meanwhile and needs rows we've already passed
+			if (this.historyWant < cursor) {
+				cursor = this.historyWant;
+				started = Math.min(started, cursor);
+				this.historyWant = Infinity;
+				left = 0;
+			}
+			if (!r.done) return (this.historyTimer = setTimeout(step, 10)).unref?.();
+			this.historyConverting = false;
+			this.historyConvertedTo = r.next;
+			const hc = this.historyCrypto;
+			if (!left) {
+				for (const u of hc.accounts.keys()) {
+					const t = this.store.todo(u);
+					if (t !== null && hc.unlocked(u) && t >= started) this.store.clearTodo(u);
+				}
+				if (hc.mode === "off" && started === 0) this.store.clearEncryptedMark();
+			}
+			if (total) this.historyConverted(total);
+			if (this.historyWant !== Infinity) this.historyConvertSoon(this.historyWant);
+		};
+		(this.historyTimer = setTimeout(step, 50)).unref?.();
+	}
+
+	historyConverted(total) {
+		console.log(`[history] ${total} stored message${total === 1 ? "" : "s"} converted to the current encryption setting`);
+		if (this.historyCrypto.mode === "off") return;
+		// Earlier unencrypted copies can linger in free space of the file until it's rewritten
+		let size = Infinity;
+		try {
+			size = fs.statSync(path.join(this.home, "messages.sqlite")).size;
+		} catch {}
+		if (size < 200 * 1048576) {
+			try {
+				this.store.compact();
+			} catch (e) {
+				console.error(`[history] compacting: ${e.message}`);
+			}
+		} else console.log('[history] to remove leftover unencrypted copies from this large database, stop Orivel and run "sudo orivel history compact"');
+	}
+
 	/** Plain-text logs (in addition to SQLite). Configured by "logs": { "text": true, "dir": "logs" }. */
 	setupTextLogs() {
 		const cfg = this.config.logs || {};
 		const dir = path.resolve(this.home, cfg.dir || "logs");
-		if (cfg.text === false) {
+		// Plain-text logs would undo encrypted history: they stay off while it's on
+		const encrypted = !!this.historyCrypto && this.historyCrypto.mode !== "off";
+		if (encrypted && cfg.text !== false && !this.textlogOffNoted) {
+			this.textlogOffNoted = true;
+			console.log("[history] text logs are off while history is encrypted (logs already written are left as they are)");
+		}
+		if (cfg.text === false || encrypted) {
 			this.textlog?.stop();
 			this.textlog = null;
 		} else if (!this.textlog || this.textlog.root !== dir) {
@@ -129,6 +230,7 @@ export class OrivelServer {
 			lastHotLoad: this.lastHotLoad || null,
 			security: this.security ? { ok: this.security.ok, at: this.security.at, findings: this.security.findings.filter((f) => f.severity !== "info") } : null,
 			update: this.updateInfo(),
+			history: this.historyCrypto ? { mode: this.historyCrypto.mode, keyFile: this.historyCrypto.server?.file || null, converting: !!this.historyConverting, unlocked: [...this.historyCrypto.accounts.keys()].filter((u) => this.historyCrypto.unlocked(u)).length, accounts: this.historyCrypto.accounts.size } : null,
 			uptime: Math.round((Date.now() - this.startedAt) / 1000),
 			listen: this.http?.address(),
 			home: this.home,
@@ -226,9 +328,11 @@ export class OrivelServer {
 		s.data.password = passwordHash;
 		if (!keepSessions) {
 			s.data.tokens = [];
+			s.pruneDeviceWraps?.();
 			s.kickSockets("password changed");
 		}
 		s.save();
+		if (s.data.historyKey) console.log(`[history] ${name}'s own history key still opens only with their previous password${keepSessions ? " or a browser that's still signed in" : ""}; the new one is added the first time it's unlocked.`);
 		console.log(`[admin] password changed for ${name}${keepSessions ? "" : " (all sessions signed out)"}`);
 	}
 
@@ -237,6 +341,7 @@ export class OrivelServer {
 		if (!s) throw new Error(`No such user ${name}`);
 		const n = (s.data.tokens || []).length;
 		s.data.tokens = [];
+		s.pruneDeviceWraps?.();
 		s.kickSockets("signed out by admin");
 		s.save();
 		return n;
@@ -314,6 +419,7 @@ export class OrivelServer {
 			}
 		}
 		this.imgCache.clear();
+		if (historyMode(this.config) !== (this.historyCrypto?.mode || "off")) report.warnings.push("'history.encrypt' changed — restart the service to apply it");
 		// Re-apply text log settings and reopen log files (friendly to logrotate).
 		this.textlog?.closeAll();
 		this.setupTextLogs();
@@ -490,7 +596,7 @@ export class OrivelServer {
 		if (!token) return null;
 		const th = hashToken(token);
 		for (const s of this.sessions.values()) {
-			if ((s.data.tokens || []).some((t) => t.hash === th)) return { session: s, tokenHash: th };
+			if ((s.data.tokens || []).some((t) => t.hash === th)) return { session: s, tokenHash: th, token };
 		}
 		return null;
 	}
@@ -579,7 +685,7 @@ export class OrivelServer {
 		if (!s || !verifyPassword(body.password || "", s.data.password)) return json(res, 401, { error: "Invalid username or password" });
 		const second = secondFactor(this, s, body.code);
 		if (second) return json(res, second.status, second.body);
-		this.signIn(req, res, s);
+		await this.signIn(req, res, s, { password: String(body.password || "") });
 	}
 
 	async apiPasskey(req, res, p) {
@@ -598,18 +704,27 @@ export class OrivelServer {
 		} catch (e) {
 			return json(res, 401, { error: e.message });
 		}
-		this.signIn(req, res, session);
+		await this.signIn(req, res, session);
 	}
 
 	/** Start a browser sign-in for a user who has just proved who they are. */
-	signIn(req, res, s) {
+	async signIn(req, res, s, { password = null } = {}) {
 		const ip = this.clientIp(req);
 		const token = newToken();
 		s.data.tokens = [
 			...(s.data.tokens || []).slice(-19),
 			{ hash: hashToken(token), created: Date.now(), agent: String(req.headers["user-agent"] || "").slice(0, 200), ip },
 		];
+		s.pruneDeviceWraps?.();
 		s.save();
+		// Encrypted history: the password creates or unlocks this account's key, and this browser gets a copy
+		if (password && this.historyCrypto) {
+			try {
+				await s.historyWithPassword(password, { kek: deviceKey(token, s.username), tokenHash: hashToken(token) });
+			} catch (e) {
+				console.error(`[history] ${s.username}: ${e.message}`);
+			}
+		}
 		const secure = req.socket.encrypted || req.headers["x-forwarded-proto"] === "https";
 		res.setHeader(
 			"Set-Cookie",
@@ -1186,6 +1301,9 @@ export class OrivelServer {
 		const prune = () => this.config.history?.maxAgeDays && this.store.prune(this.config.history.maxAgeDays);
 		prune();
 		setInterval(prune, 6 * 3600_000).unref();
+		// Encrypted history: convert what's stored now, and later anything imported unencrypted meanwhile
+		this.historyConvertSoon();
+		setInterval(() => this.historyCrypto?.mode && this.historyCrypto.mode !== "off" && this.historyConvertSoon(this.historyConvertedTo || 0), 10 * 60_000).unref();
 		return this.http.address();
 	}
 
@@ -1255,6 +1373,7 @@ export class OrivelServer {
 
 	/** After a hot update: functions stored on the instance must point at the new code. */
 	hotUpgrade() {
+		this.historyCrypto ??= null; // encryption is only ever turned on by a (re)start
 		this.peerDelete = peerDelete;
 		this.peerEdit = peerEdit;
 		this.peerMetadata = peerMetadata;
@@ -1305,6 +1424,8 @@ export class OrivelServer {
 		this.wss.handleUpgrade(req, socket, head, (ws) => {
 			ws.ua = deviceLabel(req.headers["user-agent"]); // for log lines, e.g. "Chrome on Android"
 			ws.tokenHash = auth.tokenHash; // which sign-in this window uses (Settings → Signed-in devices)
+			// This browser's copy of the history key opens with a key only its cookie can give (never stored)
+			ws.historyKek = auth.token && !auth.guest ? deviceKey(auth.token, auth.session.username) : null;
 			ws.origin = req.headers.origin || ""; // passkeys are tied to the address you're using
 			const ip = this.clientIp(req);
 			if (auth.tokenHash) auth.session.tokenUsed?.(auth.tokenHash, ip, req.headers["user-agent"]);
@@ -1338,6 +1459,8 @@ export class OrivelServer {
 	}
 
 	async close() {
+		this.closing = true;
+		clearTimeout(this.historyTimer);
 		stopControl(this);
 		for (const g of [...(this.guests?.values() || [])]) this.endGuest(g);
 		await new Promise((r) => (this.guestHttp ? this.guestHttp.close(r) : r()));

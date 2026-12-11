@@ -6,6 +6,7 @@ import { StringDecoder } from "node:string_decoder";
 import { DatabaseSync } from "node:sqlite";
 import { formatLine, fileNameFor, assignFolder, cleanName } from "./textlog.js";
 import { globToRegExp } from "./util.js";
+import { HistoryCrypto, loadServerKey, rowAad } from "./history-crypto.js";
 
 /**
  * o: { home, user, out, intoLogs, networks:[glob], only:[glob], skip:[glob], since, until, format: "text"|"jsonl", privs, log }
@@ -20,6 +21,18 @@ export function exportLogs(o) {
 	const nets = (user.networks || []).map((c) => ({ config: c }));
 	const db = new DatabaseSync(path.join(o.home, "messages.sqlite"), { readOnly: true });
 	db.exec("PRAGMA busy_timeout = 10000");
+	// Encrypted history: server-key rows can be exported (with the key file); an account's own can't, by design
+	const encrypted = db.prepare("PRAGMA table_info(messages)").all().some((c) => c.name === "enc");
+	let hc = null;
+	if (encrypted) {
+		let keyFile = "history.key";
+		try {
+			keyFile = JSON.parse(fs.readFileSync(path.join(o.home, "config.json"), "utf8")).history?.keyFile || keyFile;
+		} catch {}
+		const key = loadServerKey(path.resolve(o.home, keyFile));
+		if (key) hc = new HistoryCrypto({ mode: "server", serverKey: key });
+	}
+	let unreadable = 0;
 	const res = (l) => (l || []).map((p) => globToRegExp(p));
 	const netRes = res(o.networks);
 	const onlyRes = res(o.only);
@@ -50,10 +63,16 @@ export function exportLogs(o) {
 			const tmp = file + ".tmp-export";
 			let fd;
 			let n = 0;
-			const stmt = db.prepare("SELECT data FROM messages WHERE uid = ? AND net = ? AND buf = ? AND time >= ? AND time < ? AND type != 'hidden' ORDER BY time, id");
+			const stmt = db.prepare(`SELECT data, mid${encrypted ? ", enc" : ""} FROM messages WHERE uid = ? AND net = ? AND buf = ? AND time >= ? AND time < ? AND type != 'hidden' ORDER BY time, id`);
 			const fromDb = (function* () {
 				for (const row of stmt.iterate(o.user, c.id, buf, since, until)) {
-					const m = JSON.parse(row.data);
+					let plain = row.data;
+					if (row.enc) plain = row.enc === 1 && hc ? hc.openRow(o.user, rowAad(o.user, c.id, row.mid), row.data) : null;
+					if (plain == null) {
+						unreadable++;
+						continue;
+					}
+					const m = JSON.parse(plain);
 					yield o.format === "jsonl" ? JSON.stringify(m) + "\n" : formatLine(m);
 				}
 			})();
@@ -91,6 +110,7 @@ export function exportLogs(o) {
 		fs.writeFileSync(tmp, JSON.stringify(user, null, "\t"), { mode: 0o600 });
 		fs.renameSync(tmp, userFile);
 	}
+	if (unreadable) log(`${unreadable} message${unreadable === 1 ? " is" : "s are"} encrypted with this account's own key (or a missing server key) and can't be exported.`);
 	return totals;
 }
 

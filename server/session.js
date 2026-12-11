@@ -9,6 +9,8 @@ import { handleCommand, COMMANDS } from "./commands.js";
 import { debounce, rateOk, deviceLabel } from "./util.js";
 import { callsReady, iceFor, relaySignal } from "./calls.js";
 import { assignFolder, cleanName } from "./textlog.js";
+import * as HX from "./history-crypto.js";
+import { verifyPassword } from "./auth.js";
 
 /** The "allowed to call me" list: { net: network id, nick } pairs, no duplicates, capped. */
 export function normalizeCallAllow(input) {
@@ -53,6 +55,9 @@ const INITIAL_MESSAGES = 80;
 // line, {"b": "<window id>", "t": "<text>"}. Lines from before 1.4.40 are plain JSON strings: they
 // load with no window (b: null), so ↑ doesn't bring them back anywhere, but Clear still removes them.
 const HISTORY_MAX = 3000; // in all windows together
+// Encrypted history ("account" mode): how long the key stays in memory after the last window closes
+const HISTORY_LOCK_GRACE_MS = 2 * 60_000;
+const SIDE = ["saved", "drafts"];
 // Never kept: lines that carry passwords
 // NickServ commands that take a password (Anope and Atheme). Other NickServ lines (INFO, GLIST, ALIST,
 // STATUS…) are kept, so ↑ works for them; AuthServ and Q are dropped entirely.
@@ -131,6 +136,7 @@ export class UserSession {
 		this.networks = new Map();
 		const data = file ? JSON.parse(fs.readFileSync(file, "utf8")) : opts.data;
 		this.data = data;
+		this.openSideData();
 		this.settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
 		this.migrateSettings();
 		// Settings from before highlight rules: the old comma-separated words become whole-word rules
@@ -168,7 +174,7 @@ export class UserSession {
 		};
 		this.data = data;
 		const tmp = this.file + ".tmp";
-		fs.writeFileSync(tmp, JSON.stringify(data, null, "\t"), { mode: 0o600 });
+		fs.writeFileSync(tmp, JSON.stringify(this.sealSideData(data), null, "\t"), { mode: 0o600 });
 		fs.renameSync(tmp, this.file);
 		this.savedMtime = fs.statSync(this.file).mtimeMs;
 	}
@@ -195,6 +201,7 @@ export class UserSession {
 
 	/** After a hot update: apply migrations to sessions that were already loaded. */
 	hotUpgrade() {
+		this.sealedSide ??= {};
 		this.migrateSettings();
 		// History from before per-window history (plain strings): no window
 		if (this.inputHistory?.some((h) => typeof h === "string")) this.inputHistory = this.inputHistory.map(historyEntry);
@@ -224,6 +231,182 @@ export class UserSession {
 		}
 	}
 
+	// ---------- encrypted history (history-crypto.js) ----------
+	// Besides the message database, a user's saved messages, drafts and typed-line history hold message text:
+	// with encryption on they're sealed the same way (in memory they stay plain). If they can't be opened (an
+	// account key that isn't unlocked), they're kept sealed and untouched until it is.
+
+	openSide(name, sealed) {
+		const hc = this.server.historyCrypto;
+		if (!hc) return null;
+		try {
+			return hc.openRow(this.username, `${this.username}\0side\0${name}`, sealed);
+		} catch {
+			return null;
+		}
+	}
+	sealSide(name, plain) {
+		const hc = this.server.historyCrypto;
+		if (!hc || hc.mode === "off" || this.guest || !this.file) return plain;
+		return hc.sealRow(this.username, `${this.username}\0side\0${name}`, plain).data;
+	}
+	openSideData() {
+		this.server.historyCrypto?.setAccount(this.username, this.data.historyKey);
+		this.sealedSide = {};
+		this.sideLocked = false;
+		for (const name of SIDE) {
+			const v = this.data[name];
+			if (typeof v !== "string") continue;
+			const plain = this.openSide(name, v);
+			if (plain == null) {
+				this.sideLocked = true;
+				this.sealedSide[name] = v;
+				this.data[name] = name === "saved" ? [] : {};
+			} else this.data[name] = JSON.parse(plain);
+		}
+	}
+	sealSideData(data) {
+		const out = { ...data };
+		for (const name of SIDE) {
+			if (this.sealedSide?.[name] !== undefined) out[name] = this.sealedSide[name];
+			else if (out[name] && Object.keys(out[name]).length) {
+				const sealed = this.sealSide(name, JSON.stringify(out[name]));
+				if (sealed !== JSON.stringify(out[name])) out[name] = sealed;
+			}
+		}
+		return out;
+	}
+
+	/** null, "enrol" (account mode, no key yet: the password creates one) or "locked" (the key isn't unlocked). */
+	historyLockState() {
+		const hc = this.server.historyCrypto;
+		if (!hc || !this.file) return null;
+		const rec = this.data.historyKey;
+		if (hc.mode === "account" && !rec) return "enrol";
+		if (rec && !hc.unlocked(this.username) && (hc.mode === "account" || this.sideLocked || this.inputLocked || this.store.hasEncrypted?.())) return "locked";
+		return null;
+	}
+
+	/** A window connected: its sign-in may unlock the history key, or get its own copy of an unlocked one. */
+	historyDevice(ws) {
+		const hc = this.server.historyCrypto;
+		const rec = this.data.historyKey;
+		if (!hc || !rec || !ws.historyKek || !ws.tokenHash) return;
+		if (!hc.unlocked(this.username)) {
+			const priv = HX.unwrapWithDevice(rec, this.username, ws.historyKek, ws.tokenHash);
+			if (priv && HX.matches(rec, priv)) this.historyUnlocked(priv);
+		} else if (!rec.devices?.[ws.tokenHash]) {
+			HX.addDeviceWrap(rec, this.username, hc.account(this.username).priv, ws.historyKek, ws.tokenHash);
+			this.save();
+		}
+	}
+
+	/**
+	 * The password was given (sign-in, or the unlock prompt): create the key (account mode, first time),
+	 * or unlock it with this or an earlier password, and give this browser its own copy.
+	 */
+	async historyWithPassword(password, { kek = null, tokenHash = null } = {}) {
+		const hc = this.server.historyCrypto;
+		if (!hc || !this.file) return { ok: true };
+		const uid = this.username;
+		let rec = this.data.historyKey;
+		if (!rec) {
+			if (hc.mode !== "account") return { ok: true };
+			// A key made from a mistyped password could never be opened again
+			if (!verifyPassword(password, this.data.password)) return { ok: false, error: "Wrong password" };
+			const { rec: r, priv } = await HX.enrol(uid, password, kek, tokenHash);
+			this.data.historyKey = r;
+			hc.setAccount(uid, r);
+			this.store.noteTodo(uid, 0); // everything stored so far gets this key
+			this.save();
+			this.historyUnlocked(priv);
+			console.log(`[history] ${uid}: history key created`);
+			return { ok: true, enrolled: true };
+		}
+		const mem = hc.account(uid)?.priv;
+		const found = await HX.unwrapWithPassword(rec, uid, password);
+		const priv = mem || found?.priv;
+		if (!priv || !HX.matches(rec, priv)) return { ok: false, error: "That password doesn't unlock your history" };
+		// The current password must always open it (after an admin reset only an earlier one might)
+		if (found?.index !== 0 && verifyPassword(password, this.data.password)) await HX.addPasswordWrap(rec, uid, priv, password, { keepOld: true });
+		if (kek && tokenHash) HX.addDeviceWrap(rec, uid, priv, kek, tokenHash);
+		this.pruneDeviceWraps();
+		this.save();
+		if (!mem) this.historyUnlocked(priv);
+		return { ok: true };
+	}
+
+	async historyUnlockWithPassword(password, ws) {
+		const now = Date.now();
+		this.unlockTries = (this.unlockTries || []).filter((t) => now - t < 10 * 60_000);
+		if (this.unlockTries.length >= 10) return { ok: false, error: "Too many attempts, try again later" };
+		this.unlockTries.push(now);
+		return this.historyWithPassword(password, { kek: ws.historyKek, tokenHash: ws.tokenHash });
+	}
+
+	historyUnlocked(priv) {
+		const hc = this.server.historyCrypto;
+		hc.unlock(this.username, priv);
+		clearTimeout(this.historyLockTimer);
+		if (this.sideLocked) {
+			const now = { saved: this.data.saved, drafts: this.data.drafts };
+			const sealed = this.sealedSide;
+			this.sealedSide = {};
+			this.sideLocked = false;
+			for (const name of SIDE) {
+				if (sealed[name] === undefined) continue;
+				const plain = this.openSide(name, sealed[name]);
+				if (plain == null) continue;
+				const old = JSON.parse(plain);
+				this.data[name] = name === "drafts" ? { ...old, ...(now.drafts || {}) } : old;
+			}
+			this.save();
+		}
+		if (this.inputLocked) this.inputHistory = this.loadHistory();
+		// Reactions, edits and deletions that arrived for messages we couldn't read
+		for (const { net, op } of this.store.takeOps?.(this.username) || []) this.networks.get(net)?.replayHistoryOp(op);
+		const todo = this.store.todo?.(this.username);
+		if (todo !== null && todo !== undefined) this.server.historyConvertSoon?.(todo);
+	}
+
+	/** Forget the key (the last window closed a while ago), and what was decrypted with it. */
+	historyLock() {
+		const hc = this.server.historyCrypto;
+		if (this.sockets.size || !hc?.unlocked(this.username)) return;
+		if (hc.mode === "account" && this.file) {
+			this.save(); // sealed while the key is still here
+			for (const name of SIDE) {
+				const v = this.data[name];
+				if (v && Object.keys(v).length) this.sealedSide[name] = this.sealSide(name, JSON.stringify(v));
+				this.data[name] = name === "saved" ? [] : {};
+			}
+			this.sideLocked = Object.keys(this.sealedSide).length > 0;
+			this.inputHistory = [];
+			this.inputLocked = true;
+		}
+		hc.lock(this.username);
+	}
+
+	/** Browsers that are no longer signed in lose their copy of the history key. */
+	pruneDeviceWraps() {
+		const rec = this.data.historyKey;
+		if (!rec?.devices) return;
+		const live = new Set((this.data.tokens || []).map((t) => t.hash));
+		for (const h of Object.keys(rec.devices)) if (!live.has(h)) delete rec.devices[h];
+	}
+
+	/** The user changed their password (they gave the old one): re-wrap the key with the new one only. */
+	async historyPasswordChanged(oldPassword, newPassword) {
+		const rec = this.data.historyKey;
+		const hc = this.server.historyCrypto;
+		if (!rec || !hc) return;
+		const priv = hc.account(this.username)?.priv || (await HX.unwrapWithPassword(rec, this.username, oldPassword))?.priv;
+		if (!priv) return console.error(`[history] ${this.username}: password changed but the history key couldn't be re-wrapped`);
+		await HX.addPasswordWrap(rec, this.username, priv, newPassword);
+		this.pruneDeviceWraps();
+		this.save();
+	}
+
 	/** Unsent text, kept so it follows you between devices. Never anything carrying a password. */
 	setDraft(ws, m) {
 		const bufId = String(m.bufId || "").slice(0, 200);
@@ -235,13 +418,15 @@ export class UserSession {
 		if (keep) drafts[bufId] = text;
 		const ids = Object.keys(drafts);
 		for (const id of ids.slice(0, Math.max(0, ids.length - (this.guest ? 20 : 100)))) delete drafts[id];
-		this.saveSoon();
+		if (!this.sideLocked) this.saveSoon(); // locked: the saved drafts can't be read, so don't overwrite them
 		for (const other of this.sockets) if (other !== ws && other.readyState === 1) other.send(JSON.stringify({ t: "draft", bufId, text: keep ? text : "" }));
 	}
 
 	attach(ws, ip) {
 		const wasEmpty = this.sockets.size === 0;
 		this.sockets.add(ws);
+		clearTimeout(this.historyLockTimer);
+		this.historyDevice(ws);
 		this.lastIp = ip;
 		ws.rawNets = new Set();
 		if (wasEmpty && this.settings.autoAway) {
@@ -297,6 +482,13 @@ export class UserSession {
 
 	detach(ws) {
 		this.sockets.delete(ws);
+		// The last window closed: forget the history key (after a moment, so a reload doesn't need it again)
+		if (this.sockets.size === 0 && this.server.historyCrypto?.unlocked(this.username)) {
+			clearTimeout(this.historyLockTimer);
+			const grace = Number(this.server.config.history?.lockAfterSeconds);
+			this.historyLockTimer = setTimeout(() => this.historyLock(), Number.isFinite(grace) && grace >= 0 ? grace * 1000 : HISTORY_LOCK_GRACE_MS);
+			this.historyLockTimer.unref?.();
+		}
 		if (this.sockets.size === 0 && this.settings.autoAway) {
 			for (const n of this.networks.values()) if (n.conn?.registered) n.conn.raw("AWAY", [this.settings.awayMessage || "Away"]);
 		}
@@ -341,6 +533,7 @@ export class UserSession {
 		if (!gone.size) return 0;
 		const before = (this.data.tokens || []).length;
 		this.data.tokens = (this.data.tokens || []).filter((t) => !gone.has(t.hash));
+		this.pruneDeviceWraps();
 		const pushBefore = (this.data.push || []).length;
 		this.data.push = (this.data.push || []).filter((x) => !gone.has(x.token));
 		this.save();
@@ -503,13 +696,16 @@ export class UserSession {
 		try {
 			const lines = fs.readFileSync(this.historyFile, "utf8").split("\n").filter(Boolean);
 			const out = [];
+			this.inputLocked = false;
 			for (const l of lines.slice(-HISTORY_MAX)) {
 				try {
-					out.push(historyEntry(JSON.parse(l)));
+					const plain = HX.isSealed(l) ? this.openSide("input", l) : l; // older files: JSON strings or objects
+					if (plain == null) this.inputLocked = true;
+					else out.push(historyEntry(JSON.parse(plain)));
 				} catch {}
 			}
-			// Keep the file from growing forever
-			if (lines.length > HISTORY_MAX * 1.5) this.rewriteHistory(out);
+			// Keep the file from growing forever (never while some of it can't be read: it would be lost)
+			if (lines.length > HISTORY_MAX * 1.5 && !this.inputLocked) this.rewriteHistory(out);
 			return out;
 		} catch {
 			return [];
@@ -518,7 +714,7 @@ export class UserSession {
 
 	rewriteHistory(list) {
 		const tmp = this.historyFile + ".tmp";
-		fs.writeFileSync(tmp, list.map((l) => JSON.stringify(l)).join("\n") + (list.length ? "\n" : ""), { mode: 0o600 });
+		fs.writeFileSync(tmp, list.map((l) => this.sealSide("input", JSON.stringify(l))).join("\n") + (list.length ? "\n" : ""), { mode: 0o600 });
 		fs.renameSync(tmp, this.historyFile);
 	}
 
@@ -534,7 +730,7 @@ export class UserSession {
 		this.inputHistory.push(entry);
 		if (this.inputHistory.length > HISTORY_MAX) this.inputHistory.splice(0, this.inputHistory.length - HISTORY_MAX);
 		try {
-			fs.appendFileSync(this.historyFile, JSON.stringify(entry) + "\n", { mode: 0o600 });
+			if (this.historyFile) fs.appendFileSync(this.historyFile, this.sealSide("input", JSON.stringify(entry)) + "\n", { mode: 0o600 });
 		} catch {}
 		return entry;
 	}
@@ -580,6 +776,7 @@ export class UserSession {
 			drafts: Object.fromEntries(Object.entries(this.data.drafts || {})),
 			pushDevices: this.pushDeviceList(),
 			server: { ...this.server.publicInfo(), layouts: (this.layoutsSent = this.layoutsAllowed()), ...this.releaseNotice() },
+			historyLock: this.guest ? null : this.historyLockState(),
 		};
 	}
 
@@ -707,7 +904,7 @@ export class UserSession {
 				this.pushDevicesChanged();
 				return reply({ ok: true, devices: this.data.push.length });
 			case "account":
-				return reply(accountMessage(this, ws, m));
+				return reply(await accountMessage(this, ws, m));
 			case "sessions":
 				return reply({ ok: true, list: this.sessionList(ws.tokenHash) });
 			case "session-signout": {
@@ -725,6 +922,11 @@ export class UserSession {
 			}
 			case "draft":
 				return this.setDraft(ws, m);
+			case "history-unlock": {
+				if (this.guest) return;
+				const r = await this.historyUnlockWithPassword(String(m.password || ""), ws);
+				return reply(r);
+			}
 			case "history-clear":
 				this.inputHistory = [];
 				try {
@@ -983,10 +1185,11 @@ export class UserSession {
 
 	/** Keep (or drop) a copy of a message you want to find again. The copy is taken from your own history. */
 	saveMessage(net, buf, msgid, on) {
+		if (this.sideLocked) return { ok: false, error: "Your history is locked: enter your password first" };
 		const list = (this.data.saved || []).filter((x) => !(x.net === net.id && x.msg.id === msgid));
 		if (on) {
 			const found = this.store.get(this.username, net.id, msgid);
-			if (!found || found.msg.type === "hidden" || found.msg.redacted) return { ok: false, error: "That message can't be saved" };
+			if (!found || found.locked || found.msg.type === "hidden" || found.msg.redacted) return { ok: false, error: "That message can't be saved" };
 			list.push({ net: net.id, buf: buf.key, msg: found.msg });
 		}
 		this.data.saved = list.slice(-500);
@@ -1000,7 +1203,7 @@ export class UserSession {
 			const now = this.store.get(this.username, x.net, x.msg.id)?.msg;
 			return !now || (now.type !== "hidden" && !now.redacted);
 		});
-		if (kept.length !== (this.data.saved || []).length) {
+		if (kept.length !== (this.data.saved || []).length && !this.sideLocked) {
 			this.data.saved = kept;
 			this.save();
 		}

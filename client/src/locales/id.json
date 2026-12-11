@@ -954,5 +954,16 @@
  "What's new": "Yang baru",
  "Orivel {version} is available for this server.": "Orivel {version} tersedia untuk server ini.",
  "Details": "Detail",
- "Dismiss": "Tutup"
+ "Dismiss": "Tutup",
+ "Your message history can be encrypted with a key only you can open.": "Riwayat pesan Anda dapat dienkripsi dengan kunci yang hanya bisa Anda buka.",
+ "Your message history is locked.": "Riwayat pesan Anda terkunci.",
+ "Set it up": "Siapkan",
+ "Unlock": "Buka kunci",
+ "Your Orivel password": "Kata sandi Orivel Anda",
+ "Not now": "Nanti saja",
+ "If you forget your password, and no signed-in browser is left, the history cannot be recovered.": "Jika Anda lupa kata sandi dan tidak ada browser yang masih masuk, riwayat tidak bisa dipulihkan.",
+ "That password doesn't unlock your history": "Kata sandi itu tidak membuka riwayat Anda",
+ "Your history is locked: enter your password first": "Riwayat Anda terkunci: masukkan kata sandi dulu",
+ "Too many attempts, try again later": "Terlalu banyak percobaan, coba lagi nanti",
+ "Wrong password": "Kata sandi salah"
 }

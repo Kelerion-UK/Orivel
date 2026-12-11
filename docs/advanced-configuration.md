@@ -118,6 +118,47 @@ How guest chat works, and how to set up WEBIRC for it, is in [Guest web chat](ad
 | `push.allowPrivate` | Allow push endpoints on private addresses, for a push server on your own network (default off). |
 | `debug.push` | `true` writes each push delivery and "conversation read" event to the system log, for troubleshooting. Off by default: those lines name the people you talk to and when you were active. Failures are always logged, without names. |
 
+## Encrypted message history
+
+**Off by default.** Read the downsides below before turning it on. In `config.json`, then **restart** Orivel (a reload isn't enough for this one):
+
+```json
+"history": { "encrypt": "server" }
+```
+
+| `history.encrypt` | What it does | Protects against | Doesn't protect against |
+|---|---|---|---|
+| `"off"` (default) | Messages are stored as they are. | | |
+| `"server"` | Every stored message is encrypted with one key, in `history.key` in the data directory. Nothing changes for users. | A stolen disk, a copied database, a leaked backup (`orivel backup` leaves the key out). | Anyone with root on the running server: the key is there. |
+| `"account"` | Each account has its own key, opened by that user's password. Orivel can store messages at any time but read them only while one of the user's browsers is connected. | All of the above, and someone with the server who wants to read **past** history. | Messages as they arrive: Orivel (and the IRC server) see every line live, so a server that has been tampered with could record new ones. |
+
+In both modes, who talked where and when stays readable: account, network, conversation, time, sender nick, and whether a message mentioned you, was yours or had a link. Guests' history is only ever in memory and isn't affected.
+
+### The downsides
+
+- **No recovery.**
+  - `"server"`: lose `history.key` and all encrypted history is gone. Keep a copy somewhere safe, apart from your backups: backups don't include it.
+  - `"account"`: if a user forgets their password and has no browser still signed in, their history is gone for good. Nobody can get it back, you included. An administrator's `orivel passwd` does **not** recover it (the old password, if remembered later, still opens it).
+- **Search is much slower, and doesn't reach as far.** There is no search index for encrypted messages, so each search reads and decrypts them, newest first, and stops after 20 seconds. As a guide, about 30,000 messages take a second on a modest server, so one search covers roughly the newest half a million. Older matches in a bigger history are not found. Without encryption the same search takes milliseconds.
+- **Everything costs a bit more.** Storing a message and opening a conversation take a few times as long (still milliseconds), and the database grows by about a third.
+- **Plain-text logs stop.** Text logs are switched off while encryption is on. Logs already written stay on disk, unencrypted: delete them yourself if that matters.
+- **Exports are limited.** `orivel export` works with the server key. It can't export history under an account's own key.
+- **`"account"` only works while someone is connected.** Mentions, search, saved messages and drafts need one of the user's browsers. About two minutes after the last one closes, Orivel forgets the key. Reactions, edits and deletions that arrive meanwhile are applied at the next unlock.
+
+### Turning it on, off, or between modes
+
+- Existing history is converted in the background after the restart, a little at a time; IRC and browsers carry on. A large history takes a while (millions of messages: tens of minutes).
+- Converting leaves traces of the old unencrypted text in unused space in the database file. A small database is cleaned up automatically. For a large one, stop Orivel and run `sudo orivel history compact` (it needs as much free disk as the database, and takes a few minutes per few gigabytes).
+- Old backups and old text logs are still unencrypted. Remove them if that's the point of turning this on.
+- In `"account"` mode, a user's key is made the next time they sign in with their password. Someone already signed in sees a banner asking for it. Their history is held under the server key until then.
+- To turn it off, set `"off"` and restart. Server-key history is converted back. Each user's own history is converted back only when they next connect.
+
+| Key | Meaning |
+|---|---|
+| `history.encrypt` | `"off"`, `"server"` or `"account"`. Anything else stops Orivel from starting, rather than storing messages unencrypted by mistake. |
+| `history.keyFile` | Where the server key is (default `history.key` in the data directory). |
+| `history.lockAfterSeconds` | `"account"`: how long after the last browser closes the key is forgotten (default 120). |
+
 ## Server housekeeping
 
 | Key | Meaning |

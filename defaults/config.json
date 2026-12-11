@@ -29,7 +29,7 @@
 		"allowPrivateAddresses": false
 	},
 	"history": {
-		"maxAgeDays": 0
+		"maxAgeDays": 0, "encrypt": "off"
 	},
 	"logs": {
 		"text": true,

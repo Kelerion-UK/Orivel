@@ -33,10 +33,19 @@ test("results are the same with and without the indexes, newest first, never ano
 	assert.deepEqual(plain.search, expect(30_000, (i) => i % 1301 === 0));
 	assert.deepEqual(plain.from, expect(30_000, (i) => i % 9 === 4).slice(0, 50));
 	s.buildIndexes();
-	assert.ok(s.hasIndex("messages_hl") && s.hasIndex("messages_links"));
+	assert.ok(s.hasIndex("messages_mentions") && s.hasIndex("messages_linked"));
 	assert.deepEqual(ids(await s.mentions("u", 500)), plain.mentions);
 	assert.deepEqual(ids(await s.withLinks("u", { limit: 500 })), plain.links);
-	assert.match(s.db.prepare("EXPLAIN QUERY PLAN SELECT data FROM messages WHERE uid = ? AND data LIKE '%\"highlight\":true%' AND type != 'hidden' ORDER BY time DESC LIMIT 5").all().map((r) => r.detail).join(" "), /messages_hl/);
+	// the lists really use them
+	const seen = [];
+	const prepare = s.db.prepare.bind(s.db);
+	s.db.prepare = (sql) => (seen.push(sql), prepare(sql));
+	await s.mentions("u", 5);
+	await s.withLinks("u", { limit: 5 });
+	s.db.prepare = prepare;
+	const plans = seen.filter((q) => q.startsWith("SELECT data")).map((q) => prepare("EXPLAIN QUERY PLAN " + q).all("u", 5).map((r) => r.detail).join(" "));
+	assert.match(plans[0], /messages_mentions/);
+	assert.match(plans[1], /messages_linked/);
 });
 
 test("a scan across a big history lets the event loop run between slices", async () => {
@@ -48,7 +57,7 @@ test("a scan across a big history lets the event loop run between slices", async
 	const spin = () => running && (turns++, setImmediate(spin));
 	setImmediate(spin);
 	const r = await s.search("u", { query: "nothing-matches-this", limit: 10 });
-	const plain = await s.scanNewest({ where: "m.uid = ? AND m.text LIKE '%never%'", params: ["u"], limit: 10, slice: 5000 });
+	const plain = await s.scanNewest({ uid: "u", where: "m.uid = ? AND m.text LIKE '%never%'", params: ["u"], limit: 10, slice: 5000 });
 	running = false;
 	assert.equal(r.length, 0);
 	assert.equal(plain.results.length, 0);
@@ -57,8 +66,8 @@ test("a scan across a big history lets the event loop run between slices", async
 
 test("a scan stops at its deadline and says it's incomplete", async () => {
 	const s = filled(40_000);
-	const r = await s.scanNewest({ where: "m.uid = ? AND m.text LIKE '%never%'", params: ["u"], limit: 10, deadlineMs: 0, slice: 1000 });
+	const r = await s.scanNewest({ uid: "u", where: "m.uid = ? AND m.text LIKE '%never%'", params: ["u"], limit: 10, deadlineMs: 0, slice: 1000 });
 	assert.equal(r.complete, false);
-	const all = await s.scanNewest({ where: "m.uid = ? AND m.text LIKE '%never%'", params: ["u"], limit: 10 });
+	const all = await s.scanNewest({ uid: "u", where: "m.uid = ? AND m.text LIKE '%never%'", params: ["u"], limit: 10 });
 	assert.equal(all.complete, true);
 });

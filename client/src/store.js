@@ -102,6 +102,7 @@ export const state = reactive({
 	auth: "unknown", // unknown | anonymous | authed
 	networkOrder: [], // network ids, in the order the user arranged them
 	drafts: {}, // bufId -> unsent text, shared with your other devices
+	historyLock: null, // encrypted history: "locked" or "enrol" when this browser has no key yet
 	inputHistory: [], // lines you've typed, {b: window id, t: text}, kept on the server like .bash_history; ↑/↓ per window
 	pushDevices: [], // devices getting Web Push (Settings → Notifications)
 	user: null,
@@ -316,6 +317,7 @@ const handlers = {
 		}
 		state.pushDevices = m.pushDevices || [];
 		state.drafts = m.drafts || {};
+		state.historyLock = m.historyLock || null; // "locked" / "enrol": encrypted history (account mode)
 		const saved = localStorage.getItem("orivel.active");
 		// Opened from a push notification: /#<conversation>
 		const linked = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : null;

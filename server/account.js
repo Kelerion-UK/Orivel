@@ -65,7 +65,7 @@ const status = (s) => ({
 });
 
 /** WebSocket "account" messages (never available to guests). Anything that changes sign-in asks for the password. */
-export function accountMessage(session, ws, m) {
+export async function accountMessage(session, ws, m) {
 	const st = state(session.server);
 	const fail = (error) => ({ ok: false, error });
 	const confirm = () => {
@@ -86,6 +86,7 @@ export function accountMessage(session, ws, m) {
 			const next = String(m.next || "");
 			if (next.length < 8 || next.length > 200) return fail("Use at least 8 characters");
 			session.data.password = hashPassword(next);
+			await session.historyPasswordChanged?.(String(m.password || ""), next);
 			const others = (session.data.tokens || []).map((t) => t.hash).filter((h) => h !== ws.tokenHash);
 			const n = session.signOutTokens(others, "password changed");
 			session.save();

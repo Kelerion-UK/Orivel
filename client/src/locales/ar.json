@@ -1031,5 +1031,16 @@
  "What's new": "الجديد",
  "Orivel {version} is available for this server.": "Orivel {version} متاح لهذا الخادم.",
  "Details": "التفاصيل",
- "Dismiss": "إخفاء"
+ "Dismiss": "إخفاء",
+ "Your message history can be encrypted with a key only you can open.": "يمكن تشفير سجل رسائلك بمفتاح لا يفتحه سواك.",
+ "Your message history is locked.": "سجل رسائلك مقفل.",
+ "Set it up": "إعداد",
+ "Unlock": "فتح القفل",
+ "Your Orivel password": "كلمة مرور Orivel",
+ "Not now": "ليس الآن",
+ "If you forget your password, and no signed-in browser is left, the history cannot be recovered.": "إذا نسيت كلمة المرور ولم يبقَ أي متصفح مسجَّل الدخول، فلا يمكن استعادة السجل.",
+ "That password doesn't unlock your history": "كلمة المرور هذه لا تفتح سجلك",
+ "Your history is locked: enter your password first": "سجلك مقفل: أدخل كلمة المرور أولًا",
+ "Too many attempts, try again later": "محاولات كثيرة جدًا، حاول لاحقًا",
+ "Wrong password": "كلمة مرور خاطئة"
 }

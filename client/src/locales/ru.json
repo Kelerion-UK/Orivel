@@ -1009,5 +1009,16 @@
  "What's new": "Что нового",
  "Orivel {version} is available for this server.": "Для этого сервера доступна Orivel {version}.",
  "Details": "Подробнее",
- "Dismiss": "Скрыть"
+ "Dismiss": "Скрыть",
+ "Your message history can be encrypted with a key only you can open.": "Историю сообщений можно зашифровать ключом, открыть который можете только вы.",
+ "Your message history is locked.": "История сообщений заблокирована.",
+ "Set it up": "Настроить",
+ "Unlock": "Разблокировать",
+ "Your Orivel password": "Ваш пароль Orivel",
+ "Not now": "Не сейчас",
+ "If you forget your password, and no signed-in browser is left, the history cannot be recovered.": "Если вы забудете пароль и не останется ни одного браузера с выполненным входом, историю восстановить не удастся.",
+ "That password doesn't unlock your history": "Этот пароль не открывает вашу историю",
+ "Your history is locked: enter your password first": "История заблокирована: сначала введите пароль",
+ "Too many attempts, try again later": "Слишком много попыток, попробуйте позже",
+ "Wrong password": "Неверный пароль"
 }

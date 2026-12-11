@@ -195,6 +195,7 @@ try {
 			if (s.guests) console.log(`Guest chat${s.guests.port ? ` on port ${s.guests.port}` : ""}: ${s.guests.online} online · ${s.guests.memoryMB} MB of guest history in memory`);
 			if (s.hotLoads) console.log(`Hot updates since start: ${s.hotLoads}${s.lastHotLoad ? ` (last: ${s.lastHotLoad.from} → ${s.lastHotLoad.to})` : ""}`);
 			for (const f of s.security?.findings || []) console.log(`! security: ${f.what}`);
+			if (s.history && s.history.mode !== "off") console.log(`History encrypted: ${s.history.mode === "account" ? `a key per account (${s.history.unlocked} of ${s.history.accounts} unlocked now)` : "server key"}${s.history.converting ? " · converting older messages" : ""}`);
 			if (s.update?.available) console.log(`! update: Orivel ${s.update.available} is available (${s.update.page}). Install: sudo orivel update --latest`);
 			if (s.update?.error) console.log(`! update check failed ${s.update.lastCheck}: ${s.update.error}`);
 			for (const u of s.users) {
@@ -699,6 +700,21 @@ try {
 			break;
 		}
 
+		case "history": {
+			if (args[0] !== "compact") throw new Error("usage: sudo orivel history compact");
+			// Rewrites the whole database: only with the server stopped
+			if (await request(home, { cmd: "status" }, 3000).catch(() => null)) throw new Error("Orivel is running. Stop it first (sudo systemctl stop orivel), compact, then start it again.");
+			const file = path.join(home, "messages.sqlite");
+			const before = fs.statSync(file).size;
+			console.log(`Compacting ${file} (${(before / 1048576).toFixed(0)} MB; needs that much free disk, and takes a while for a large history)…`);
+			const { MessageStore } = await import("./storage.js");
+			const store = new MessageStore(file);
+			store.compact();
+			store.db.close();
+			console.log(`Done: ${(fs.statSync(file).size / 1048576).toFixed(0)} MB`);
+			break;
+		}
+
 		case "rollback": {
 			const up = await import("./updater.js");
 			const r = await up.rollback({ home });
@@ -774,6 +790,7 @@ Updates (no IRC disconnects when the update can be hot-applied):
   sudo orivel update --inbox        Install zips dropped in /opt/orivel/inbox (runs automatically)
   sudo orivel update --check        Check for a new release now (GitHub, or your own signed feedUrl)
   sudo orivel update --latest       Install the newest GitHub release now
+  sudo orivel history compact       With Orivel stopped: remove leftover unencrypted copies (history.encrypt)
   sudo orivel update-check on|off   Look for new releases and say so (journal, status, admins' web app)
   sudo orivel auto-update on [every] | off
                                     Also install them by themselves (signed releases only); every: 30m, 6h, 1d…

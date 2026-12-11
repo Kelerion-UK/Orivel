@@ -1469,14 +1469,7 @@ export class Network {
 			case "REDACT": {
 				// REDACT <target> <msgid> [:reason]
 				const [, msgid, reason] = p;
-				const res = this.store.mutate(this.uid, this.id, msgid, (m) => {
-					m.redacted = { by: msg.nick, reason: reason || null };
-					m.text = "";
-				});
-				if (res) {
-					const buf = this.buffers.get(res.buf);
-					if (buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
-				}
+				this.applyRedact(msgid, msg.nick, reason);
 				return;
 			}
 			case "MARKREAD": {
@@ -1762,6 +1755,35 @@ export class Network {
 		this.session.broadcast({ t: "typing", netId: this.id, bufId: buf.id, nick, state: "done" });
 	}
 
+	/** IRCv3 message-redaction: someone deleted a message for everyone. */
+	applyRedact(msgid, by, reason) {
+		const res = this.store.mutate(this.uid, this.id, msgid, (m) => {
+			m.redacted = { by, reason: reason || null };
+			m.text = "";
+		});
+		if (res?.locked) return this.store.queueOp(this.uid, this.id, { k: "redact", msgid, by, reason: reason || null });
+		if (res) {
+			const buf = this.buffers.get(res.buf);
+			if (buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+		}
+	}
+
+	/** A change to a message that arrived while the history key was locked (store.queueOp), now unlocked. */
+	replayHistoryOp(op) {
+		try {
+			if (op.k === "redact") this.applyRedact(op.msgid, op.by, op.reason);
+			else if (op.k === "react") this.applyReaction(op.msgid, op.nick, op.emoji, op.remove);
+			else if (op.k === "peerDelete") this.applyPeerDelete(op.msgid, op.by);
+			else if (op.k === "peerEdit") this.applyPeerEdit(op.msgid, op.by, op.text);
+			else if (op.k === "remoteDelete") {
+				const buf = this.buffers.get(op.buf);
+				if (buf) this.remoteDeleteDecided(buf, op.msgid, op.d);
+			}
+		} catch (e) {
+			console.error(`[history] replaying a queued change failed: ${e.message}`);
+		}
+	}
+
 	applyReaction(msgid, nick, emoji, remove) {
 		const res = this.store.mutate(this.uid, this.id, msgid, (m) => {
 			m.reactions = m.reactions || {};
@@ -1771,6 +1793,7 @@ export class Network {
 			if (list.size) m.reactions[emoji] = [...list];
 			else delete m.reactions[emoji];
 		});
+		if (res?.locked) return this.store.queueOp(this.uid, this.id, { k: "react", msgid, nick, emoji, remove: !!remove });
 		if (res) {
 			const buf = this.buffers.get(res.buf);
 			if (buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
@@ -2564,6 +2587,11 @@ export class Network {
 	applyPeerDelete(msgid, by, { dryRun = false } = {}) {
 		const found = this.store.get(this.uid, this.id, String(msgid));
 		if (!found) return "missing";
+		if (found.locked) {
+			// Can't check the author now: keep it for when the history is unlocked (the check runs then)
+			if (!dryRun) this.store.queueOp(this.uid, this.id, { k: "peerDelete", msgid: String(msgid), by });
+			return "ok";
+		}
 		const m = found.msg;
 		if (m.type === "hidden" || m.redacted) return "already";
 		const buf = this.buffers.get(found.buf);
@@ -2576,19 +2604,21 @@ export class Network {
 			x.redacted = { by: by.nick, reason: null };
 			x.text = "";
 		});
+		if (res?.locked) return "ok";
 		if (res && buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
 		return res ? "ok" : "missing";
 	}
 
 	/** Apply an edit to a stored message (ours or a peer's copy). Keeps earlier versions. */
 	applyEdit(found, text) {
+		if (!found || found.locked) return null;
 		const buf = this.buffers.get(found.buf);
 		const res = this.store.mutate(this.uid, this.id, String(found.msg.id), (x) => {
 			x.edits = [...(x.edits || []), { text: x.text, at: x.editedAt || x.time }].slice(-10);
 			x.text = text;
 			x.editedAt = Date.now();
 		});
-		if (res && buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+		if (res && !res.locked && buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
 		return res;
 	}
 
@@ -2596,6 +2626,7 @@ export class Network {
 	editOwn(msgid, text) {
 		const found = this.store.get(this.uid, this.id, String(msgid));
 		if (!found) return { ok: false, error: "That message isn't in your history any more" };
+		if (found.locked) return { ok: false, error: "Your history is locked: enter your password first" };
 		const m = found.msg;
 		if (!m.self || !["message", "action"].includes(m.type) || m.redacted) return { ok: false, error: "Only your own messages can be edited" };
 		if (m.text === text) return { ok: true, applied: 0, unchanged: true };
@@ -2608,6 +2639,10 @@ export class Network {
 	applyPeerEdit(msgid, by, text) {
 		const found = this.store.get(this.uid, this.id, String(msgid));
 		if (!found) return "missing";
+		if (found.locked) {
+			this.store.queueOp(this.uid, this.id, { k: "peerEdit", msgid: String(msgid), by, text });
+			return "ok";
+		}
 		const m = found.msg;
 		if (m.redacted || m.type === "hidden" || !["message", "action"].includes(m.type)) return "refused";
 		const author = by.account && m.account ? by.account.toLowerCase() === m.account.toLowerCase() : this.fold(m.nick || "") === this.fold(by.nick || "");
@@ -2622,21 +2657,35 @@ export class Network {
 	applyRemoteDelete(buf, msgid, msg, { history = false, local = false } = {}) {
 		const found = this.store.get(this.uid, this.id, String(msgid));
 		if (!found || found.buf !== buf.key) return false;
-		const m = found.msg;
-		if (m.type === "hidden" || m.redacted) return false;
 		const by = msg.nick;
 		const fromMe = local || this.isMe(by);
-		const account = msg.tags?.account;
-		const author = fromMe ? m.self : this.fold(m.nick || "") === this.fold(by || "") || (!!account && !!m.account && account === m.account);
-		const op = !history && !fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(by)) || "");
-		const opMe = fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(this.nick)) || "");
-		if (!author && !op && !opMe) return false;
+		// Who may delete is decided by what's true now (operator status), even if the check itself has to wait
+		const d = {
+			by,
+			fromMe,
+			account: msg.tags?.account || null,
+			op: !history && !fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(by)) || ""),
+			opMe: fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(this.nick)) || ""),
+		};
+		if (found.locked) {
+			this.store.queueOp(this.uid, this.id, { k: "remoteDelete", buf: buf.key, msgid: String(msgid), d });
+			return true;
+		}
+		return this.remoteDeleteDecided(buf, msgid, d, found);
+	}
+
+	remoteDeleteDecided(buf, msgid, d, found = this.store.get(this.uid, this.id, String(msgid))) {
+		if (!found || found.locked || found.buf !== buf.key) return false;
+		const m = found.msg;
+		if (m.type === "hidden" || m.redacted) return false;
+		const author = d.fromMe ? m.self : this.fold(m.nick || "") === this.fold(d.by || "") || (!!d.account && !!m.account && d.account === m.account);
+		if (!author && !d.op && !d.opMe) return false;
 		const res = this.store.mutate(this.uid, this.id, String(msgid), (x) => {
-			x.redacted = { by, reason: null };
+			x.redacted = { by: d.by, reason: null };
 			x.text = "";
 		});
-		if (res) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
-		return !!res;
+		if (res && !res.locked) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
+		return !!res && !res.locked;
 	}
 
 	setMetadata(key, value, target = "*") {

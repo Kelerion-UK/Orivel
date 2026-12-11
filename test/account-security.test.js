@@ -84,21 +84,21 @@ function account() {
 	return { server, session, ws, call };
 }
 
-test("changing the password needs the old one and ends other sign-ins", () => {
+test("changing the password needs the old one and ends other sign-ins", async () => {
 	const { session, call } = account();
-	assert.equal(call("password", { password: "nope", next: "a new long one" }).ok, false);
-	assert.equal(call("password", { password: "correct horse", next: "short" }).ok, false);
-	assert.equal(call("password", { password: "correct horse", next: "a new long one" }).ok, true);
+	assert.equal((await call("password", { password: "nope", next: "a new long one" })).ok, false);
+	assert.equal((await call("password", { password: "correct horse", next: "short" })).ok, false);
+	assert.equal((await call("password", { password: "correct horse", next: "a new long one" })).ok, true);
 	assert.ok(verifyPassword("a new long one", session.data.password));
 	assert.deepEqual(session.data.tokens, [{ hash: "me" }]);
 });
 
-test("sign-in codes: off until confirmed, then required, with guessing limited", () => {
+test("sign-in codes: off until confirmed, then required, with guessing limited", async () => {
 	const { server, session, call } = account();
-	const setup = call("totp-setup", { password: "correct horse" });
+	const setup = (await call("totp-setup", { password: "correct horse" }));
 	assert.equal(secondFactor(server, session), null, "not on until a code is entered");
 	const step = Math.floor(Date.now() / 30_000);
-	const on = call("totp-enable", { code: totpAt(setup.secret, step - 1) });
+	const on = (await call("totp-enable", { code: totpAt(setup.secret, step - 1) }));
 	assert.equal(on.ok, true);
 	assert.equal(on.codes.length, 10);
 	assert.equal(secondFactor(server, session).body.need, "code");
@@ -107,11 +107,11 @@ test("sign-in codes: off until confirmed, then required, with guessing limited",
 	assert.equal(secondFactor(server, session, on.codes[0]).status, 429);
 });
 
-test("a registered passkey signs in once per challenge", () => {
+test("a registered passkey signs in once per challenge", async () => {
 	const { server, call } = account();
 	const key = authenticator("chat.example", "https://chat.example");
-	const options = call("passkey-options", { password: "correct horse" });
-	assert.equal(call("passkey-add", { credential: key.create(options.challenge), name: "phone" }).passkeys.length, 1);
+	const options = (await call("passkey-options", { password: "correct horse" }));
+	assert.equal((await call("passkey-add", { credential: key.create(options.challenge), name: "phone" })).passkeys.length, 1);
 	const rp = { origin: "https://chat.example", rpId: "chat.example" };
 	const r = key.get(passkeyChallenge(server));
 	assert.equal(passkeyLogin(server, r, rp).username, "alice");

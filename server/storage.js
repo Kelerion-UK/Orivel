@@ -1,12 +1,36 @@
 // Message storage on Node's built-in SQLite, with FTS5 full-text search.
+//
+// A history can be very large (millions of rows), and every query here runs on the server's one thread, so
+// nothing may read or rewrite the whole table in one go: that froze a live server for ten minutes. Lists
+// that look across all of a user's history are read in slices (scanNewest), indexes are built only at start,
+// schema upgrades only add things, and encryption converts old rows a slice at a time.
+//
+// History may be encrypted (history-crypto.js, config "history.encrypt"): then `data` holds an encrypted
+// copy of the message, `text` is left empty (so the search index holds nothing), and what queries need
+// without reading messages is in plain columns: nick, time, type and `flags`. Rows written before there were
+// flags are still found by looking in their plain text, so nothing has to be rewritten to upgrade.
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { ENC, rowAad } from "./history-crypto.js";
+
+/** `flags` bits: things the server must find without being able to read the message. */
+export const FLAG = { HIGHLIGHT: 1, SELF: 2, LINK: 4 };
+const LINK_RE = /https?:\/\/|www\./i;
+export const flagsOf = (msg) => (msg.highlight ? FLAG.HIGHLIGHT : 0) | (msg.self ? FLAG.SELF : 0) | (LINK_RE.test(msg.text || "") ? FLAG.LINK : 0);
+const CHAT = "type IN ('message','action','notice')";
+// The partial indexes and the queries that use them must spell these identically
+const MENTION = `type != 'hidden' AND ((flags & 1) != 0 OR data LIKE '%"highlight":true%')`;
+const LINKED = `${CHAT} AND ((flags & 4) != 0 OR text LIKE '%http://%' OR text LIKE '%https://%' OR text LIKE '%www.%')`;
+const SELF = `((flags & 2) != 0 OR data LIKE '%"self":true%')`;
+const SCHEMA_VERSION = 1;
+const pause = () => new Promise((r) => setImmediate(r));
 
 export class MessageStore {
 	constructor(file) {
 		if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
 		this.db = new DatabaseSync(file);
+		this.crypto = null; // HistoryCrypto, when history encryption is configured
 		this.db.exec(`
 			PRAGMA journal_mode = WAL;
 			PRAGMA synchronous = NORMAL;
@@ -44,28 +68,73 @@ export class MessageStore {
 		} catch {
 			this.fts = false;
 		}
+		this.migrate();
+		this.prepare();
+	}
+
+	/** Schema upgrades (also run on a hot update, see hotUpgrade): only instant ones, nothing rewrites rows. */
+	migrate() {
+		if (this.db.prepare("PRAGMA user_version").get().user_version >= SCHEMA_VERSION) return;
+		const cols = new Set(this.db.prepare("PRAGMA table_info(messages)").all().map((c) => c.name));
+		this.db.exec("BEGIN");
+		try {
+			if (!cols.has("enc")) this.db.exec("ALTER TABLE messages ADD COLUMN enc INTEGER NOT NULL DEFAULT 0");
+			if (!cols.has("flags")) this.db.exec("ALTER TABLE messages ADD COLUMN flags INTEGER NOT NULL DEFAULT 0");
+			this.db.exec(`
+				CREATE TABLE IF NOT EXISTS history_keys (uid TEXT NOT NULL, kid TEXT NOT NULL, sealed TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (uid, kid));
+				CREATE TABLE IF NOT EXISTS history_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+				CREATE TABLE IF NOT EXISTS pending_ops (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, net TEXT NOT NULL, data TEXT NOT NULL, time INTEGER NOT NULL);
+			`);
+			this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+			this.db.exec("COMMIT");
+		} catch (e) {
+			this.db.exec("ROLLBACK");
+			throw e;
+		}
+	}
+
+	prepare() {
 		this.stmt = {
-			insert: this.db.prepare(
-				`INSERT OR IGNORE INTO messages (uid, net, buf, mid, time, type, nick, text, data) VALUES (?,?,?,?,?,?,?,?,?)`,
-			),
+			insert: this.db.prepare(`INSERT OR IGNORE INTO messages (uid, net, buf, mid, time, type, nick, text, data, enc, flags) VALUES (?,?,?,?,?,?,?,?,?,?,?)`),
 			before: this.db.prepare(
-				`SELECT data FROM messages WHERE uid=? AND net=? AND buf=? AND time < ? AND type != 'hidden' ORDER BY time DESC, id DESC LIMIT ?`,
+				`SELECT data, enc, mid FROM messages WHERE uid=? AND net=? AND buf=? AND time < ? AND type != 'hidden' ORDER BY time DESC, id DESC LIMIT ?`,
 			),
-			latestTime: this.db.prepare(`SELECT MAX(time) AS t FROM messages WHERE uid=? AND net=? AND buf=? AND type IN ('message','action','notice') AND mid NOT LIKE 'l-%'`),
+			latestTime: this.db.prepare(`SELECT MAX(time) AS t FROM messages WHERE uid=? AND net=? AND buf=? AND ${CHAT} AND mid NOT LIKE 'l-%'`),
 			oldestTime: this.db.prepare(`SELECT MIN(time) AS t FROM messages WHERE uid=? AND net=? AND buf=?`),
-			get: this.db.prepare(`SELECT data, buf FROM messages WHERE uid=? AND net=? AND mid=?`),
-			update: this.db.prepare(`UPDATE messages SET data=?, text=? WHERE uid=? AND net=? AND mid=?`),
+			get: this.db.prepare(`SELECT data, enc, buf, nick FROM messages WHERE uid=? AND net=? AND mid=?`),
+			update: this.db.prepare(`UPDATE messages SET data=?, text=?, enc=?, flags=? WHERE uid=? AND net=? AND mid=?`),
 			// "Delete for me": the row stays as a tombstone so history replay (chathistory) can't bring it back,
 			// but it's removed from the buffer, search, mentions, unread counts and exports.
-			hide: this.db.prepare(`UPDATE messages SET type='hidden', text='', nick=NULL, data=? WHERE uid=? AND net=? AND buf=? AND mid=? AND type != 'hidden'`),
+			hide: this.db.prepare(`UPDATE messages SET type='hidden', text='', nick=NULL, enc=0, flags=0, data=? WHERE uid=? AND net=? AND buf=? AND mid=? AND type != 'hidden'`),
 			countAfter: this.db.prepare(
-				`SELECT COUNT(*) AS n, SUM(CASE WHEN data LIKE '%"highlight":true%' THEN 1 ELSE 0 END) AS h FROM messages WHERE uid=? AND net=? AND buf=? AND time > ? AND type IN ('message','action','notice') AND data NOT LIKE '%"self":true%'`,
+				`SELECT COUNT(*) AS n, SUM((flags & 1) != 0 OR data LIKE '%"highlight":true%') AS h FROM messages WHERE uid=? AND net=? AND buf=? AND time > ? AND ${CHAT} AND NOT ${SELF}`,
 			),
 			renameBuf: this.db.prepare(`UPDATE messages SET buf=? WHERE uid=? AND net=? AND buf=?`),
 			deleteBuf: this.db.prepare(`DELETE FROM messages WHERE uid=? AND net=? AND buf=?`),
 			deleteNet: this.db.prepare(`DELETE FROM messages WHERE uid=? AND net=?`),
 			deleteUser: this.db.prepare(`DELETE FROM messages WHERE uid=?`),
+			keyPut: this.db.prepare(`INSERT OR REPLACE INTO history_keys (uid, kid, sealed, created) VALUES (?,?,?,?)`),
+			keyGet: this.db.prepare(`SELECT sealed FROM history_keys WHERE uid=? AND kid=?`),
+			metaGet: this.db.prepare(`SELECT v FROM history_meta WHERE k=?`),
+			metaSet: this.db.prepare(`INSERT OR REPLACE INTO history_meta (k, v) VALUES (?,?)`),
+			metaDel: this.db.prepare(`DELETE FROM history_meta WHERE k=?`),
 		};
+		this.markedEncrypted = !!this.stmt.metaGet.get("encrypted");
+	}
+
+	/** Called by server/hot.js after the code was replaced: the live store may be on the old schema. */
+	hotUpgrade() {
+		this.crypto ??= null;
+		this.migrate();
+		this.prepare();
+	}
+
+	/** History encryption (a HistoryCrypto; mode "off" is kept too, to read rows still encrypted), or null. */
+	setCrypto(hc) {
+		this.crypto = hc || null;
+		if (hc) hc.keyStore = { put: (uid, kid, sealed) => this.stmt.keyPut.run(uid, kid, sealed, Date.now()), get: (uid, kid) => this.stmt.keyGet.get(uid, kid)?.sealed };
+		// Overwrite freed pages with zeros, so text replaced by its encrypted form doesn't linger in the file
+		this.db.exec(`PRAGMA secure_delete = ${hc && hc.mode !== "off" ? "ON" : "OFF"}`);
 	}
 
 	/**
@@ -76,12 +145,12 @@ export class MessageStore {
 	 */
 	buildIndexes() {
 		const t = Date.now();
-		const missing = ["messages_hl", "messages_links"].filter((n) => !this.hasIndex(n));
-		if (!missing.length) return;
-		const big = (this.db.prepare("SELECT MAX(id) AS m FROM messages").get().m || 0) > 200_000;
+		if (this.hasIndex("messages_mentions") && this.hasIndex("messages_linked")) return;
+		const big = this.maxId() > 200_000;
 		if (big) console.log("[storage] building search indexes for mentions and links (once; a large history takes a few minutes)…");
-		this.db.exec(`CREATE INDEX IF NOT EXISTS messages_hl ON messages(uid, time) WHERE data LIKE '%"highlight":true%' AND type != 'hidden';
-			CREATE INDEX IF NOT EXISTS messages_links ON messages(uid, time) WHERE type IN ('message','action','notice') AND (text LIKE '%http://%' OR text LIKE '%https://%' OR text LIKE '%www.%');`);
+		this.db.exec(`DROP INDEX IF EXISTS messages_hl; DROP INDEX IF EXISTS messages_links;
+			CREATE INDEX IF NOT EXISTS messages_mentions ON messages(uid, time) WHERE ${MENTION};
+			CREATE INDEX IF NOT EXISTS messages_linked ON messages(uid, time) WHERE ${LINKED};`);
 		if (big) console.log(`[storage] indexes built in ${Math.round((Date.now() - t) / 1000)} s`);
 	}
 
@@ -89,38 +158,108 @@ export class MessageStore {
 		return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?").get(name);
 	}
 
+	maxId() {
+		return this.db.prepare("SELECT MAX(id) AS m FROM messages").get().m || 0;
+	}
+
+	// ---------- encoding ----------
+
+	encode(uid, net, msg) {
+		const plain = JSON.stringify(msg);
+		const flags = flagsOf(msg);
+		if (!this.crypto || msg.type === "hidden") return { data: plain, text: msg.text ?? "", enc: ENC.PLAIN, flags };
+		const { enc, data } = this.crypto.sealRow(uid, rowAad(uid, net, msg.id), plain);
+		if (enc !== ENC.PLAIN) this.markEncrypted();
+		return { data, text: enc === ENC.PLAIN ? (msg.text ?? "") : "", enc, flags };
+	}
+
+	/** A stored row back to its message, or null if it can't be read right now (the account is locked). */
+	decode(uid, net, row) {
+		if (!row.enc) return JSON.parse(row.data);
+		if (!this.crypto) return null;
+		try {
+			const s = this.crypto.openRow(uid, rowAad(uid, net, row.mid), row.data);
+			return s == null ? null : JSON.parse(s);
+		} catch (e) {
+			// A row that fails its integrity check was changed on disk, or is under a key we don't have
+			this.decodeErrors = (this.decodeErrors || 0) + 1;
+			if (this.decodeErrors <= 5) console.error(`[history] can't read a stored message (${uid}, ${net}): ${e.message}`);
+			return null;
+		}
+	}
+
+	/** Rows of one conversation → messages (unreadable ones left out). */
+	decodeMsgs(uid, net, rows) {
+		const out = [];
+		for (const r of rows) {
+			const msg = this.decode(uid, net, r);
+			if (msg) out.push(msg);
+		}
+		return out;
+	}
+
+	/** Rows from anywhere (with net and buf) → { net, buf, msg } (unreadable ones left out). */
+	decodeRows(uid, rows) {
+		const out = [];
+		for (const r of rows) {
+			const msg = this.decode(uid, r.net, r);
+			if (msg) out.push({ net: r.net, buf: r.buf, msg });
+		}
+		return out;
+	}
+
+	// Remembered rather than searched for: "is anything encrypted?" must not read the table
+	markEncrypted() {
+		if (this.markedEncrypted) return;
+		this.stmt.metaSet.run("encrypted", "1");
+		this.markedEncrypted = true;
+	}
+	clearEncryptedMark() {
+		this.stmt.metaDel.run("encrypted");
+		this.markedEncrypted = false;
+	}
+	/** Might there be encrypted rows? (then search reads through them instead of using the index) */
+	hasEncrypted() {
+		return this.markedEncrypted;
+	}
+
+	/** An account's rows from this id on need (re)encrypting with its own key when it's next unlocked. */
+	noteTodo(uid, id) {
+		const cur = this.todo(uid);
+		if (cur === null || id < cur) this.stmt.metaSet.run("todo:" + uid, String(id));
+	}
+	todo(uid) {
+		const v = this.stmt.metaGet.get("todo:" + uid)?.v;
+		return v === undefined ? null : Number(v);
+	}
+	clearTodo(uid) {
+		this.stmt.metaDel.run("todo:" + uid);
+	}
+
+	// ---------- writing ----------
+
 	/** Insert; returns true if it was new (dedupe by msgid). */
 	insert(uid, net, buf, msg) {
-		const r = this.stmt.insert.run(uid, net, buf, msg.id, msg.time, msg.type, msg.nick ?? null, msg.text ?? "", JSON.stringify(msg));
+		const e = this.encode(uid, net, msg);
+		const r = this.stmt.insert.run(uid, net, buf, msg.id, msg.time, msg.type, msg.nick ?? null, e.text, e.data, e.enc, e.flags);
+		if (r.changes && e.data.startsWith("e1:")) this.noteTodo(uid, Number(r.lastInsertRowid) - 1);
 		return r.changes > 0;
-	}
-
-	before(uid, net, buf, time, limit = 100) {
-		return this.stmt.before
-			.all(uid, net, buf, time, limit)
-			.map((r) => JSON.parse(r.data))
-			.reverse();
-	}
-
-	latestTime(uid, net, buf) {
-		return this.stmt.latestTime.get(uid, net, buf)?.t ?? null;
-	}
-
-	oldestTime(uid, net, buf) {
-		return this.stmt.oldestTime.get(uid, net, buf)?.t ?? null;
 	}
 
 	get(uid, net, mid) {
 		const r = this.stmt.get.get(uid, net, mid);
-		return r ? { msg: JSON.parse(r.data), buf: r.buf } : null;
+		if (!r) return null;
+		const msg = this.decode(uid, net, { ...r, mid });
+		return msg ? { msg, buf: r.buf } : { locked: true, buf: r.buf, nick: r.nick };
 	}
 
-	/** Apply a mutation function to a stored message. Returns the updated message or null. */
+	/** Apply a mutation function to a stored message. Returns { msg, buf }, { locked, buf } or null. */
 	mutate(uid, net, mid, fn) {
 		const found = this.get(uid, net, mid);
-		if (!found) return null;
+		if (!found || found.locked) return found;
 		const msg = fn(found.msg) || found.msg;
-		this.stmt.update.run(JSON.stringify(msg), msg.text ?? "", uid, net, mid);
+		const e = this.encode(uid, net, msg);
+		this.stmt.update.run(e.data, e.text, e.enc, e.flags, uid, net, mid);
 		return { msg, buf: found.buf };
 	}
 
@@ -141,40 +280,62 @@ export class MessageStore {
 		return done;
 	}
 
+	// ---------- reading ----------
+
+	before(uid, net, buf, time, limit = 100) {
+		return this.decodeMsgs(uid, net, this.stmt.before.all(uid, net, buf, time, limit)).reverse();
+	}
+
+	latestTime(uid, net, buf) {
+		return this.stmt.latestTime.get(uid, net, buf)?.t ?? null;
+	}
+
+	oldestTime(uid, net, buf) {
+		return this.stmt.oldestTime.get(uid, net, buf)?.t ?? null;
+	}
+
 	unreadSince(uid, net, buf, time) {
 		const r = this.stmt.countAfter.get(uid, net, buf, time || 0);
 		return { unread: r?.n || 0, highlights: r?.h || 0 };
 	}
 
 	/**
-	 * Newest-first search across all of a user's history (mentions, links, search). A big history (millions
-	 * of rows) can't be read in one go: one query that has to visit every row and sort them blocks the whole
-	 * server, IRC included, for minutes. So the table is read backwards in slices of row ids, newest first,
-	 * letting everything else run between slices, until `limit` matches are found or `deadlineMs` has passed.
-	 * Row ids follow arrival order (imported history may be older than its ids say; results are sorted by time).
-	 * `fts`: an FTS5 query, matched through the search index instead of a plain filter. Returns { results, complete }.
+	 * Newest-first search across all of a user's history (mentions, links, search). The table is read
+	 * backwards in slices of row ids, letting IRC, browsers and timers run in between, until `limit` matches
+	 * are found or `deadlineMs` has passed. Row ids follow arrival order (imported history may be older than
+	 * its ids say; results are sorted by time). `fts`: an FTS5 query, matched through the search index.
+	 * `match`: a test on the decrypted message (encrypted history has no index). Returns { results, complete }.
 	 */
-	async scanNewest({ where, params = [], limit, fts = null, deadlineMs = 20_000, slice = 5_000 }) {
-		const max = this.db.prepare("SELECT MAX(id) AS m FROM messages").get().m || 0;
-		const sql = fts
-			? `SELECT m.data, m.buf, m.net FROM messages_fts f JOIN messages m ON m.id = f.rowid WHERE messages_fts MATCH ? AND f.rowid > ? AND f.rowid <= ? AND ${where} ORDER BY f.rowid DESC LIMIT ?`
-			: `SELECT m.data, m.buf, m.net FROM messages m WHERE m.id > ? AND m.id <= ? AND ${where} ORDER BY m.id DESC LIMIT ?`;
-		const stmt = this.db.prepare(sql);
+	async scanNewest({ uid, where, params = [], limit, fts = null, match = null, deadlineMs = 20_000, slice = 5_000 }) {
+		const cols = "m.data, m.enc, m.mid, m.buf, m.net";
+		const cap = match ? "" : " LIMIT ?";
+		const stmt = this.db.prepare(
+			fts
+				? `SELECT ${cols} FROM messages_fts f JOIN messages m ON m.id = f.rowid WHERE messages_fts MATCH ? AND f.rowid > ? AND f.rowid <= ? AND ${where} ORDER BY f.rowid DESC${cap}`
+				: `SELECT ${cols} FROM messages m WHERE m.id > ? AND m.id <= ? AND ${where} ORDER BY m.id DESC${cap}`,
+		);
 		const out = [];
 		const stop = Date.now() + deadlineMs;
 		// At most two of these at once (each still leaves room for everything else between its slices)
 		while ((this.activeScans || 0) >= 2) await new Promise((r) => setTimeout(r, 50));
 		this.activeScans = (this.activeScans || 0) + 1;
-		let hi = max;
+		// Decrypting costs far more per row than reading, so smaller slices
+		const step = match ? Math.min(slice, 500) : slice;
+		let hi = this.maxId();
 		try {
 			while (hi > 0 && out.length < limit) {
-				const lo = Math.max(0, hi - slice);
-				const rows = fts ? stmt.all(fts, lo, hi, ...params, limit - out.length) : stmt.all(lo, hi, ...params, limit - out.length);
-				for (const r of rows) out.push({ net: r.net, buf: r.buf, msg: JSON.parse(r.data) });
+				const lo = Math.max(0, hi - step);
+				const args = fts ? [fts, lo, hi, ...params] : [lo, hi, ...params];
+				if (!match) args.push(limit - out.length);
+				for (const r of stmt.all(...args)) {
+					if (out.length >= limit) break;
+					const msg = this.decode(uid, r.net, r);
+					if (msg && (!match || match(msg))) out.push({ net: r.net, buf: r.buf, msg });
+				}
 				hi = lo;
 				if (hi > 0 && out.length < limit) {
 					if (Date.now() > stop) break;
-					await new Promise((r) => setImmediate(r)); // IRC, browsers and timers run between slices
+					await pause();
 				}
 			}
 		} finally {
@@ -185,31 +346,26 @@ export class MessageStore {
 
 	/** Messages that carry a link, newest first (for "Links and files"). */
 	async withLinks(uid, { net, buf, limit = 300 } = {}) {
-		const where = ["m.uid = ?", "m.type IN ('message','action','notice')", "(m.text LIKE '%http://%' OR m.text LIKE '%https://%' OR m.text LIKE '%www.%')"];
+		const where = ["uid = ?", LINKED];
 		const params = [uid];
-		if (net) where.push("m.net = ?"), params.push(net);
-		if (buf) where.push("m.buf = ?"), params.push(buf);
+		if (net) where.push("net = ?"), params.push(net);
+		if (buf) where.push("buf = ?"), params.push(buf);
 		// One conversation, or the links index: straight there
-		if ((net && buf) || this.hasIndex("messages_links")) {
-			return this.db
-				.prepare(`SELECT m.data, m.buf, m.net FROM messages m WHERE ${where.join(" AND ")} ORDER BY m.time DESC LIMIT ?`)
-				.all(...params, limit)
-				.map((r) => ({ net: r.net, buf: r.buf, msg: JSON.parse(r.data) }));
+		if ((net && buf) || this.hasIndex("messages_linked")) {
+			return this.decodeRows(uid, this.db.prepare(`SELECT data, enc, mid, buf, net FROM messages WHERE ${where.join(" AND ")} ORDER BY time DESC LIMIT ?`).all(...params, limit));
 		}
-		return (await this.scanNewest({ where: where.join(" AND "), params, limit })).results;
+		return (await this.scanNewest({ uid, where: where.join(" AND "), params, limit })).results;
 	}
 
 	/** One conversation from a point in time onwards, oldest first (for "Jump to date"). */
 	from(uid, net, buf, time, limit = 200) {
-		return this.db
-			.prepare(`SELECT data FROM messages WHERE uid=? AND net=? AND buf=? AND time >= ? AND type IN ('message','action','notice') ORDER BY time, id LIMIT ?`)
-			.all(uid, net, buf, time, limit)
-			.map((r) => ({ net, buf, msg: JSON.parse(r.data) }));
+		const rows = this.db.prepare(`SELECT data, enc, mid FROM messages WHERE uid=? AND net=? AND buf=? AND time >= ? AND ${CHAT} ORDER BY time, id LIMIT ?`).all(uid, net, buf, time, limit);
+		return this.decodeMsgs(uid, net, rows).map((msg) => ({ net, buf, msg }));
 	}
 
 	/** Has this user ever written in the conversation? */
 	wroteIn(uid, net, buf) {
-		return !!this.db.prepare(`SELECT 1 FROM messages WHERE uid=? AND net=? AND buf=? AND data LIKE '%"self":true%' LIMIT 1`).get(uid, net, buf);
+		return !!this.db.prepare(`SELECT 1 FROM messages WHERE uid=? AND net=? AND buf=? AND ${SELF} LIMIT 1`).get(uid, net, buf);
 	}
 
 	/** Buffer keys that have history on a network. */
@@ -232,20 +388,20 @@ export class MessageStore {
 
 	deleteNetwork(uid, net) {
 		this.stmt.deleteNet.run(uid, net);
+		this.db.prepare("DELETE FROM pending_ops WHERE uid=? AND net=?").run(uid, net);
 	}
 
 	deleteUser(uid) {
+		this.db.prepare("DELETE FROM history_keys WHERE uid=?").run(uid);
+		this.db.prepare("DELETE FROM pending_ops WHERE uid=?").run(uid);
 		return this.stmt.deleteUser.run(uid).changes;
 	}
 
 	async mentions(uid, limit = 100) {
-		if (this.hasIndex("messages_hl")) {
-			return this.db
-				.prepare(`SELECT data, buf, net FROM messages WHERE uid = ? AND data LIKE '%"highlight":true%' AND type != 'hidden' ORDER BY time DESC LIMIT ?`)
-				.all(uid, limit)
-				.map((r) => ({ net: r.net, buf: r.buf, msg: JSON.parse(r.data) }));
+		if (this.hasIndex("messages_mentions")) {
+			return this.decodeRows(uid, this.db.prepare(`SELECT data, enc, mid, buf, net FROM messages WHERE uid = ? AND ${MENTION} ORDER BY time DESC LIMIT ?`).all(uid, limit));
 		}
-		return (await this.scanNewest({ where: `m.uid = ? AND m.type != 'hidden' AND m.data LIKE '%"highlight":true%'`, params: [uid], limit })).results;
+		return (await this.scanNewest({ uid, where: `m.uid = ? AND ${MENTION}`, params: [uid], limit })).results;
 	}
 
 	async search(uid, { query, net, buf, limit = 100 }) {
@@ -269,11 +425,13 @@ export class MessageStore {
 		}
 		if (!q && !from) return [];
 		// One conversation and no words: its own index gets there directly
-		if (!q && net && buf) {
-			return this.db
-				.prepare(`SELECT m.data, m.buf, m.net FROM messages m WHERE ${where} ORDER BY m.time DESC LIMIT ?`)
-				.all(...params, limit)
-				.map((r) => ({ net: r.net, buf: r.buf, msg: JSON.parse(r.data) }));
+		if (!q && net && buf) return this.decodeRows(uid, this.db.prepare(`SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages m WHERE ${where} ORDER BY m.time DESC LIMIT ?`).all(...params, limit));
+		// Encrypted history has no search index: read and decrypt, newest first
+		if (q && this.hasEncrypted()) {
+			const fold = (s) => String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+			const words = fold(q).split(/\s+/).filter(Boolean);
+			const match = (msg) => !msg.redacted && words.every((w) => fold(msg.text || "").includes(w));
+			return (await this.scanNewest({ uid, where: `${where} AND m.${CHAT}`, params, limit, match })).results;
 		}
 		if (q && this.fts) {
 			const ftsQuery = q
@@ -281,13 +439,13 @@ export class MessageStore {
 				.filter(Boolean)
 				.map((w) => '"' + w.replace(/"/g, '""') + '"*')
 				.join(" ");
-			return (await this.scanNewest({ where, params, limit, fts: ftsQuery })).results;
+			return (await this.scanNewest({ uid, where, params, limit, fts: ftsQuery })).results;
 		}
 		if (q) {
 			where += " AND m.text LIKE ?";
 			params.push("%" + q + "%");
 		}
-		return (await this.scanNewest({ where, params, limit })).results;
+		return (await this.scanNewest({ uid, where, params, limit })).results;
 	}
 
 	/** Remove messages older than maxAgeDays. */
@@ -295,5 +453,89 @@ export class MessageStore {
 		if (!maxAgeDays) return 0;
 		const cutoff = Date.now() - maxAgeDays * 86400_000;
 		return this.db.prepare("DELETE FROM messages WHERE time < ?").run(cutoff).changes;
+	}
+
+	// ---------- encryption housekeeping ----------
+
+	/**
+	 * Bring the rows with ids in (after, after + size] to the encoding they should have now: plain rows when
+	 * encryption is on, server-key rows for an unlocked account with its own key, rows sealed while the
+	 * account was away (re-sealed once unlocked), and the reverse when encryption is off. Rows that can't be
+	 * read yet (a locked account) are left. Returns { next, done, changed, left }.
+	 */
+	convertSlice(after = 0, size = 500) {
+		const hc = this.crypto;
+		const max = this.maxId();
+		const next = Math.min(max, after + size);
+		let changed = 0;
+		let left = 0;
+		if (!hc) return { next: max, done: true, changed, left };
+		const rows = this.db.prepare("SELECT id, uid, net, mid, data, enc FROM messages WHERE id > ? AND id <= ? AND type != 'hidden'").all(after, next);
+		const upd = this.db.prepare("UPDATE messages SET data=?, text=?, enc=?, flags=? WHERE id=?");
+		this.db.exec("BEGIN");
+		try {
+			for (const r of rows) {
+				if (hc.current(r.uid, r.data, r.enc)) continue;
+				const msg = this.decode(r.uid, r.net, r);
+				if (!msg) {
+					left++;
+					continue;
+				}
+				// A locked account's plain rows get the server key for now, and its own once unlocked
+				if (hc.mode === "account" && hc.accounts.has(r.uid) && !hc.unlocked(r.uid)) {
+					this.noteTodo(r.uid, r.id - 1);
+					left++;
+					if (r.enc !== ENC.PLAIN) continue;
+					const { data } = hc.sealRow(r.uid, rowAad(r.uid, r.net, r.mid), JSON.stringify(msg), ENC.SERVER);
+					this.markEncrypted();
+					upd.run(data, "", ENC.SERVER, flagsOf(msg), r.id);
+					changed++;
+					continue;
+				}
+				const e = this.encode(r.uid, r.net, msg);
+				if (e.enc === r.enc && e.data === r.data) continue;
+				upd.run(e.data, e.text, e.enc, e.flags, r.id);
+				changed++;
+			}
+			this.db.exec("COMMIT");
+		} catch (e) {
+			this.db.exec("ROLLBACK");
+			throw e;
+		}
+		return { next, done: next >= max, changed, left };
+	}
+
+	/**
+	 * Remove what's left of earlier unencrypted copies: rebuild the search index and rewrite the file.
+	 * Blocks for as long as the database takes to copy, and needs that much free disk: for a stopped
+	 * server (`orivel history compact`), or a small database.
+	 */
+	compact() {
+		if (this.fts) this.db.exec("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')");
+		this.db.exec("VACUUM");
+		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+	}
+
+	// ---------- changes that arrive while an account is locked ----------
+
+	/** Keep a change (reaction, edit, deletion) to a message we can't read now; it's applied on unlock. */
+	queueOp(uid, net, op) {
+		const id = "op-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+		const { data } = this.crypto.sealRow(uid, rowAad(uid, net, id), JSON.stringify(op));
+		this.db.prepare("INSERT INTO pending_ops (uid, net, data, time) VALUES (?,?,?,?)").run(uid, net, id + "|" + data, Date.now());
+	}
+
+	/** The queued changes for an (unlocked) account, oldest first, removed from the queue. */
+	takeOps(uid) {
+		const rows = this.db.prepare("SELECT id, net, data FROM pending_ops WHERE uid=? ORDER BY id").all(uid);
+		const out = [];
+		for (const r of rows) {
+			const bar = r.data.indexOf("|");
+			const s = this.crypto?.openRow(uid, rowAad(uid, r.net, r.data.slice(0, bar)), r.data.slice(bar + 1));
+			if (s == null) continue;
+			out.push({ net: r.net, op: JSON.parse(s) });
+			this.db.prepare("DELETE FROM pending_ops WHERE id=?").run(r.id);
+		}
+		return out;
 	}
 }

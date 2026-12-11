@@ -16,6 +16,7 @@ import ChannelPanel from "./components/ChannelPanel.vue";
 import NetworkInfo from "./components/NetworkInfo.vue";
 import UserCard from "./components/UserCard.vue";
 import Icon from "./components/Icon.vue";
+import HistoryUnlock from "./components/HistoryUnlock.vue";
 import UserMenu from "./components/UserMenu.vue";
 import ChatMenu from "./components/ChatMenu.vue";
 import CallBar from "./components/CallBar.vue";
@@ -107,6 +108,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 	</div>
 	<template v-else>
 		<div v-if="state.socket !== 'online'" class="conn-banner">{{ $t("Connection to Orivel lost — reconnecting…") }}</div>
+		<HistoryUnlock v-else-if="state.historyLock" />
 		<div v-else-if="releaseBanner" class="conn-banner" style="background: var(--bg-elevated); color: var(--text); border-bottom: 1px solid var(--accent)">
 			{{ $t("Orivel {version} is available for this server.", { version: releaseBanner }) }}
 			<button class="btn sm" style="margin-left: 0.6em; padding: 0.1em 0.7em" @click="openModal('settings', { tab: 'about' })">{{ $t("Details") }}</button>

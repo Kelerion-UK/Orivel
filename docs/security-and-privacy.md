@@ -31,7 +31,7 @@ What Orivel protects, what it stores, and what it sends to whom. Back to the [RE
 
 | What | Where | How long |
 |---|---|---|
-| Messages of account users | `messages.sqlite` (and plain-text logs if `logs.text` is on, the default) | Forever by default. `history.maxAgeDays` prunes the database; text logs are yours to rotate. `orivel del <user> --purge` deletes a user's history and logs. |
+| Messages of account users | `messages.sqlite` (and plain-text logs if `logs.text` is on, the default), unencrypted unless [`history.encrypt`](advanced-configuration.md#encrypted-message-history) is on | Forever by default. `history.maxAgeDays` prunes the database; text logs are yours to rotate. `orivel del <user> --purge` deletes a user's history and logs. |
 | Guests' messages | Memory only | Until the guest leaves. Guests are never written to the database or text logs. |
 | Guests' notify lists | A file per registered account | Kept for that account, only if the guest logged in to their registered nick. |
 | Uploads | `uploads/` | Until deleted. Anyone with an upload's link can open it (links are random and unguessable). |

@@ -19,6 +19,7 @@ Data lives in `$ORIVEL_HOME` (default `~/.orivel`; `/var/lib/orivel` when instal
 | `prefetch.enabled` | Link previews, fetched by Orivel itself, with protection against reaching your internal network. |
 | `prefetch.proxyImages` | Load avatars, preview images, video and audio through Orivel, so other sites never see your users' IP addresses. |
 | `history.maxAgeDays` | Delete stored messages older than this (`0` keeps them forever). |
+| `history.encrypt` | Encrypt stored messages: `"off"` (default), `"server"` or `"account"`. It has real downsides (no recovery, much slower search): read [Encrypted message history](advanced-configuration.md#encrypted-message-history) first. |
 | `logs.text` | Also write plain-text logs (default `true`); see [History and logs](history-and-logs.md#text-logs). |
 | `defaultNetwork` | The network new users start with: `{ "name": "Example Chat", "host": "irc.example.net", "port": 6697, "tls": true, "autojoin": ["#chat"] }`. |
 | `lockNetwork` | `true` limits everyone to `defaultNetwork` (they can't add other networks). |
