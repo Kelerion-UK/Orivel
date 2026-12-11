@@ -9,14 +9,14 @@ import { UserSession } from "../server/session.js";
 const store = () => new MessageStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "orivel-saved-")), "m.sqlite"));
 const msg = (id, time, text) => ({ id, time, type: "message", nick: "bob", text });
 
-test("links and jump-to-date read the right messages", () => {
+test("links and jump-to-date read the right messages", async () => {
 	const s = store();
 	s.insert("u", "n", "#a", msg("1", 1000, "see https://example.org/x"));
 	s.insert("u", "n", "#a", msg("2", 2000, "nothing"));
 	s.insert("u", "n", "#b", msg("3", 3000, "www.example.net"));
-	assert.deepEqual(s.withLinks("u").map((r) => r.msg.id), ["3", "1"]);
-	assert.deepEqual(s.withLinks("u", { net: "n", buf: "#a" }).map((r) => r.msg.id), ["1"]);
-	assert.deepEqual(s.withLinks("other"), []);
+	assert.deepEqual((await s.withLinks("u")).map((r) => r.msg.id), ["3", "1"]);
+	assert.deepEqual((await s.withLinks("u", { net: "n", buf: "#a" })).map((r) => r.msg.id), ["1"]);
+	assert.deepEqual((await s.withLinks("other")), []);
 	assert.deepEqual(s.from("u", "n", "#a", 1500).map((r) => r.msg.id), ["2"]);
 });
 

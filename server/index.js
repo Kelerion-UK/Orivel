@@ -85,6 +85,7 @@ export class OrivelServer {
 		this.uploadsDir = path.join(this.home, "uploads");
 		fs.mkdirSync(this.uploadsDir, { recursive: true });
 		this.store = new MessageStore(path.join(this.home, "messages.sqlite"));
+		this.store.buildIndexes(); // at start only, before IRC connects (a hot update never does this)
 		this.sessions = new Map(); // username -> UserSession
 		this.peerDelete = peerDelete;
 		this.peerEdit = peerEdit;

@@ -211,7 +211,7 @@ test("end-to-end against mock IRCv3 server", async () => {
 		assert.equal(net.config.metadata["display-name"], "Me Myself");
 
 		// Search via FTS
-		const results = session.store.search("tester", { query: "histor" });
+		const results = (await session.store.search("tester", { query: "histor" }));
 		assert.equal(results.length, 1);
 	} finally {
 		net.disconnect();

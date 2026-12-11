@@ -27,7 +27,7 @@ function session() {
 	};
 }
 
-test("Delete for me: gone from history, search and mentions, and history replay can't bring it back", () => {
+test("Delete for me: gone from history, search and mentions, and history replay can't bring it back", async () => {
 	const s = session();
 	const net = new Network(s, { name: "Net", host: "127.0.0.1", nick: "alice", autoconnect: false });
 	const buf = net.ensureBuffer("#chan", "channel");
@@ -41,9 +41,9 @@ test("Delete for me: gone from history, search and mentions, and history replay 
 
 	const ids = () => s.store.before("alice", net.id, buf.key, Date.now() + 1000, 100).map((m) => m.id);
 	assert.deepEqual(ids(), ["keep1", "keep2"]);
-	assert.equal(s.store.search("alice", { query: "secret" }).length, 0);
-	assert.equal(s.store.search("alice", { query: "from:bob" }).length, 2);
-	assert.equal(s.store.mentions("alice").length, 0);
+	assert.equal((await s.store.search("alice", { query: "secret" })).length, 0);
+	assert.equal((await s.store.search("alice", { query: "from:bob" })).length, 2);
+	assert.equal((await s.store.mentions("alice")).length, 0);
 
 	// The IRC server replays the same message (chathistory after a reconnect): it stays deleted
 	const before = s.events.length;

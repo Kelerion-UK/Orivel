@@ -23,7 +23,7 @@ function setup() {
 }
 const say = (net, buf, id, time, text, opts) => net.addMessage(buf, { id, time, type: "message", nick: "bob", text, highlight: true }, opts);
 
-test("Clear history deletes one conversation: messages, search, mentions and unread counts", () => {
+test("Clear history deletes one conversation: messages, search, mentions and unread counts", async () => {
 	const { s, net } = setup();
 	const bob = net.ensureBuffer("bob", "query");
 	const chan = net.ensureBuffer("#chan", "channel");
@@ -31,8 +31,8 @@ test("Clear history deletes one conversation: messages, search, mentions and unr
 	say(net, chan, "b", Date.now() - 1000, "secret garden");
 	net.clearHistory(bob);
 	assert.deepEqual(s.store.before("alice", net.id, bob.key, Date.now() + 1000), []);
-	assert.deepEqual(s.store.search("alice", { query: "secret" }).map((r) => r.msg.id), ["b"]);
-	assert.deepEqual(s.store.mentions("alice").map((r) => r.msg.id), ["b"]);
+	assert.deepEqual((await s.store.search("alice", { query: "secret" })).map((r) => r.msg.id), ["b"]);
+	assert.deepEqual((await s.store.mentions("alice")).map((r) => r.msg.id), ["b"]);
 	assert.equal(bob.unread, 0);
 	assert.equal(bob.highlights, 0);
 	assert.equal(chan.unread, 1, "other conversations are left alone");
