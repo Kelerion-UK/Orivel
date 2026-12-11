@@ -210,3 +210,12 @@ export function rateOk(map, key, max, ms, now = Date.now()) {
 	map.set(key, list);
 	return ok;
 }
+
+/** Automatic backups beyond the newest `keep`, oldest first by their date. "lumen-backup-": from before the rename. */
+export function oldBackups(names, keep = 7) {
+	const stamp = (n) => n.replace(/^(orivel|lumen)-backup-/, "");
+	return names
+		.filter((n) => /^(orivel|lumen)-backup-\d{4}-\d\d-\d\d-.*\.tar\.gz$/.test(n))
+		.sort((a, b) => stamp(a).localeCompare(stamp(b)))
+		.slice(0, -keep);
+}

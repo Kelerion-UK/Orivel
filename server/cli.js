@@ -610,8 +610,8 @@ try {
 				console.log(`Restore: stop Orivel, extract it into ${home} (tar -xzf … -C ${home}), chown -R to the service user, start Orivel.`);
 				// Keep the last 7 automatic backups in the default folder.
 				if (!args[0]) {
-					const old = fs.readdirSync(outDir).filter((n) => /^orivel-backup-.*\.tar\.gz$/.test(n)).sort().slice(0, -7);
-					for (const n of old) fs.rmSync(path.join(outDir, n));
+					const { oldBackups } = await import("./util.js");
+					for (const n of oldBackups(fs.readdirSync(outDir))) fs.rmSync(path.join(outDir, n));
 				}
 			} finally {
 				fs.rmSync(work, { recursive: true, force: true });

@@ -448,11 +448,28 @@ export class MessageStore {
 		return (await this.scanNewest({ uid, where, params, limit })).results;
 	}
 
-	/** Remove messages older than maxAgeDays. */
-	prune(maxAgeDays) {
-		if (!maxAgeDays) return 0;
-		const cutoff = Date.now() - maxAgeDays * 86400_000;
-		return this.db.prepare("DELETE FROM messages WHERE time < ?").run(cutoff).changes;
+	/**
+	 * Remove messages older than maxAgeDays. There's no index on time alone, so a single DELETE would read the
+	 * whole table while everything waits: it goes through the row ids a slice at a time instead.
+	 */
+	async prune(maxAgeDays, { slice = 2000 } = {}) {
+		if (!maxAgeDays || this.pruning) return 0;
+		this.pruning = true;
+		let removed = 0;
+		try {
+			const cutoff = Date.now() - maxAgeDays * 86400_000;
+			const del = this.db.prepare("DELETE FROM messages WHERE id > ? AND id <= ? AND time < ?");
+			const first = (this.db.prepare("SELECT MIN(id) AS m FROM messages").get().m || 1) - 1;
+			const max = this.maxId();
+			for (let lo = first; lo < max; lo += slice) {
+				if (!this.db.isOpen) break;
+				removed += Number(del.run(lo, lo + slice, cutoff).changes);
+				await new Promise((r) => setTimeout(r, 5));
+			}
+		} finally {
+			this.pruning = false;
+		}
+		return removed;
 	}
 
 	// ---------- encryption housekeeping ----------

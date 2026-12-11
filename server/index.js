@@ -1298,7 +1298,7 @@ export class OrivelServer {
 		this.loadUsers();
 		await this.startGuestListener().catch(() => {});
 		this.startSecurityWatch();
-		const prune = () => this.config.history?.maxAgeDays && this.store.prune(this.config.history.maxAgeDays);
+		const prune = () => this.config.history?.maxAgeDays && this.store.prune(this.config.history.maxAgeDays).catch((e) => console.error(`[history] expiring old messages: ${e.message}`));
 		prune();
 		setInterval(prune, 6 * 3600_000).unref();
 		// Encrypted history: convert what's stored now, and later anything imported unencrypted meanwhile
