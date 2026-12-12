@@ -85,6 +85,7 @@ mkdir -p /etc/${NAME}
 {
 	"publicKeys": [],
 	"requireSignature": false,
+	"allowUnsigned": false,
 	"feedUrl": "",
 	"restart": "never",
 	"quitMessage": "Orivel is updating — back in a moment",

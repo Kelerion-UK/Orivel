@@ -175,6 +175,7 @@ The everyday keys (`updateCheck`, `autoUpdate`, `checkEvery`, `restart`) are in 
 |---|---|
 | `publicKeys` | Extra ed25519 public keys (from `orivel release-key`) trusted to sign releases, besides the official Orivel key. |
 | `requireSignature` | `true` refuses unsigned releases from the command line and the update inbox too. |
+| `allowUnsigned` | `true` lets `sudo orivel update --latest` install a GitHub release that has no signature (it is then checked only against the SHA-256 published beside it). Default `false`: `--latest` needs a signature from a trusted key, like automatic updates. |
 | `releaseRepo` | Where to look for releases (default `Kelerion-UK/Orivel`). For a fork, also add its signing key to `publicKeys`: the official key only counts for the official repository. |
 | `feedUrl` | Your own signed release feed (a JSON document `{ "version", "url", "sig" }`), used instead of GitHub. Always signature-checked. |
 | `quitMessage` | Sent when an update needs a restart. |
