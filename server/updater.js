@@ -31,6 +31,9 @@ export const DEFAULT_POLICY = {
 	publicKeys: [],
 	// Refuse unsigned zips even from the root-only inbox / command line.
 	requireSignature: false,
+	// `orivel update --latest` needs a signature from a trusted key. true restores the old behaviour for it: an
+	// unsigned release is accepted on the strength of the SHA-256 published next to it (same GitHub release, so no proof).
+	allowUnsigned: false,
 	// Optional release feed: a JSON document {version, url, sig} (sig = signature of the zip). Always signature-checked.
 	feedUrl: "",
 	// When an update can't be hot-applied (new Node ABI, incompatible state): "never" (tell me),
@@ -168,7 +171,7 @@ function assertNoEscapes(dir) {
 }
 
 /** Extract + verify + install dependencies + build if needed. Returns the release folder. */
-export function stage(src, { policy = loadPolicy(), signatureRequired = false, serviceUser } = {}) {
+export function stage(src, { policy = loadPolicy(), signatureRequired = false, serviceUser, expectVersion } = {}) {
 	src = path.resolve(src);
 	let tmp = null;
 	let root;
@@ -188,8 +191,10 @@ export function stage(src, { policy = loadPolicy(), signatureRequired = false, s
 		}
 	}
 	const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-	if (!["orivel-irc", "lumen-irc" /* releases from before the rename (rollback) */].includes(pkg.name) || !/^\d+\.\d+\.\d+/.test(pkg.version || "")) throw new Error("not an Orivel release (package.json)");
+	if (!["orivel-irc", "lumen-irc" /* releases from before the rename (rollback) */].includes(pkg.name) || !/^\d+\.\d+\.\d+$/.test(pkg.version || "")) throw new Error("not an Orivel release (package.json)");
 	const version = pkg.version;
+	// Signatures cover the zip bytes only: without this an old signed zip uploaded under a newer tag would install
+	if (expectVersion != null && version !== String(expectVersion)) throw new Error(`release says it is ${version} but ${expectVersion} was expected — not installing`);
 	log(`Release ${version} (${sigNote})`);
 
 	const releases = path.join(PREFIX, "releases");
@@ -407,7 +412,7 @@ export async function checkFeed({ home, serviceUser, policy = loadPolicy() }) {
 	fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
 	fs.writeFileSync(zip + ".sig", String(feed.sig || ""));
 	try {
-		const s = stage(zip, { policy, signatureRequired: true, serviceUser });
+		const s = stage(zip, { policy, signatureRequired: true, serviceUser, expectVersion: feed.version });
 		return { version: s.version, ...(await activate(s.dir, { home, policy })) };
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
@@ -477,12 +482,12 @@ async function download(url, file, { fetchImpl = fetch, maxBytes = 200 * 1024 * 
 }
 
 /** Download the latest release and install it. `requireSig`: only a signature from a trusted key will do
- *  (automatic updates); otherwise (the admin asked for it by hand) a signature is checked when there is one and
+ *  (automatic updates, and `--latest` unless allowUnsigned); otherwise a signature is checked when there is one and
  *  the published SHA-256 when there isn't. */
 async function installRelease(rel, { home, serviceUser, policy, requireSig, fetchImpl }) {
 	if (!rel.zip) throw new Error(`release ${rel.version} has no orivel-${rel.version}.zip`);
 	const keys = trustedKeys(policy);
-	if (requireSig && !rel.sig) throw new Error(`release ${rel.version} isn't signed, so it isn't installed automatically (sudo ${path.basename(CLI)} update --latest installs it)`);
+	if (requireSig && !rel.sig) throw new Error(`release ${rel.version} isn't signed, so it isn't installed (automatic updates and \`update --latest\` need a signature from a trusted key: publicKeys in ${POLICY_FILE}; "allowUnsigned": true lets \`update --latest\` install it after checking the published SHA-256)`);
 	if (requireSig && !keys.length) throw new Error(`no key to check release signatures with (publicKeys in ${POLICY_FILE})`);
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-gh-"));
 	const zip = path.join(tmp, `orivel-${rel.version}.zip`);
@@ -495,7 +500,7 @@ async function installRelease(rel, { home, serviceUser, policy, requireSig, fetc
 			const got = crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
 			if (want !== got) throw new Error(`orivel-${rel.version}.zip doesn't match its published SHA-256 — not installing`);
 		}
-		const s = stage(zip, { policy: { ...policy, publicKeys: keys }, signatureRequired: requireSig, serviceUser });
+		const s = stage(zip, { policy: { ...policy, publicKeys: keys }, signatureRequired: requireSig, serviceUser, expectVersion: rel.version });
 		return { version: s.version, ...(await activate(s.dir, { home, policy })) };
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
@@ -538,7 +543,7 @@ export async function installLatest({ home, serviceUser, policy = loadPolicy(), 
 	const rel = await latestRelease(policy.releaseRepo, { fetchImpl });
 	const running = runningVersion();
 	if (compareVersions(rel.version, running) <= 0) return { note: `Already up to date (${running}; latest release ${rel.version})` };
-	return installRelease(rel, { home, serviceUser, policy, requireSig: policy.requireSignature, fetchImpl });
+	return installRelease(rel, { home, serviceUser, policy, requireSig: !policy.allowUnsigned || policy.requireSignature, fetchImpl });
 }
 
 /** The check timer runs every checkEvery (a drop-in, so it also replaces the daily time older units had). */

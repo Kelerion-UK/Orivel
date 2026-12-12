@@ -95,17 +95,17 @@ test("Delete for Orivel users: applied to everyone on this Orivel server, nothin
 		await wait();
 		assert.equal(get(eye, "e1").redacted?.by, "Kestrel");
 
-		// Your case: "i" connects through a different server address of the same network, and its
-		// network name isn't known (e.g. it's still reconnecting). The long random message ID decides.
+		// "i" on a different server address, even with a long message ID and no network name, is never touched:
+		// peers are matched by configured host and port only (the server's own claims prove nothing)
 		const LONG = "WbT5TjYchtBN0S2H0LOEvE";
 		const eye2 = new Network(si, { name: "Example Chatters - I", host: "irc.example.example", port: 6697, nick: "i" });
 		si.networks.set(eye2.id, eye2);
-		eye2.addMessage(eye2.ensureBuffer("Kestrel", "query"), { id: LONG, type: "message", nick: "Kestrel", text: "https://example.com/013.JPG" });
+		eye2.addMessage(eye2.ensureBuffer("Kestrel", "query"), { id: LONG, type: "message", nick: "Kestrel", user: "k", host: "h", text: "https://example.com/013.JPG" });
 		ircd.send(`@msgid=${LONG} :Kestrel!k@h PRIVMSG i :https://example.com/013.JPG`);
 		await wait();
 		const r2 = kel.redact(kel.getBuffer("i"), LONG);
-		assert.ok(r2.applied >= 2, "both of i's connections");
-		assert.equal(get(eye2, LONG).redacted?.by, "Kestrel");
+		assert.equal(r2.applied, 1, "only i's connection to the same server");
+		assert.equal(get(eye2, LONG).redacted, undefined);
 		// Once a network name is known (and remembered), a connection to a *different* network is skipped
 		ircd.send(":mock.server 005 Kestrel NETWORK=example :are supported");
 		await wait();

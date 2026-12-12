@@ -1561,11 +1561,14 @@ export function peerMetadataChanged(fromNet) {
 }
 
 export function peerEdit(fromNet, msgid, text) {
-	const by = { nick: fromNet.nick, account: fromNet.conn?.account || null };
+	const by = fromNet.selfIdentity();
 	const r = { candidates: 0, applied: 0, missing: 0, refused: 0 };
+	// Guests share the server's host (without WEBIRC) and use their nick as ident, so a later guest on the same
+	// nick looks exactly like an earlier one: never let a guest reach into account users' history
+	if (fromNet.session?.guest) return r;
 	for (const s of this.sessions.values()) {
 		for (const net of s.networks.values()) {
-			if (net === fromNet || !net.sameIrcNetwork(fromNet, msgid)) continue;
+			if (net === fromNet || !net.sameServer(fromNet)) continue;
 			r.candidates++;
 			const res = net.applyPeerEdit(msgid, by, text);
 			if (res === "ok") r.applied++;
@@ -1578,16 +1581,16 @@ export function peerEdit(fromNet, msgid, text) {
 
 export function peerDelete(fromNet, buf, msgid, { dryRun = false } = {}) {
 	const by = {
-		nick: fromNet.nick,
-		account: fromNet.conn?.account || null,
+		...fromNet.selfIdentity(),
 		channel: buf.type === "channel" ? buf.name : null,
 		op: buf.type === "channel" && /[qaoh]/.test(buf.members?.get(fromNet.fold(fromNet.nick)) || ""),
 	};
 	const r = { candidates: 0, applied: 0, missing: 0, refused: 0, already: 0, otherNetworks: 0 };
+	if (fromNet.session?.guest) return r; // see peerEdit
 	for (const s of this.sessions.values()) {
 		for (const net of s.networks.values()) {
 			if (net === fromNet) continue;
-			if (!net.sameIrcNetwork(fromNet, msgid)) {
+			if (!net.sameServer(fromNet)) {
 				r.otherNetworks++;
 				continue;
 			}
