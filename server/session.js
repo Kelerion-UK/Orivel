@@ -471,7 +471,7 @@ export class UserSession {
 	 * first window to connect rings), and phones with notifications get a push, unless a window is on screen.
 	 */
 	callIncoming(net, from, account, signal, ringSeconds = 45) {
-		const msg = { t: "call-signal", netId: net.id, from, account, signal };
+		const msg = { t: "call-signal", netId: net.id, from, account, signal, ring: ringSeconds }; // the browser rings as long as the caller waits
 		const video = /^m=video /m.test(signal.sdp || "");
 		if (!this.sockets.size && this.callWelcome(net, from)) this.pendingCall = { msg, until: Date.now() + ringSeconds * 1000 };
 		this.broadcast(msg);
