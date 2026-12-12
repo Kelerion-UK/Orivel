@@ -2566,6 +2566,29 @@ export class Network {
 		return live || this.config.ircNetwork || null;
 	}
 
+	/** Is `other` configured for the very same server address? Peer edits/deletes touch other users' history, so
+	 *  unlike sameIrcNetwork this trusts nothing the server says about itself (its NETWORK name, message IDs). */
+	sameServer(other) {
+		return String(this.config.host).toLowerCase() === String(other.config.host).toLowerCase() && Number(this.config.port) === Number(other.config.port);
+	}
+
+	/** Who we are on the server right now, as far as it has told us. Compared by sameAuthor on other users' copies. */
+	selfIdentity() {
+		const me = this.getUser(this.nick);
+		return { nick: this.nick, account: this.conn?.account || null, user: me?.user || null, host: me?.host || null };
+	}
+
+	/**
+	 * Did `who` write the stored message `m`? A nick proves nothing on IRC: with an account both must carry the
+	 * same one; without, nick and user@host must all match. A stored message without user or host is never
+	 * claimed on a nick alone.
+	 */
+	sameAuthor(m, who) {
+		if (m.account) return !!who.account && String(who.account).toLowerCase() === String(m.account).toLowerCase();
+		if (!m.user || !m.host || !who.user || !who.host) return false;
+		return this.fold(m.nick || "") === this.fold(who.nick || "") && m.user === who.user && String(m.host).toLowerCase() === String(who.host).toLowerCase();
+	}
+
 	/**
 	 * Could `other` (another connection on this Orivel installation) be on the same IRC network?
 	 * Different connections often use different server addresses or ports, so the address alone
@@ -2595,8 +2618,7 @@ export class Network {
 		const m = found.msg;
 		if (m.type === "hidden" || m.redacted) return "already";
 		const buf = this.buffers.get(found.buf);
-		const author =
-			by.account && m.account ? by.account.toLowerCase() === m.account.toLowerCase() : this.fold(m.nick || "") === this.fold(by.nick || "");
+		const author = this.sameAuthor(m, by);
 		const op = by.op && !!by.channel && buf?.type === "channel" && this.fold(buf.name) === this.fold(by.channel);
 		if (!author && !op) return "refused";
 		if (dryRun) return "ok";
@@ -2645,8 +2667,7 @@ export class Network {
 		}
 		const m = found.msg;
 		if (m.redacted || m.type === "hidden" || !["message", "action"].includes(m.type)) return "refused";
-		const author = by.account && m.account ? by.account.toLowerCase() === m.account.toLowerCase() : this.fold(m.nick || "") === this.fold(by.nick || "");
-		if (!author) return "refused";
+		if (!this.sameAuthor(m, by)) return "refused";
 		return this.applyEdit(found, text) ? "ok" : "missing";
 	}
 
@@ -2664,6 +2685,8 @@ export class Network {
 			by,
 			fromMe,
 			account: msg.tags?.account || null,
+			user: msg.user || null,
+			host: msg.host || null,
 			op: !history && !fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(by)) || ""),
 			opMe: fromMe && buf.type === "channel" && /[qaoh]/.test(buf.members?.get(this.fold(this.nick)) || ""),
 		};
@@ -2678,7 +2701,7 @@ export class Network {
 		if (!found || found.locked || found.buf !== buf.key) return false;
 		const m = found.msg;
 		if (m.type === "hidden" || m.redacted) return false;
-		const author = d.fromMe ? m.self : this.fold(m.nick || "") === this.fold(d.by || "") || (!!d.account && !!m.account && d.account === m.account);
+		const author = d.fromMe ? m.self : this.sameAuthor(m, { nick: d.by, account: d.account, user: d.user, host: d.host });
 		if (!author && !d.op && !d.opMe) return false;
 		const res = this.store.mutate(this.uid, this.id, String(msgid), (x) => {
 			x.redacted = { by: d.by, reason: null };
