@@ -1,5 +1,6 @@
 // HTTP + WebSocket server.
 import http from "node:http";
+import { BlockList, isIP } from "node:net";
 import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { MessageStore } from "./storage.js";
 import { UserSession } from "./session.js";
-import { verifyPassword, newToken, hashToken, RateLimiter } from "./auth.js";
+import { verifyPassword, newToken, hashToken, RateLimiter, limiterKey, dummyHash } from "./auth.js";
 import { secondFactor, passkeyChallenge, passkeyLogin } from "./account.js";
 import { getPreview, imageSize } from "./preview.js";
 import { startControl, stopControl } from "./control.js";
@@ -94,6 +95,7 @@ export class OrivelServer {
 		this.peerMetadata = peerMetadata;
 		this.peerMetadataChanged = peerMetadataChanged;
 		this.loginLimiter = new RateLimiter(10, 5 * 60_000);
+		this.accountLimiter = new RateLimiter(30, 15 * 60_000); // wrong passwords per account name, from anywhere
 		this.imgCache = new Map();
 		this.startedAt = Date.now();
 		this.tls = new TlsManager(this);
@@ -604,8 +606,30 @@ export class OrivelServer {
 	clientIp(req) {
 		// The proxy appends the address it saw: the last entry. Earlier ones come from the client and
 		// can be anything (a guest could otherwise hand the IRC server any IP through WEBIRC).
-		if (this.config.trustProxy && req.headers["x-forwarded-for"]) return String(req.headers["x-forwarded-for"]).split(",").pop().trim();
-		return req.socket.remoteAddress?.replace(/^::ffff:/, "") || "0.0.0.0";
+		const peer = req.socket.remoteAddress?.replace(/^::ffff:/, "") || "0.0.0.0";
+		// Only a proxy we trust may say who the client is: anyone else reaching this port could write any header
+		if (this.config.trustProxy && req.headers["x-forwarded-for"] && this.proxyTrusted(peer)) return String(req.headers["x-forwarded-for"]).split(",").pop().trim();
+		return peer;
+	}
+
+	/** Is `addr` one of the proxies allowed to set X-Forwarded-For? config trustedProxies (addresses or CIDRs); default this machine only. */
+	proxyTrusted(addr) {
+		const list = Array.isArray(this.config.trustedProxies) ? this.config.trustedProxies.map(String) : ["127.0.0.1", "::1"];
+		const key = list.join(",");
+		if (this.proxyListKey !== key) {
+			const bl = new BlockList();
+			for (const e of list) {
+				const [a, bits] = e.trim().split("/");
+				const fam = isIP(a) === 6 ? "ipv6" : "ipv4";
+				if (!isIP(a)) continue;
+				if (bits !== undefined) bl.addSubnet(a, Number(bits), fam);
+				else bl.addAddress(a, fam);
+			}
+			this.proxyList = bl;
+			this.proxyListKey = key;
+		}
+		const fam = isIP(addr);
+		return !!fam && this.proxyList.check(addr, fam === 6 ? "ipv6" : "ipv4");
 	}
 
 	sameOrigin(req) {
@@ -677,12 +701,21 @@ export class OrivelServer {
 	async apiLogin(req, res) {
 		const ip = this.clientIp(req);
 		if (!this.sameOrigin(req)) return json(res, 403, { error: "bad origin" });
-		if (!this.loginLimiter.hit(ip)) return json(res, 429, { error: "Too many attempts, try again later" });
+		if (!this.loginLimiter.hit(limiterKey(ip))) return json(res, 429, { error: "Too many attempts, try again later" });
 		const body = JSON.parse((await readBody(req, 10_000)).toString() || "{}");
 		const name = String(body.username || "");
+		// Wrong guesses are also counted per account name (whether or not it exists), so spreading them over
+		// many addresses doesn't help. A signed-in browser's cookie is unaffected.
+		const nameKey = name.toLowerCase().slice(0, 64);
+		if (this.accountLimiter.blocked(nameKey)) return json(res, 429, { error: "Too many attempts, try again later" });
 		const file = this.userFile(name);
 		const s = file && this.sessions.get(name);
-		if (!s || !verifyPassword(body.password || "", s.data.password)) return json(res, 401, { error: "Invalid username or password" });
+		// An unknown name is checked against a dummy hash, so it takes as long as a wrong password (no username discovery by timing)
+		const ok = verifyPassword(body.password || "", s ? s.data.password : dummyHash());
+		if (!s || !ok) {
+			this.accountLimiter.hit(nameKey);
+			return json(res, 401, { error: "Invalid username or password" });
+		}
 		const second = secondFactor(this, s, body.code);
 		if (second) return json(res, second.status, second.body);
 		await this.signIn(req, res, s, { password: String(body.password || "") });
@@ -690,7 +723,7 @@ export class OrivelServer {
 
 	async apiPasskey(req, res, p) {
 		if (!this.sameOrigin(req)) return json(res, 403, { error: "bad origin" });
-		if (!this.loginLimiter.hit(this.clientIp(req))) return json(res, 429, { error: "Too many attempts, try again later" });
+		if (!this.loginLimiter.hit(limiterKey(this.clientIp(req)))) return json(res, 429, { error: "Too many attempts, try again later" });
 		let rpId = "";
 		try {
 			rpId = new URL(req.headers.origin).hostname;
@@ -1273,6 +1306,16 @@ export class OrivelServer {
 
 	// ---------- lifecycle ----------
 
+	/** Say so in the journal when the setup is riskier than it should be (nothing is changed). */
+	startupWarnings() {
+		const c = this.config;
+		const warn = (t) => console.warn(`[security] ${t}`);
+		const loopback = /^(127\.|::1$|localhost$)/i;
+		if (!this.tls.enabled && !c.trustProxy && !loopback.test(String(c.host || ""))) warn(`listening for plain HTTP on ${c.host}:${c.port}, so passwords and sessions cross the network unencrypted: turn on HTTPS (docs/configuration.md), or set "host" to 127.0.0.1 and put a proxy in front`);
+		if (c.trustProxy && !Array.isArray(c.trustedProxies)) warn('trustProxy is on: X-Forwarded-For is believed only from 127.0.0.1 and ::1. If your proxy is on another machine, list it in "trustedProxies"');
+		if (guestConfig(c).enabled && !Object.keys(c.webirc || {}).length) warn("guest chat is on without WEBIRC: every guest connects from this server's address, so one abusive guest can get the whole server banned. Set up WEBIRC (docs/advanced-configuration.md)");
+	}
+
 	async listen() {
 		const { host, port } = this.config;
 		const handler = (req, res) => this.handleHttp(req, res);
@@ -1297,6 +1340,7 @@ export class OrivelServer {
 		}
 		this.loadUsers();
 		await this.startGuestListener().catch(() => {});
+		this.startupWarnings();
 		this.startSecurityWatch();
 		const prune = () => this.config.history?.maxAgeDays && this.store.prune(this.config.history.maxAgeDays).catch((e) => console.error(`[history] expiring old messages: ${e.message}`));
 		prune();
@@ -1374,6 +1418,7 @@ export class OrivelServer {
 	/** After a hot update: functions stored on the instance must point at the new code. */
 	hotUpgrade() {
 		this.historyCrypto ??= null; // encryption is only ever turned on by a (re)start
+		this.accountLimiter ??= new RateLimiter(30, 15 * 60_000);
 		this.peerDelete = peerDelete;
 		this.peerEdit = peerEdit;
 		this.peerMetadata = peerMetadata;

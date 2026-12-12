@@ -6,6 +6,7 @@ import tls from "node:tls";
 import crypto from "node:crypto";
 import { parse, serialize, makeCasefold } from "./parser.js";
 import { chooseMechanism, createMechanism, authenticateChunks } from "./sasl.js";
+import { guardedLookup, isPrivateAddress } from "../util.js";
 
 /** Capabilities we request when offered. Order does not matter. */
 export const WANTED_CAPS = [
@@ -160,11 +161,19 @@ export class IrcConnection extends EventEmitter {
 		this.connectedPort = port; // what an STS persistence policy must point at (may be a fallback server's port)
 		this.emit("connecting", { host, port, tls: useTls });
 
+		// allowPrivate === false: this is a user-chosen server, so it must not be this machine or its private network
+		const guard = this.opts.allowPrivate === false;
+		const lookup = guard ? guardedLookup(false) : undefined;
 		let sock;
-		if (useTls) {
+		if (guard && net.isIP(host) && isPrivateAddress(host)) {
+			// A literal address skips DNS (and the lookup guard), so it is checked here
+			sock = new net.Socket();
+			process.nextTick(() => sock.destroy(Object.assign(new Error("Refusing to connect to a private address (the administrator can allow it: allowPrivateServers)"), { code: "EPRIVATE" })));
+		} else if (useTls) {
 			sock = tls.connect({
 				host,
 				port,
+				lookup,
 				// tlsServername: connect to one address, verify the certificate as another name (e.g. this
 				// server's own IP, whose certificate is for the network's round-robin name). Primary only:
 				// fallback servers present their own names.
@@ -175,7 +184,7 @@ export class IrcConnection extends EventEmitter {
 				ALPNProtocols: ["irc"],
 			});
 		} else {
-			sock = net.connect({ host, port });
+			sock = net.connect({ host, port, lookup });
 		}
 		sock.setNoDelay(true);
 		sock.setKeepAlive(true, 30_000);

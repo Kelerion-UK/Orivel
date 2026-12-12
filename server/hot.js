@@ -53,7 +53,7 @@ function collect(server) {
 		[MessageStore, [server.store].filter(Boolean)],
 		[TlsManager, [server.tls].filter(Boolean)],
 		[TextLogWriter, [server.textlog].filter(Boolean)],
-		[RateLimiter, [server.loginLimiter].filter(Boolean)],
+		[RateLimiter, [server.loginLimiter, server.accountLimiter].filter(Boolean)],
 	]);
 	for (const s of [...server.sessions.values(), ...(server.guests?.values() || [])]) {
 		groups.get(s.guest ? GuestSession : UserSession).push(s);

@@ -39,7 +39,7 @@ const get = (net, id) => net.store.get(net.uid, net.id, id)?.msg;
 test("remote delete signal: a nick alone is not the author; account or nick+user@host is", async () => {
 	const { session } = installation();
 	const ircd = new MockIrcd();
-	const net = await connect(session("v"), ircd, "bob");
+	const net = await connect(session("v"), ircd, "bob", { orivelSignals: true });
 	try {
 		ircd.send(":bob!b@h JOIN #chan");
 		ircd.send("@msgid=a1;account=alice :alice!a@home PRIVMSG #chan :registered");

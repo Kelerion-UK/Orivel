@@ -219,3 +219,17 @@ export function oldBackups(names, keep = 7) {
 		.sort((a, b) => stamp(a).localeCompare(stamp(b)))
 		.slice(0, -keep);
 }
+
+/**
+ * Could two Orivel connections be on the same IRC network? Only if they connect to the same host name
+ * (or the administrator has said two names are one network: config `sameNetwork`). What a server calls
+ * itself (ISUPPORT NETWORK) proves nothing: anyone can run a server that claims to be any network.
+ */
+export function sameNetworkHost(hostA, hostB, groups = []) {
+	const a = String(hostA || "").toLowerCase();
+	const b = String(hostB || "").toLowerCase();
+	if (!a || !b) return false;
+	if (a === b) return true;
+	if (!Array.isArray(groups)) return false;
+	return groups.some((g) => Array.isArray(g) && g.map((h) => String(h).toLowerCase()).includes(a) && g.map((h) => String(h).toLowerCase()).includes(b));
+}

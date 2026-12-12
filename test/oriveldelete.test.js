@@ -104,8 +104,14 @@ test("Delete for Orivel users: applied to everyone on this Orivel server, nothin
 		ircd.send(`@msgid=${LONG} :Kestrel!k@h PRIVMSG i :https://example.com/013.JPG`);
 		await wait();
 		const r2 = kel.redact(kel.getBuffer("i"), LONG);
-		assert.equal(r2.applied, 1, "only i's connection to the same server");
-		assert.equal(get(eye2, LONG).redacted, undefined);
+		assert.equal(get(eye2, LONG).redacted, undefined, "a different host is not trusted, whatever the message ID");
+		assert.equal(r2.applied, 1, "only the connection to the same host (i, on the mock server)");
+		// ...unless the administrator says those host names are one network (config sameNetwork)
+		sk.server.config = { sameNetwork: [["127.0.0.1", "irc.example.example"]] };
+		const r2b = peerDelete.call({ sessions: new Map([["kel", sk], ["ivan", si]]) }, kel, kel.getBuffer("i"), LONG);
+		assert.equal(r2b.applied, 1, "now the other host counts too (the first was already done)");
+		assert.equal(get(eye2, LONG).redacted?.by, "Kestrel");
+		delete sk.server.config;
 		// Once a network name is known (and remembered), a connection to a *different* network is skipped
 		ircd.send(":mock.server 005 Kestrel NETWORK=example :are supported");
 		await wait();

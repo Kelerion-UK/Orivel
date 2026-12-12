@@ -23,6 +23,8 @@ location / {
 
 Leave `trustProxy` off when nothing sits in front of Orivel: otherwise anyone could claim any address, and the per-address limits (sign-in attempts, guests) would mean nothing.
 
+With `trustProxy` on, Orivel believes `X-Forwarded-For` only from a proxy it trusts: by default this machine (`127.0.0.1`, `::1`). If your proxy is on another machine, list it: `"trustedProxies": ["10.0.0.5", "192.168.0.0/24"]`. Anything else that reaches Orivel directly is treated as the address it really connects from.
+
 ## IRC connections
 
 | Key | Meaning |
@@ -31,6 +33,8 @@ Leave `trustProxy` off when nothing sits in front of Orivel: otherwise anyone co
 | `webircAccounts` | `true` sends WEBIRC for account users too (default off: they stay connected while away, so "their IP" is only wherever they last opened Orivel). |
 | `defaultNetwork.servers` | Fallback servers for the default network, tried in turn when one is down. |
 | `defaultNetwork.tlsServername` | Connect to `host` (for example an IRC server's own IP address) but check its TLS certificate as this name, such as the network's round-robin name. Only for the primary server, not the fallbacks. |
+| `sameNetwork` | Groups of host names that are one IRC network, such as `[["irc.example.net", "irc2.example.net"]]`. Orivel users on one server can delete or edit their own messages in each other's history, and call each other, only when their connections use the same host name. A server's own claim to be some network proves nothing (anyone can run one), so different host names are never assumed to be the same network. List the names here if your users connect through more than one. Default none. |
+| `allowPrivateServers` | `true` lets accounts add IRC servers on this machine or your private network (127.0.0.1, 10.x, 192.168.x and so on). Default `false`: otherwise any account could aim "an IRC server" at your internal services. Servers you set yourself in `defaultNetwork` and `presets` are always allowed. Connections that are already up keep running when you change this; it applies when they next connect. |
 | `ctcpVersion` | The answer to CTCP VERSION. `{version}` is replaced with Orivel's version; `""` sends no answer. Guests use `guest.ctcpVersion` if it's set, otherwise this. |
 
 ## Link previews and media

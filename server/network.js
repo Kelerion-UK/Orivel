@@ -4,7 +4,7 @@
 import { IrcConnection, splitText, randomId } from "./irc/connection.js";
 import { compileHider, compileHighlighter, rulesFromWords } from "./highlight.js";
 import { handleCommand } from "./commands.js";
-import { globToRegExp } from "./util.js";
+import { globToRegExp, sameNetworkHost } from "./util.js";
 import { makeCasefold } from "./irc/parser.js";
 import nodeNet from "node:net";
 import { channelMessage } from "./addons.js";
@@ -223,9 +223,28 @@ export class Network {
 			stsPolicy: c.stsPolicy,
 			tlsServername: c.tlsServername || undefined,
 			stopOnRefusal: !!this.session.guest,
+			allowPrivate: this.allowsPrivateServers(),
 		});
 		this.bindEvents();
 		this.conn.connect();
+	}
+
+	/**
+	 * May this network's servers be on this machine or its private network? Only if the administrator allows it
+	 * (config allowPrivateServers) or chose the server themselves (defaultNetwork, presets). Otherwise any account
+	 * could point "an IRC server" at 127.0.0.1 or the LAN and probe it.
+	 */
+	allowsPrivateServers() {
+		const cfg = this.session.server?.config;
+		if (!cfg) return true; // no server configuration (tests, tools)
+		if (cfg.allowPrivateServers === true || process.env.ORIVEL_ALLOW_PRIVATE_SERVERS === "1") return true; // the variable is for the test suite and containers
+		const chosen = new Set();
+		for (const n of [cfg.defaultNetwork, ...(Array.isArray(cfg.presets) ? cfg.presets : [])]) {
+			if (!n) continue;
+			for (const h of [n.host, ...(n.servers || []).map((x) => x.host)]) if (h) chosen.add(String(h).toLowerCase());
+		}
+		const hosts = [this.config.host, ...(this.config.servers || []).map((x) => x.host)];
+		return hosts.every((h) => chosen.has(String(h).toLowerCase()));
 	}
 
 	disconnect(message) {
@@ -362,7 +381,7 @@ export class Network {
 		conn.on("label", (label, payload) => this.onLabel(label, payload));
 		conn.on("raw-in", (l) => this.session.raw(this.id, "in", l));
 		// Never show secrets in the raw log (WEBIRC carries Orivel's gateway password).
-		conn.on("raw-out", (l) => this.session.raw(this.id, "out", /^(?:@\S+ )?(PASS|AUTHENTICATE|OPER|WEBIRC|NICKSERV|NS) /i.test(l) ? l.replace(/^((?:@\S+ )?\S+) .*/, "$1 ******") : l));
+		conn.on("raw-out", (l) => this.session.raw(this.id, "out", /^(?:@\S+ )?(PASS|AUTHENTICATE|OPER|WEBIRC|NICKSERV|NS) /i.test(l) ? l.replace(/^((?:@\S+ )?\S+) .*/, "$1 ******") : /^(?:@\S+ )?(?:PRIVMSG|NOTICE) (?:nickserv|authserv|chanserv|operserv)(?:@\S*)? /i.test(l) ? l.replace(/^((?:@\S+ )?\S+ \S+) .*/, "$1 :******") : l));
 	}
 
 	onRegistered() {
@@ -1358,7 +1377,9 @@ export class Network {
 					statusmsg = target[0];
 					target = target.slice(1);
 				}
-				const fromMe = this.isMe(msg.nick);
+				let fromMe = this.isMe(msg.nick);
+				// Replayed history: a message from the same nick but a different logged-in account was someone else's
+				if (fromMe && history && msg.tags?.account && this.conn.account && String(msg.tags.account).toLowerCase() !== String(this.conn.account).toLowerCase()) fromMe = false;
 				const serverNotice = !msg.nick || (!msg.user && !msg.host && msg.nick.includes("."));
 				let type = msg.command === "NOTICE" ? "notice" : "message";
 				// CTCP
@@ -1375,7 +1396,8 @@ export class Network {
 						const [sub, id] = arg.split(" ");
 						if (sub?.toUpperCase() === "DELETE" && id && msg.command === "PRIVMSG") {
 							const bufFor = this.conn.isChannel(target) ? this.getBuffer(target) : this.getBuffer(fromMe ? target : msg.nick);
-							if (bufFor) this.applyRemoteDelete(bufFor, id, msg, { history });
+							// Other people's delete signals count only when this network has Orivel signals turned on
+							if (bufFor && (fromMe || this.config.orivelSignals === true)) this.applyRemoteDelete(bufFor, id, msg, { history });
 						}
 						return;
 					} else {
@@ -1458,7 +1480,7 @@ export class Network {
 				if (orivelDelete) {
 					const t = msg.params[0];
 					const b = this.conn.isChannel(t) ? this.getBuffer(t) : this.getBuffer(this.isMe(msg.nick) ? t : msg.nick);
-					if (b) this.applyRemoteDelete(b, orivelDelete, msg, { history });
+					if (b && (this.isMe(msg.nick) || this.config.orivelSignals === true)) this.applyRemoteDelete(b, orivelDelete, msg, { history });
 				}
 				const react = msg.tags["+draft/react"] ?? msg.tags["+react"];
 				const unreact = msg.tags["+draft/unreact"];
@@ -1468,8 +1490,9 @@ export class Network {
 			}
 			case "REDACT": {
 				// REDACT <target> <msgid> [:reason]
-				const [, msgid, reason] = p;
-				this.applyRedact(msgid, msg.nick, reason);
+				const [rtarget, msgid, reason] = p;
+				const rbuf = this.conn.isChannel(rtarget) ? this.getBuffer(rtarget) : this.getBuffer(this.isMe(rtarget) ? msg.nick : rtarget);
+				if (rbuf) this.applyRedact(msgid, msg.nick, reason, rbuf.key); // a redaction only reaches messages in the window it names
 				return;
 			}
 			case "MARKREAD": {
@@ -1756,12 +1779,16 @@ export class Network {
 	}
 
 	/** IRCv3 message-redaction: someone deleted a message for everyone. */
-	applyRedact(msgid, by, reason) {
+	applyRedact(msgid, by, reason, bufKey = null) {
+		if (bufKey) {
+			const found = this.store.get(this.uid, this.id, String(msgid));
+			if (found && found.buf !== bufKey) return;
+		}
 		const res = this.store.mutate(this.uid, this.id, msgid, (m) => {
 			m.redacted = { by, reason: reason || null };
 			m.text = "";
 		});
-		if (res?.locked) return this.store.queueOp(this.uid, this.id, { k: "redact", msgid, by, reason: reason || null });
+		if (res?.locked) return this.store.queueOp(this.uid, this.id, { k: "redact", msgid, by, reason: reason || null, buf: bufKey });
 		if (res) {
 			const buf = this.buffers.get(res.buf);
 			if (buf) this.session.broadcast({ t: "msg-update", netId: this.id, bufId: buf.id, msg: res.msg });
@@ -1771,7 +1798,7 @@ export class Network {
 	/** A change to a message that arrived while the history key was locked (store.queueOp), now unlocked. */
 	replayHistoryOp(op) {
 		try {
-			if (op.k === "redact") this.applyRedact(op.msgid, op.by, op.reason);
+			if (op.k === "redact") this.applyRedact(op.msgid, op.by, op.reason, op.buf || null);
 			else if (op.k === "react") this.applyReaction(op.msgid, op.nick, op.emoji, op.remove);
 			else if (op.k === "peerDelete") this.applyPeerDelete(op.msgid, op.by);
 			else if (op.k === "peerEdit") this.applyPeerEdit(op.msgid, op.by, op.text);
@@ -2569,7 +2596,10 @@ export class Network {
 	/** Is `other` configured for the very same server address? Peer edits/deletes touch other users' history, so
 	 *  unlike sameIrcNetwork this trusts nothing the server says about itself (its NETWORK name, message IDs). */
 	sameServer(other) {
-		return String(this.config.host).toLowerCase() === String(other.config.host).toLowerCase() && Number(this.config.port) === Number(other.config.port);
+		if (String(this.config.host).toLowerCase() === String(other.config.host).toLowerCase() && Number(this.config.port) === Number(other.config.port)) return true;
+		// Different addresses count only when the administrator has said they are one network (config sameNetwork)
+		const groups = this.session.server?.config?.sameNetwork;
+		return Array.isArray(groups) && sameNetworkHost(this.config.host, other.config.host, groups);
 	}
 
 	/** Who we are on the server right now, as far as it has told us. Compared by sameAuthor on other users' copies. */
@@ -2590,17 +2620,17 @@ export class Network {
 	}
 
 	/**
-	 * Could `other` (another connection on this Orivel installation) be on the same IRC network?
-	 * Different connections often use different server addresses or ports, so the address alone
-	 * isn't enough. Known network names decide; if a name isn't known, the message ID does: server
-	 * message IDs are long and random, so a copy with the same ID is the same message.
+	 * Is `other` (another connection on this Orivel installation) on the same IRC network as this one?
+	 * Only the host name decides (or the administrator's `sameNetwork` groups). The name a server reports
+	 * for itself (ISUPPORT NETWORK) is NOT trusted: anyone can run a server that claims to be Libera.Chat.
+	 * A network name that is known on both sides and differs still says no. `msgid` is unused: message IDs
+	 * are visible to everyone in a channel, so they prove nothing about where a copy came from.
 	 */
-	sameIrcNetwork(other, msgid = "") {
+	sameIrcNetwork(other, msgid = "") { // eslint-disable-line no-unused-vars
+		if (!sameNetworkHost(this.config.host, other.config.host, this.session.server?.config?.sameNetwork)) return false;
 		const a = this.ircNetworkName();
 		const b = other.ircNetworkName();
-		if (a && b) return a.toLowerCase() === b.toLowerCase();
-		if (String(this.config.host).toLowerCase() === String(other.config.host).toLowerCase() && Number(this.config.port) === Number(other.config.port)) return true;
-		return String(msgid).length >= 12;
+		return !(a && b && a.toLowerCase() !== b.toLowerCase());
 	}
 
 	/**
