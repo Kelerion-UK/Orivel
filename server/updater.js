@@ -190,7 +190,7 @@ function assertNoEscapes(dir) {
 }
 
 /** Extract + verify + install dependencies + build if needed. Returns the release folder. */
-export function stage(src, { policy = loadPolicy(), signatureRequired = false, serviceUser, expectVersion } = {}) {
+export function stage(src, { policy = loadPolicy(), signatureRequired = false, serviceUser, expectVersion, trial = false } = {}) {
 	src = path.resolve(src);
 	let tmp = null;
 	let root;
@@ -226,7 +226,8 @@ export function stage(src, { policy = loadPolicy(), signatureRequired = false, s
 		const cur = currentRelease();
 		// Reinstalling the running version goes beside it. Another existing copy of this version is only
 		// replaced once the new one has passed its checks: a failed install used to have deleted it already
-		if (fs.existsSync(dest) && dest === cur) dest = path.join(releases, `${version}-${Date.now().toString(36)}`);
+		if (trial) dest = path.join(releases, `.trial-${version}-${Date.now().toString(36)}`);
+		else if (fs.existsSync(dest) && dest === cur) dest = path.join(releases, `${version}-${Date.now().toString(36)}`);
 		work = dest + ".partial";
 		fs.rmSync(work, { recursive: true, force: true });
 		if (root === src) run("cp", ["-a", src + "/.", work], { quiet: true });
@@ -319,6 +320,18 @@ function prune() {
 		.map((n) => path.join(releases, n))
 		.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
 	for (const d of all.slice(KEEP_RELEASES)) if (d !== cur) fs.rmSync(d, { recursive: true, force: true });
+}
+
+/** A dry run: stage the release under a hidden name, run `check` on it, then remove it. It must leave the
+ *  releases as they were: rollback takes the newest folder, so a leftover copy became its target, and a
+ *  normal stage replaces an existing copy of the same version. */
+export async function tryRelease(src, check, opts = {}) {
+	const staged = stage(src, { ...opts, trial: true });
+	try {
+		return { version: staged.version, result: await check(staged.dir) };
+	} finally {
+		fs.rmSync(staged.dir, { recursive: true, force: true });
+	}
 }
 
 // ---------------- activation ----------------
