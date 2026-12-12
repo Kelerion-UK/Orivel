@@ -1,8 +1,6 @@
 // SASL mechanisms: PLAIN, EXTERNAL and SCRAM-SHA-256 / SCRAM-SHA-1 (RFC 5802 / 7677).
 import crypto from "node:crypto";
 
-export const SUPPORTED_MECHS = ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "EXTERNAL"];
-
 /** Pick the strongest mechanism the server offers that we can do with the given credentials. */
 export function chooseMechanism(preferred, offered, haveCert) {
 	const offeredSet = offered ? new Set(offered.map((m) => m.toUpperCase())) : null;
