@@ -60,14 +60,24 @@ deps() { "$NODE" -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[
 if [ -f client/dist/index.html ] && [ -d "$PREFIX/current/node_modules" ] && [ "$(deps package-lock.json)" = "$(deps "$PREFIX/current/package-lock.json")" ]; then
 	say "Dependencies unchanged — reusing them"
 	cp -a "$PREFIX/current/node_modules" .
-elif [ -f client/dist/index.html ]; then
-	say "Installing dependencies"
-	npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 || npm install --omit=dev --ignore-scripts --no-audit --no-fund
 else
-	say "Installing dependencies and building the web client"
-	npm ci --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 || npm install --ignore-scripts --no-audit --no-fund
-	npm run build --silent
-	npm prune --omit=dev --no-audit --no-fund >/dev/null
+	# npm runs as the service user, never root: a dependency's code must not get root. Scripts are off
+	# (only fsevents, macOS-only, has one); the cache lives in a temp dir that user owns.
+	NPMHOME="$(mktemp -d "$REL.npm-XXXXXX")"
+	chown -R "$SVC_USER" "$REL.partial" "$NPMHOME"
+	npm_as() { runuser -u "$SVC_USER" -- env HOME="$NPMHOME" npm_config_cache="$NPMHOME/npm" "$@"; }
+	if [ -f client/dist/index.html ]; then
+		say "Installing dependencies"
+		npm_as npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null || die "npm ci failed; the lockfile is not bypassed, so nothing was installed"
+	else
+		say "Installing dependencies and building the web client"
+		npm_as npm ci --ignore-scripts --no-audit --no-fund >/dev/null || die "npm ci failed; the lockfile is not bypassed, so nothing was installed"
+		npm_as npm run build --silent || die "the web client build failed"
+		npm_as npm prune --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null || die "npm prune failed"
+	fi
+	rm -rf "$NPMHOME"
+	chown -R root:root "$REL.partial"
+	chmod -R go-w "$REL.partial"
 fi
 runuser -u "$SVC_USER" -- env HOME="$REL.partial" "$NODE" bin/orivel.js selftest || die "the new release failed its self-test; nothing was changed"
 cd /
