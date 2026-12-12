@@ -171,3 +171,45 @@ test("stage: a version with trailing junk or one that isn't the expected version
 	assert.throws(() => up.stage(rel("9.9.9\n")), /not an Orivel release/);
 	assert.throws(() => up.stage(rel("1.0.0"), { expectVersion: "9.9.9" }), /1\.0\.0 but 9\.9\.9 was expected/);
 });
+
+test("installSteps: as root, npm runs as the service user in its own cache and without install scripts", () => {
+	const work = "/opt/orivel/releases/1.0.0.partial", cache = "/opt/orivel/releases/1.0.0.npm-x";
+	const steps = up.installSteps({ haveClient: false, asRoot: true, serviceUser: "orivel", work, cache });
+	assert.deepEqual(steps[0][0], "chown");
+	assert.deepEqual(steps[0][1], ["-R", "orivel:", work, cache]);
+	const npms = steps.slice(1);
+	const pre = ["-u", "orivel", "--", "env", `HOME=${cache}`, `npm_config_cache=${path.join(cache, "npm")}`, "npm"];
+	assert.deepEqual(npms.map((s) => s[1][pre.length]), ["ci", "run", "prune"]);
+	for (const [cmd, args, o] of npms) {
+		assert.equal(cmd, "runuser");
+		assert.deepEqual(args.slice(0, pre.length), pre);
+		assert.equal(o.cwd, work);
+		if (args.includes("ci") || args.includes("prune")) assert.ok(args.includes("--ignore-scripts"));
+	}
+});
+
+test("installSteps: not root, npm runs directly with --ignore-scripts and no env override", () => {
+	for (const o of [{ asRoot: false, serviceUser: "orivel" }, { asRoot: true, serviceUser: undefined }]) {
+		const steps = up.installSteps({ haveClient: false, work: "/w", cache: null, ...o });
+		assert.equal(steps.length, 3);
+		for (const [cmd, args, opt] of steps) {
+			assert.equal(cmd, "npm");
+			assert.equal(opt.env, undefined);
+		}
+		assert.ok(steps[0][1].includes("--ignore-scripts") && steps[2][1].includes("--ignore-scripts"));
+	}
+});
+
+test("installSteps: a release with a prebuilt client only installs production dependencies", () => {
+	const [only] = up.installSteps({ haveClient: true, asRoot: false, work: "/w" });
+	assert.deepEqual(only[1], ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
+	const steps = up.installSteps({ haveClient: true, asRoot: true, serviceUser: "u", work: "/w", cache: "/c" });
+	assert.equal(steps.length, 2);
+	assert.deepEqual(steps[1][1].slice(0, 8), ["-u", "u", "--", "env", "HOME=/c", `npm_config_cache=${path.join("/c", "npm")}`, "npm", "ci"]);
+});
+
+test("npm lockfile: only fsevents has an install script, so --ignore-scripts is safe for the build", () => {
+	const lock = JSON.parse(fs.readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+	const scripted = Object.entries(lock.packages).filter(([, p]) => p.hasInstallScript).map(([k]) => k);
+	assert.deepEqual(scripted, ["node_modules/fsevents"]);
+});
