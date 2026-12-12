@@ -103,6 +103,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 <template>
 	<Login v-if="state.auth === 'anonymous'" />
+	<div v-else-if="state.socket === 'refused'" class="login-wrap">
+		<div class="muted">{{ $t("Guest chat is already open in too many tabs. Close one, then reload this page.") }}</div>
+	</div>
 	<div v-else-if="state.auth === 'unknown' || (state.auth === 'authed' && !state.user)" class="login-wrap">
 		<div class="muted">{{ $t("Connecting…") }}</div>
 	</div>
