@@ -876,6 +876,9 @@ export class OrivelServer {
 	/** A guest left (or never came back): quit IRC and forget everything about them. */
 	endGuest(s, notice = null) {
 		if (!this.guests) return;
+		// Its windows stay open until the close handshake ends (a client can drag that out, and ws still
+		// delivers their messages meanwhile): nothing they send may act for a guest who is gone
+		s.ended = true;
 		let found = false;
 		for (const [k, v] of this.guests) if (v === s) found = this.guests.delete(k);
 		if (found) {
@@ -897,7 +900,8 @@ export class OrivelServer {
 	/**
 	 * Match the separate guest listener to config.json: open, close or move it. Switching to
 	 * public-only ("accounts": false) closes it too, since the main port is the guest chat then.
-	 * Guests already chatting stay connected (their sessions don't belong to a listener).
+	 * Guests already chatting stay connected when it moves (their sessions don't belong to a listener),
+	 * but turning guest chat off ends them.
 	 */
 	async syncGuestListener() {
 		const g = guestConfig(this.config);
@@ -905,6 +909,8 @@ export class OrivelServer {
 			this.guestHttp.close();
 			this.guestHttp = null;
 		}
+		// Not in public-only mode: there every user is a guest on the main port, whatever guest.enabled says
+		if (this.config.accounts !== false && !g.enabled) for (const s of [...(this.guests?.values() || [])]) this.endGuest(s, "Guest chat has been turned off");
 		return this.startGuestListener();
 	}
 
@@ -1499,7 +1505,7 @@ export class OrivelServer {
 			} catch {
 				return;
 			}
-			if (!session.sockets.has(ws)) return; // refused (e.g. too many guest tabs)
+			if (!session.sockets.has(ws) || session.ended) return; // refused (e.g. too many guest tabs), or the guest has left
 			session.onClientMessage(ws, m).catch((e) => console.error("client message error", e));
 		});
 		ws.on("close", () => {
