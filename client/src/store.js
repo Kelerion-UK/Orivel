@@ -6,6 +6,7 @@ import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
 import { usePasskey } from "./lib/passkey.js";
 import { parseIrcUrl } from "./lib/irc-url.js";
 import { notifyMessage } from "./lib/notify.js";
+import { sentCopy } from "./lib/pending.js";
 import { Predictor } from "./lib/predict.js";
 import wordsUrl from "./assets/words-en.txt?url";
 import { layout, leaves, showInPane, openWindow, topWindow, pruneLayout, ensureTree, splitPane } from "./lib/layout.js";
@@ -176,16 +177,23 @@ export function connectSocket() {
 		state.socket = "offline";
 		ws = null;
 		if (ev.code === 4002) reconnectDelay = 200; // the server was hot-updated: come straight back
-		if (ev.code === 4003) return; // guest chat already open in too many tabs: the server said so, don't retry
+		if (ev.code === 4003) {
+			state.socket = "refused"; // guest chat already open in too many tabs: the server said so, don't retry
+			return;
+		}
 		if (state.auth !== "authed") return;
+		// Back off whether the server answers (a proxy's 502) or not at all (Orivel itself down or restarting)
+		const retry = () => {
+			setTimeout(connectSocket, reconnectDelay);
+			reconnectDelay = Math.min(reconnectDelay * 2, 20000);
+		};
 		fetch("/api/me").then((r) => {
 			if (r.status === 401) {
 				state.auth = "anonymous";
 				return;
 			}
-			setTimeout(connectSocket, reconnectDelay);
-			reconnectDelay = Math.min(reconnectDelay * 2, 20000);
-		}).catch(() => setTimeout(connectSocket, reconnectDelay));
+			retry();
+		}).catch(retry);
 	};
 }
 
@@ -310,8 +318,8 @@ const handlers = {
 		for (const [bufId, msgs] of Object.entries(m.messages)) {
 			state.messages[bufId] = msgs;
 			learnFrom(msgs);
-			// keep pending sends across reconnects
-			const pend = (prevMessages[bufId] || []).filter((x) => x.pending);
+			// keep pending sends across reconnects, unless the server got them: the backlog has the real copy
+			const pend = (prevMessages[bufId] || []).filter((x) => x.pending && !sentCopy(msgs, x));
 			if (pend.length) state.messages[bufId].push(...pend);
 			state.hasMore[bufId] = true;
 		}
@@ -590,8 +598,10 @@ export function sendText(bufId, text, replyTo) {
 			replyTo: replyTo || undefined,
 		});
 		setTimeout(() => {
-			const i = list.findIndex((m) => m.id === tempId && m.pending);
-			if (i !== -1) list.splice(i, 1, { ...list[i], pending: false, failed: true });
+			// The list now on screen: a reconnect in between replaces it and carries the pending copy over
+			const now = state.messages[bufId] || [];
+			const i = now.findIndex((m) => m.id === tempId && m.pending);
+			if (i !== -1) now.splice(i, 1, { ...now[i], pending: false, failed: true });
 		}, 15000);
 	}
 	if (text.trim() === "/clear") {
