@@ -4,35 +4,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 
-/**
- * A case-insensitive glob ("*" any run, "?" one character) as an object with .test(), matched in
- * linear-ish time — a RegExp built from "*a*a*a…" can backtrack for minutes on a crafted string.
- */
-export function globToRegExp(glob) {
-	const p = String(glob).toLowerCase().replace(/\*+/g, "*");
-	return { source: p, test: (v) => wildcardMatch(p, String(v ?? "").toLowerCase()) };
-}
-
-export function wildcardMatch(p, s) {
-	let i = 0;
-	let j = 0;
-	let star = -1;
-	let mark = 0;
-	while (i < s.length) {
-		if (j < p.length && (p[j] === "?" || p[j] === s[i])) {
-			i++;
-			j++;
-		} else if (j < p.length && p[j] === "*") {
-			star = j++;
-			mark = i;
-		} else if (star !== -1) {
-			j = star + 1;
-			i = ++mark;
-		} else return false;
-	}
-	while (j < p.length && p[j] === "*") j++;
-	return j === p.length;
-}
+export { globToRegExp } from "./glob.js";
 
 const V4_BLOCKED = [
 	["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],

@@ -8,6 +8,8 @@
 //   network   a network id, or null for all networks
 //   channels  "" for everywhere, or a list like "#ops, #help-*" (DMs: the person's nick)
 
+import { globTest, globToRegExp } from "./glob.js";
+
 export const MATCH_TYPES = ["word", "anywhere", "regex"];
 const MAX_RULES = 100;
 const MAX_PATTERN = 200;
@@ -69,28 +71,6 @@ export function normalizeExceptions(input) {
 	return [...new Set(input.map((s) => String(s || "").trim().slice(0, 100)).filter(Boolean))].slice(0, 100);
 }
 
-/** Glob ("*", "?") matcher without RegExp backtracking (shared with the browser, so self-contained). */
-function globRe(glob) {
-	const p = String(glob).toLowerCase().replace(/\*+/g, "*");
-	const test = (v) => testRaw(p, String(v ?? "").toLowerCase());
-	return { test };
-}
-
-/** Glob match ("*" any run; "?" one character when anyChar) without backtracking blow-up. */
-function testRaw(p, str, anyChar = true) {
-	{
-		let i = 0, j = 0, star = -1, mark = 0;
-		while (i < str.length) {
-			if (j < p.length && p[j] !== "*" && ((anyChar && p[j] === "?") || p[j] === str[i])) (i++, j++);
-			else if (j < p.length && p[j] === "*") (star = j++), (mark = i);
-			else if (star !== -1) (j = star + 1), (i = ++mark);
-			else return false;
-		}
-		while (j < p.length && p[j] === "*") j++;
-		return j === p.length;
-	}
-}
-
 const isWordChar = (c) => /[\p{L}\p{N}_]/u.test(c);
 
 /**
@@ -101,7 +81,7 @@ const isWordChar = (c) => /[\p{L}\p{N}_]/u.test(c);
 function wildcardWords(pattern, caseSensitive, anywhere) {
 	const raw = anywhere ? `*${pattern}*` : pattern;
 	const p = (caseSensitive ? raw : raw.toLowerCase()).replace(/\*+/g, "*");
-	const matchOne = (w) => testRaw(p, caseSensitive ? w : w.toLowerCase(), false);
+	const matchOne = (w) => globTest(p, caseSensitive ? w : w.toLowerCase(), false);
 	const words = /\S+/g;
 	return {
 		lastIndex: 0,
@@ -169,10 +149,10 @@ export function compileHighlighter({ rules = [], exceptions = [], highlightNick 
 		const chans = r.channels
 			.split(/[,\s]+/)
 			.filter(Boolean)
-			.map(globRe);
+			.map(globToRegExp);
 		compiled.push({ id: r.id, re, network: r.network, chans });
 	}
-	const except = normalizeExceptions(exceptions).map((m) => globRe(m.includes("!") || m.includes("@") ? m : `${m}!*@*`));
+	const except = normalizeExceptions(exceptions).map((m) => globToRegExp(m.includes("!") || m.includes("@") ? m : `${m}!*@*`));
 	return function match(text, ctx = {}) {
 		if (!text) return [];
 		if (except.length) {
