@@ -317,3 +317,40 @@ test("guests logged in to a registered nick can upload an avatar; it's kept for 
 		await t.close();
 	}
 });
+
+test("turning guest chat off with a config reload ends the guests already chatting", async () => {
+	const { server, G, close } = await setup();
+	try {
+		const ws = await socket(G, await join(G, "Wanderer"));
+		assert.equal(server.guests.size, 1);
+		const file = path.join(server.home, "config.json");
+		const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
+		fs.writeFileSync(file, JSON.stringify({ ...cfg, guest: { enabled: false } }));
+		server.reload();
+		assert.equal(await Promise.race([ws.closed, wait(2000).then(() => "still open")]), 4001);
+		assert.ok(ws.inbox.some((m) => m.t === "notice" && /turned off/.test(m.text)), "told why");
+		assert.equal(server.guests.size, 0);
+	} finally {
+		await close();
+	}
+});
+
+test("a guest who has left can't act through a window that hasn't finished closing", async () => {
+	const { ircd, server, G, close } = await setup();
+	try {
+		const ws = await socket(G, await join(G, "Leaver"));
+		await until(() => ircd.received.some((m) => m.command === "NICK"));
+		let connects = 0;
+		ircd.server.on("connection", () => connects++);
+		const s = [...server.guests.values()][0];
+		const timerBefore = s.endTimer;
+		server.endGuest(s);
+		ws.send(JSON.stringify({ t: "network-connect", netId: [...s.networks.keys()][0], reqId: 1 })); // sent before the close frame arrives
+		await ws.closed;
+		await wait(500);
+		assert.equal(connects, 0, "no new IRC connection for a guest who is gone");
+		assert.equal(s.endTimer, timerBefore, "and closing its windows didn't schedule another end");
+	} finally {
+		await close();
+	}
+});

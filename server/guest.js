@@ -164,7 +164,7 @@ export class GuestSession extends UserSession {
 
 	detach(ws) {
 		super.detach(ws);
-		if (this.sockets.size === 0) {
+		if (this.sockets.size === 0 && !this.ended) { // endGuest closing the windows mustn't schedule another end
 			clearTimeout(this.endTimer);
 			this.endTimer = setTimeout(() => this.server.endGuest(this), guestConfig(this.server.config).graceSeconds * 1000);
 			this.endTimer.unref?.();
