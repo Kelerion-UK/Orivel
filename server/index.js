@@ -747,8 +747,11 @@ export class OrivelServer {
 	async signIn(req, res, s, { password = null } = {}) {
 		const ip = this.clientIp(req);
 		const token = newToken();
+		// Room for this one: the oldest sign-in ends properly (its windows close, its pushes stop)
+		const old = s.data.tokens || [];
+		if (old.length > 19) s.signOutTokens(old.slice(0, old.length - 19).map((t) => t.hash), "signed out: signed in on too many devices");
 		s.data.tokens = [
-			...(s.data.tokens || []).slice(-19),
+			...(s.data.tokens || []),
 			{ hash: hashToken(token), created: Date.now(), agent: String(req.headers["user-agent"] || "").slice(0, 200), ip },
 		];
 		s.pruneDeviceWraps?.();
