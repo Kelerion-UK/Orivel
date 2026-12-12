@@ -3,7 +3,7 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import "./styles/fonts.css";
 import "./styles/app.css";
-import { state, checkAuth, applyCurrentTheme, setActive, markActiveRead, send } from "./store.js";
+import { state, checkAuth, applyCurrentTheme, setActive, markActiveRead, send, checkSocket } from "./store.js";
 import { bindNotifyState } from "./lib/notify.js";
 import { t, tn, setLanguage, i18n } from "./lib/i18n.js";
 import { installTooltips } from "./lib/tooltip.js";
@@ -21,9 +21,13 @@ window.addEventListener("focus", () => {
 	reportVisibility();
 });
 document.addEventListener("visibilitychange", () => {
-	if (!document.hidden) markActiveRead();
+	if (!document.hidden) {
+		markActiveRead();
+		checkSocket(); // a phone page coming back from the background often has a dead connection
+	}
 	reportVisibility();
 });
+window.addEventListener("online", () => checkSocket());
 window.addEventListener("blur", () => {
 	state.focused = false;
 	reportVisibility();

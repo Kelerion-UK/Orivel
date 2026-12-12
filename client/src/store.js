@@ -6,7 +6,7 @@ import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
 import { usePasskey } from "./lib/passkey.js";
 import { parseIrcUrl } from "./lib/irc-url.js";
 import { notifyMessage } from "./lib/notify.js";
-import { sentCopy } from "./lib/pending.js";
+import { sentCopy, resendPlan } from "./lib/pending.js";
 import { Predictor } from "./lib/predict.js";
 import wordsUrl from "./assets/words-en.txt?url";
 import { layout, leaves, showInPane, openWindow, topWindow, pruneLayout, ensureTree, splitPane } from "./lib/layout.js";
@@ -173,28 +173,57 @@ export function connectSocket() {
 		}
 		handlers[m.t]?.(m);
 	};
-	ws.onclose = (ev) => {
-		state.socket = "offline";
-		ws = null;
-		if (ev.code === 4002) reconnectDelay = 200; // the server was hot-updated: come straight back
-		if (ev.code === 4003) {
-			state.socket = "refused"; // guest chat already open in too many tabs: the server said so, don't retry
+	ws.onclose = lost;
+}
+
+function lost(ev) {
+	state.socket = "offline";
+	ws = null;
+	if (ev.code === 4002) reconnectDelay = 200; // the server was hot-updated: come straight back
+	if (ev.code === 4003) {
+		state.socket = "refused"; // guest chat already open in too many tabs: the server said so, don't retry
+		return;
+	}
+	if (state.auth !== "authed") return;
+	// Back off whether the server answers (a proxy's 502) or not at all (Orivel itself down or restarting)
+	const retry = () => {
+		setTimeout(connectSocket, reconnectDelay);
+		reconnectDelay = Math.min(reconnectDelay * 2, 20000);
+	};
+	fetch("/api/me").then((r) => {
+		if (r.status === 401) {
+			state.auth = "anonymous";
 			return;
 		}
-		if (state.auth !== "authed") return;
-		// Back off whether the server answers (a proxy's 502) or not at all (Orivel itself down or restarting)
-		const retry = () => {
-			setTimeout(connectSocket, reconnectDelay);
-			reconnectDelay = Math.min(reconnectDelay * 2, 20000);
-		};
-		fetch("/api/me").then((r) => {
-			if (r.status === 401) {
-				state.auth = "anonymous";
-				return;
-			}
-			retry();
-		}).catch(retry);
-	};
+		retry();
+	}).catch(retry);
+}
+
+let probing = null;
+/** Is the open socket still really connected? A phone that lost signal or switched networks can leave it
+ *  looking open for minutes. No answer in time: drop it and reconnect now. */
+export function checkSocket() {
+	if (!ws) {
+		if (state.auth === "authed" && state.socket === "offline") {
+			reconnectDelay = 1000;
+			connectSocket();
+		}
+		return Promise.resolve(false);
+	}
+	if (ws.readyState !== 1) return Promise.resolve(false);
+	if (probing) return probing;
+	const sock = ws;
+	probing = request({ t: "ping" }, 5000).then((r) => {
+		probing = null;
+		if (r || ws !== sock) return !!r;
+		sock.onclose = sock.onmessage = null;
+		try {
+			sock.close();
+		} catch {}
+		lost({ code: 1006 });
+		return false;
+	});
+	return probing;
 }
 
 export function send(obj) {
@@ -320,7 +349,15 @@ const handlers = {
 			learnFrom(msgs);
 			// keep pending sends across reconnects, unless the server got them: the backlog has the real copy
 			const pend = (prevMessages[bufId] || []).filter((x) => x.pending && !sentCopy(msgs, x));
-			if (pend.length) state.messages[bufId].push(...pend);
+			if (pend.length) {
+				// Send them again (the server ignores one it already has); too old by now, give up on it
+				const { resend, expire } = resendPlan(pend, Date.now());
+				state.messages[bufId].push(...pend.map((x) => (expire.includes(x) ? { ...x, pending: false, failed: true } : x)));
+				for (const x of resend) {
+					send(x.out);
+					awaitConfirm(bufId, x.id);
+				}
+			}
 			state.hasMore[bufId] = true;
 		}
 		state.pushDevices = m.pushDevices || [];
@@ -596,19 +633,39 @@ export function sendText(bufId, text, replyTo) {
 			self: true,
 			pending: true,
 			replyTo: replyTo || undefined,
+			out: { t: "send", netId: buf.netId, bufId, text, tempId, replyTo },
 		});
-		setTimeout(() => {
-			// The list now on screen: a reconnect in between replaces it and carries the pending copy over
-			const now = state.messages[bufId] || [];
-			const i = now.findIndex((m) => m.id === tempId && m.pending);
-			if (i !== -1) now.splice(i, 1, { ...now[i], pending: false, failed: true });
-		}, 15000);
+		send(list.at(-1).out);
+		awaitConfirm(bufId, tempId);
+		return;
 	}
 	if (text.trim() === "/clear") {
 		state.messages[bufId] = [];
 		return;
 	}
 	send({ t: "send", netId: buf.netId, bufId, text, tempId, replyTo });
+}
+
+// The list now on screen: a reconnect in between replaces it and carries the pending copy over
+function findPending(bufId, tempId) {
+	const list = state.messages[bufId] || [];
+	const i = list.findIndex((m) => m.id === tempId && m.pending);
+	return i === -1 ? null : { list, i };
+}
+
+function markFailed(bufId, tempId) {
+	const p = findPending(bufId, tempId);
+	if (p) p.list.splice(p.i, 1, { ...p.list[p.i], pending: false, failed: true });
+}
+
+/** Not confirmed within 15 s: while offline it waits for the reconnect, which sends it again. Online, ask the
+ *  server whether the connection is alive; if not, that reconnects too. Only a live connection that still
+ *  hasn't confirmed it means it really didn't go. */
+function awaitConfirm(bufId, tempId) {
+	setTimeout(async () => {
+		if (!findPending(bufId, tempId) || state.socket !== "online") return;
+		if (await checkSocket()) markFailed(bufId, tempId);
+	}, 15000);
 }
 
 let markTimers = {};
