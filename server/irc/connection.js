@@ -205,13 +205,19 @@ export class IrcConnection extends EventEmitter {
 		if (old) for (const [ev, fn] of Object.entries(old)) sock.off(ev, fn);
 		const h = (this.sockHandlers = {
 			data: (chunk) => this.onData(chunk),
-			error: (err) => this.emit("socket-error", err),
+			error: (err) => this.onSocketError(err),
 			close: () => this.onClose(),
 		});
 		if (!this.socketReady) {
 			h[this.effectiveTls ? "secureConnect" : "connect"] = () => this.onSocketConnect();
 		}
 		for (const [ev, fn] of Object.entries(h)) sock.on(ev, fn);
+	}
+
+	onSocketError(err) {
+		// Refused by our own rule (a private address): retrying can't change that, so don't
+		if (err?.code === "EPRIVATE") this.policyRefused = err.message;
+		this.emit("socket-error", err);
 	}
 
 	startTimers() {
@@ -294,6 +300,13 @@ export class IrcConnection extends EventEmitter {
 		const wasRegistered = this.registered;
 		this.registered = false;
 		this.emit("close", { wasRegistered });
+		if (this.policyRefused && !this.stopped) {
+			const why = this.policyRefused;
+			this.policyRefused = null;
+			this.stopped = true;
+			this.emit("refused", { reason: why, final: true });
+			return;
+		}
 		if (this.stopped || !this.opts.autoReconnect) return;
 		if (this.stsReconnect) {
 			const { port } = this.stsReconnect;

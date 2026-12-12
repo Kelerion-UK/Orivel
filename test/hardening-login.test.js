@@ -103,13 +103,26 @@ test("users can't point an IRC server at this machine unless the administrator a
 	assert.equal(mk({ ...base, config: { allowPrivateServers: true } }).allowsPrivateServers(), true);
 	assert.equal(mk({ ...base, config: { defaultNetwork: { host: "127.0.0.1" } } }).allowsPrivateServers(), true, "the administrator chose it");
 	assert.equal(mk({ ...base, config: { presets: [{ host: "127.0.0.1" }] } }).allowsPrivateServers(), true);
+	// A personal install (one account) and administrators' own accounts are not the threat: they just work
+	const alone = mk({ ...base, sessions: new Map([["u", {}]]), config: { defaultNetwork: { host: "irc.libera.chat" } } });
+	assert.equal(alone.allowsPrivateServers(), true, "the only account on the installation");
+	const crowd = mk({ ...base, sessions: new Map([["u", {}], ["v", {}]]), config: { defaultNetwork: { host: "irc.libera.chat" } } });
+	assert.equal(crowd.allowsPrivateServers(), false, "several accounts, not an administrator");
+	const adm = mk({ ...base, sessions: new Map([["u", {}], ["v", {}]]), config: { admins: ["U"], defaultNetwork: { host: "irc.libera.chat" } } });
+	assert.equal(adm.allowsPrivateServers(), true, "listed in admins");
 	// The connection itself is refused (a literal address skips DNS, so this is checked separately)
 	const { IrcConnection } = await import("../server/irc/connection.js");
-	const c = new IrcConnection({ host: "127.0.0.1", port, tls: false, nick: "u", allowPrivate: false, autoReconnect: false });
-	const errors = [];
-	c.on("error", (e) => errors.push(e));
+	const c = new IrcConnection({ host: "127.0.0.1", port, tls: false, nick: "u", allowPrivate: false, autoReconnect: true });
+	const refusals = [];
+	const retries = [];
+	c.on("refused", (r) => refusals.push(r));
+	c.on("reconnecting", (r) => retries.push(r));
+	c.on("socket-error", () => {});
 	c.connect();
 	await wait(600);
+	assert.equal(refusals.length, 1, "told it was refused");
+	assert.equal(refusals[0].final, true, "and that it is final");
+	assert.equal(retries.length, 0, "no retry with back-off");
 	c.quit();
 	assert.equal(ircd.received.length, 0, "nothing reached the server");
 	// The same connection without the guard does reach it

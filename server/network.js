@@ -231,13 +231,18 @@ export class Network {
 
 	/**
 	 * May this network's servers be on this machine or its private network? Only if the administrator allows it
-	 * (config allowPrivateServers) or chose the server themselves (defaultNetwork, presets). Otherwise any account
+	 * (config allowPrivateServers), the account is an administrator (config admins) or the only account on this
+	 * installation, or they chose the server themselves (defaultNetwork, presets). Otherwise any account
 	 * could point "an IRC server" at 127.0.0.1 or the LAN and probe it.
 	 */
 	allowsPrivateServers() {
 		const cfg = this.session.server?.config;
 		if (!cfg) return true; // no server configuration (tests, tools)
 		if (cfg.allowPrivateServers === true || process.env.ORIVEL_ALLOW_PRIVATE_SERVERS === "1") return true; // the variable is for the test suite and containers
+		// An installation for one person (or the administrators' own accounts) is not exposed to strangers
+		// pointing "an IRC server" at the machine, so a local bouncer or test server just works there
+		if (Array.isArray(cfg.admins) && cfg.admins.some((n) => String(n).toLowerCase() === String(this.session.username || "").toLowerCase())) return true;
+		if (this.session.server?.sessions?.size <= 1 && !this.session.guest) return true;
 		const chosen = new Set();
 		for (const n of [cfg.defaultNetwork, ...(Array.isArray(cfg.presets) ? cfg.presets : [])]) {
 			if (!n) continue;
