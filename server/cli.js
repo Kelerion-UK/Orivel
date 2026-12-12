@@ -41,7 +41,7 @@ const KNOWN_FLAGS = {
 	del: ["--purge", "--yes", "-y"],
 	remove: ["--purge", "--yes", "-y"],
 	userdel: ["--purge", "--yes", "-y"],
-	update: ["--inbox", "--check", "--dry-run"],
+	update: ["--inbox", "--check", "--latest", "--timer", "--dry-run"], // --timer: passed by the daily check unit
 	security: ["--offline", "--json"],
 	selftest: ["--json"],
 	restart: ["--now"],

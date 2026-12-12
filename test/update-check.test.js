@@ -245,3 +245,38 @@ test("npm lockfile: only fsevents has an install script, so --ignore-scripts is 
 	const scripted = Object.entries(lock.packages).filter(([, p]) => p.hasInstallScript).map(([k]) => k);
 	assert.deepEqual(scripted, ["node_modules/fsevents"]);
 });
+
+test("orivel update accepts every option the help, the notices and the shipped units use", async () => {
+	const { spawnSync } = await import("node:child_process");
+	const cli = new URL("../bin/orivel.js", import.meta.url).pathname;
+	const units = fs.readdirSync(new URL("../deploy/", import.meta.url)).filter((f) => f.endsWith(".service"));
+	const cmds = [["update", "--latest"], ["update", "--check"], ["update", "--inbox"]];
+	for (const u of units) {
+		const m = /^ExecStart=\S*\/orivel (update[^\n]*)$/m.exec(fs.readFileSync(new URL("../deploy/" + u, import.meta.url), "utf8"));
+		if (m) cmds.push(m[1].split(/\s+/));
+	}
+	assert.ok(cmds.some((c) => c.includes("--timer")), "the check unit's command is covered");
+	for (const c of cmds) {
+		const r = spawnSync(process.execPath, [cli, ...c], { encoding: "utf8", env: { ...process.env, ORIVEL_HOME: path.join(tmp, "cli-home") } });
+		assert.doesNotMatch(r.stderr + r.stdout, /Unknown option/, `orivel ${c.join(" ")}`);
+	}
+});
+
+test("stage: a signature from the official release key is accepted with no publicKeys, but only while releaseRepo is the official one", () => {
+	const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+	const der = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+	const zip = path.join(tmp, "manual.zip");
+	fs.writeFileSync(zip, "not really a zip");
+	fs.writeFileSync(zip + ".sig", crypto.sign(null, fs.readFileSync(zip), privateKey).toString("base64"));
+	const policy = (x = {}) => ({ ...up.DEFAULT_POLICY, publicKeys: [], ...x });
+	up.RELEASE_KEYS.push(der); // stands in for the official key, whose private half isn't in the tests
+	try {
+		// signature accepted: it then fails later, because the file isn't a real archive
+		assert.throws(() => up.stage(zip, { policy: policy() }), (e) => !/publicKeys|BAD SIGNATURE/.test(e.message));
+		assert.throws(() => up.stage(zip, { policy: policy({ releaseRepo: "someone/else" }) }), /no publicKeys are configured/);
+		fs.writeFileSync(zip + ".sig", crypto.sign(null, Buffer.from("other"), privateKey).toString("base64"));
+		assert.throws(() => up.stage(zip, { policy: policy() }), /BAD SIGNATURE/);
+	} finally {
+		up.RELEASE_KEYS.pop();
+	}
+});

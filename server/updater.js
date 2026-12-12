@@ -146,8 +146,11 @@ function checkSignature(zip, policy, { required }) {
 		if (required || policy.requireSignature) throw new Error(`${path.basename(zip)} is not signed (${sigFile} missing) and ${required ? "feed updates" : POLICY_FILE} require a signature`);
 		return "unsigned";
 	}
-	if (!policy.publicKeys.length) throw new Error(`${path.basename(zip)} has a signature but no publicKeys are configured in ${POLICY_FILE}`);
-	if (!verifyFile(zip, fs.readFileSync(sigFile, "utf8"), policy.publicKeys)) throw new Error(`BAD SIGNATURE on ${path.basename(zip)} — not installing`);
+	// The same keys the GitHub check trusts: yours (publicKeys) and, while releaseRepo is the official one, the
+	// official release key. A hand-downloaded official zip with its .sig next to it needs no setup.
+	const keys = trustedKeys(policy);
+	if (!keys.length) throw new Error(`${path.basename(zip)} has a signature but no publicKeys are configured in ${POLICY_FILE}`);
+	if (!verifyFile(zip, fs.readFileSync(sigFile, "utf8"), keys)) throw new Error(`BAD SIGNATURE on ${path.basename(zip)} — not installing`);
 	return "signature ok";
 }
 
