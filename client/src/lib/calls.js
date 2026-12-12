@@ -6,6 +6,7 @@ import { reactive, shallowReactive } from "vue";
 import { state, send, request, toast, callAllowed } from "../store.js";
 import { fold } from "./format.js";
 import { t } from "./i18n.js";
+import { incomingAction, onLeave, ringMs } from "./call-rules.js";
 
 export const call = reactive({ id: null, netId: null, peer: "", dir: "", status: "idle", muted: false, startedAt: 0, video: false, cameraOff: false, offeredVideo: false }); // status: idle | calling | ringing | connecting | active
 export const media = shallowReactive({ local: null, remote: null }); // the video streams shown by CallVideo.vue
@@ -174,8 +175,10 @@ export async function startCall(netId, nick, video = false) {
 	Object.assign(call, { ...BLANK, id, netId, peer: nick, dir: "out", status: "calling", video });
 	try {
 		await iceServers();
-		local = await microphone(video);
-		if (call.id !== id) return cleanup();
+		const stream = await microphone(video);
+		// Cancelled while the browser asked for the microphone, and maybe another call since: drop only this stream
+		if (call.id !== id) return stream.getTracks().forEach((tr) => tr.stop());
+		local = stream;
 		connect(id);
 		await pc.setLocalDescription(await pc.createOffer());
 		await gathered();
@@ -200,8 +203,9 @@ export async function acceptCall(withVideo = true) {
 	stopTone();
 	try {
 		await iceServers();
-		local = await microphone(call.video);
-		if (call.id !== id) return cleanup();
+		const stream = await microphone(call.video);
+		if (call.id !== id) return stream.getTracks().forEach((tr) => tr.stop());
+		local = stream;
 		connect(id);
 		await pc.setRemoteDescription({ type: "offer", sdp: offerIn.sdp });
 		if (!call.video) for (const tr of pc.getTransceivers()) if (tr.receiver.track.kind === "video") tr.direction = "inactive"; // audio only: no video either way
@@ -254,12 +258,14 @@ function allowed(netId, nick) {
 export function onCallSignal(m) {
 	const s = m.signal || {};
 	if (s.k === "offer") {
-		if (call.status !== "idle") return signal(m.from, m.netId, { id: s.id, k: "busy" });
-		if (!state.server.calls || !callsSupported() || !canCallFrom(m.netId) || !allowed(m.netId, m.from)) return signal(m.from, m.netId, { id: s.id, k: "decline", reason: "unavailable" });
+		const act = incomingAction({ busy: call.status !== "idle", callsOn: !!state.server.calls, supported: callsSupported(), canCall: canCallFrom(m.netId), allowed: allowed(m.netId, m.from) });
+		if (act === "busy") return signal(m.from, m.netId, { id: s.id, k: "busy" });
+		if (act === "decline") return signal(m.from, m.netId, { id: s.id, k: "decline", reason: "unavailable" });
+		if (act === "ignore") return;
 		offerIn = s;
 		Object.assign(call, { ...BLANK, id: s.id, netId: m.netId, peer: m.from, dir: "in", status: "ringing", offeredVideo: /^m=video /m.test(s.sdp || "") && !!state.server.callsVideo });
 		startTone("ring");
-		ringTimer = setTimeout(() => call.id === s.id && call.status === "ringing" && (signal(m.from, m.netId, { id: s.id, k: "decline", reason: "timeout" }), finish(t("Missed call from {name}", { name: m.from }))), 45000);
+		ringTimer = setTimeout(() => call.id === s.id && call.status === "ringing" && (signal(m.from, m.netId, { id: s.id, k: "decline", reason: "timeout" }), finish(t("Missed call from {name}", { name: m.from }))), ringMs(m.ring));
 		if (document.hidden && state.prefs.notifyDesktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
 			try {
 				new Notification(call.offeredVideo ? t("{name} is video calling", { name: m.from }) : t("{name} is calling", { name: m.from }), { tag: "orivel-call", requireInteraction: true });
@@ -280,4 +286,9 @@ export function onCallSignal(m) {
 	else if (s.k === "taken" && call.status === "ringing") cleanup();
 }
 
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => call.status !== "idle" && endCall());
+if (typeof window !== "undefined")
+	window.addEventListener("pagehide", () => {
+		const what = onLeave(call.status);
+		if (what === "end") endCall();
+		else if (what === "drop") cleanup();
+	});
