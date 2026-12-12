@@ -147,7 +147,6 @@ export class HistoryCrypto {
 	constructor({ mode = "off", serverKey = null, keyStore = null } = {}) {
 		this.mode = mode;
 		this.server = serverKey; // { key, kid }
-		this.oldServerKeys = new Map(); // kid -> key (a replaced key file, while rows still use it)
 		this.accounts = new Map(); // uid -> { pub, priv, write: {kid,key}, kids: Map }
 		this.keyStore = keyStore; // { put(uid, kid, sealedB64), get(uid, kid) }
 	}
@@ -211,7 +210,7 @@ export class HistoryCrypto {
 		const body = Buffer.from(data.slice(colon + 1), B64);
 		if (head.startsWith("s1.")) {
 			const kid = head.slice(3);
-			const key = this.server?.kid === kid ? this.server.key : this.oldServerKeys.get(kid);
+			const key = this.server?.kid === kid ? this.server.key : null; // rows sealed with a replaced key file can't be opened: there's no recovery
 			return key ? open(key, aad, body).toString() : null;
 		}
 		const a = this.accounts.get(uid);

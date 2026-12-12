@@ -26,6 +26,9 @@ const SELF = `((flags & 2) != 0 OR data LIKE '%"self":true%')`;
 const SCHEMA_VERSION = 1;
 const pause = () => new Promise((r) => setImmediate(r));
 
+/** Changes kept per account for messages that are locked right now (see queueOp). */
+const PENDING_OPS_MAX = 1000;
+
 export class MessageStore {
 	constructor(file) {
 		if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -466,6 +469,8 @@ export class MessageStore {
 				removed += Number(del.run(lo, lo + slice, cutoff).changes);
 				await new Promise((r) => setTimeout(r, 5));
 			}
+			// Changes waiting for a message that is going too (or already gone) are of no use any more
+			this.db.prepare("DELETE FROM pending_ops WHERE time < ?").run(cutoff);
 		} finally {
 			this.pruning = false;
 		}
@@ -535,11 +540,19 @@ export class MessageStore {
 
 	// ---------- changes that arrive while an account is locked ----------
 
-	/** Keep a change (reaction, edit, deletion) to a message we can't read now; it's applied on unlock. */
+	/**
+	 * Keep a change (reaction, edit, deletion) to a message we can't read now; it's applied on unlock.
+	 * Only worth keeping when an unlock can ever happen: account mode, for an account that has a key. Otherwise
+	 * the message is locked for good (the server's key file was replaced, say) and nothing would ever drain the
+	 * queue. At most PENDING_OPS_MAX are kept per account, newest first. Returns whether it was kept.
+	 */
 	queueOp(uid, net, op) {
+		if (this.crypto?.mode !== "account" || !this.crypto.accounts.has(uid)) return false;
 		const id = "op-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 		const { data } = this.crypto.sealRow(uid, rowAad(uid, net, id), JSON.stringify(op));
 		this.db.prepare("INSERT INTO pending_ops (uid, net, data, time) VALUES (?,?,?,?)").run(uid, net, id + "|" + data, Date.now());
+		this.db.prepare("DELETE FROM pending_ops WHERE uid=? AND id <= (SELECT id FROM pending_ops WHERE uid=? ORDER BY id DESC LIMIT 1 OFFSET ?)").run(uid, uid, PENDING_OPS_MAX);
+		return true;
 	}
 
 	/** The queued changes for an (unlocked) account, oldest first, removed from the queue. */
