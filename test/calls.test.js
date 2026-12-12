@@ -185,3 +185,10 @@ test("an incoming call is pushed to phones when no window is on screen, kept for
 	s.callIncoming(net, "ann", "ann", offer, 45);
 	assert.equal(pushes.length, 0, "a window on screen shows the call itself");
 });
+
+test("the offer carries the configured ring time to the person called", () => {
+	const s = Object.create(UserSession.prototype);
+	Object.assign(s, { server: { config }, sockets: new Set([{}]), data: {}, settings: {}, got: [], broadcast(e) { this.got.push(e); } });
+	s.callIncoming({ id: "n1", fold: (x) => x }, "ann", "ann", { id: "abcdef123456", k: "offer", sdp: SDP }, 90);
+	assert.equal(s.got[0].ring, 90, "not the browser's own 45 s");
+});
