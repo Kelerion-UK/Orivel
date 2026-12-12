@@ -34,9 +34,9 @@ function authenticator(rpId, origin) {
 	const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
 	const id = crypto.randomBytes(16);
 	let count = 0;
-	const data = (flags, extra = Buffer.alloc(0)) => {
+	const data = (flags, extra = Buffer.alloc(0), at) => {
 		const c = Buffer.alloc(4);
-		c.writeUInt32BE(++count);
+		c.writeUInt32BE(at ?? ++count);
 		return Buffer.concat([sha(Buffer.from(rpId)), Buffer.from([flags]), c, extra]);
 	};
 	const client = (type, challenge, o = origin) => Buffer.from(JSON.stringify({ type, challenge, origin: o }));
@@ -45,9 +45,9 @@ function authenticator(rpId, origin) {
 			const len = Buffer.from([0, id.length]);
 			return { id: b64(id), clientDataJSON: b64(client("webauthn.create", challenge)), authenticatorData: b64(data(0x45, Buffer.concat([Buffer.alloc(16), len, id]))), publicKey: b64(publicKey.export({ format: "der", type: "spki" })), alg: -7 };
 		},
-		get(challenge, { user = "alice", flags = 0x05, from } = {}) {
+		get(challenge, { user = "alice", flags = 0x05, from, counter } = {}) {
 			const c = client("webauthn.get", challenge, from);
-			const a = data(flags);
+			const a = data(flags, undefined, counter);
 			return { id: b64(id), clientDataJSON: b64(c), authenticatorData: b64(a), signature: b64(crypto.sign("sha256", Buffer.concat([a, sha(c)]), privateKey)), userHandle: b64(user) };
 		},
 	};
@@ -117,4 +117,28 @@ test("a registered passkey signs in once per challenge", async () => {
 	assert.equal(passkeyLogin(server, r, rp).username, "alice");
 	assert.throws(() => passkeyLogin(server, r, rp), /try again/);
 	assert.throws(() => passkeyLogin(server, key.get(passkeyChallenge(server), { user: "mallory" }), rp), /registered/);
+});
+
+test("a passkey whose counter drops back to 0 is refused; one that never counts still works", () => {
+	const rp = { rpId: "chat.example", origin: "https://chat.example" };
+	const key = authenticator(rp.rpId, rp.origin);
+	const cred = verifyRegistration(key.create("reg"), { ...rp, challenge: "reg" });
+	cred.count = verifyAssertion(key.get("a"), cred, { ...rp, challenge: "a" });
+	assert.ok(cred.count > 0);
+	assert.throws(() => verifyAssertion(key.get("b", { counter: 0 }), cred, { ...rp, challenge: "b" }), /copied/, "a real count, then 0");
+	const never = { ...cred, count: 0 };
+	assert.equal(verifyAssertion(key.get("c", { counter: 0 }), never, { ...rp, challenge: "c" }), 0, "both 0 is normal (synced passkeys)");
+});
+
+test("a second window can't replace sign-in codes that are already on", async () => {
+	const { session, ws, call } = account();
+	const other = { tokenHash: "other", origin: ws.origin };
+	const a = await call("totp-setup", { password: "correct horse" });
+	const b = await accountMessage(session, other, { action: "totp-setup", password: "correct horse" });
+	const step = Math.floor(Date.now() / 30_000);
+	assert.equal((await accountMessage(session, other, { action: "totp-enable", code: totpAt(b.secret, step) })).ok, true);
+	const late = await call("totp-enable", { code: totpAt(a.secret, step) });
+	assert.equal(late.ok, false);
+	assert.match(late.error, /already on/);
+	assert.equal(session.data.totp.secret, b.secret, "the authenticator in use keeps working");
 });

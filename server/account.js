@@ -104,6 +104,12 @@ export async function accountMessage(session, ws, m) {
 		}
 		case "totp-enable": {
 			if (!ws.totpPending) return fail("Start again");
+			// Another window may have turned them on since this one started: replacing the secret and the
+			// recovery codes would lock out the authenticator that's actually in use
+			if (session.data.totp?.secret) {
+				ws.totpPending = null;
+				return fail("Sign-in codes are already on");
+			}
 			const step = checkTotp(ws.totpPending, m.code);
 			if (!step) return fail("That code isn't right. Check your device's clock.");
 			const { codes, hashes } = newRecoveryCodes();
