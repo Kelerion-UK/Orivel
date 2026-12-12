@@ -1067,7 +1067,7 @@ export class UserSession {
 				const changed = before !== JSON.stringify(CONNECTION_KEYS.map((k) => net.config[k]));
 				if (m.reconnect && changed) {
 					net.disconnect("Reconnecting");
-					setTimeout(() => net.connect(), 500);
+					net.connectSoon(500);
 				}
 				return;
 			}

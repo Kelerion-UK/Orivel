@@ -142,6 +142,21 @@ export class IrcConnection extends EventEmitter {
 		return { host: s.host, port: s.port ?? this.opts.port, tls: s.tls ?? this.opts.tls, count: list.length };
 	}
 
+	/**
+	 * STS told us to use TLS on `port`: upgrade the server we're on. A fallback server keeps its own tls
+	 * setting, so rewriting only the primary reconnected to the fallback in plain text, which advertised
+	 * STS again, in a loop with no delay.
+	 */
+	upgradeCurrentServer(port) {
+		const servers = (this.opts.servers || []).filter((s) => s && s.host);
+		const i = (this.serverIndex || 0) % (servers.length + (this.opts.host ? 1 : 0));
+		if (this.opts.host && i === 0) this.opts = { ...this.opts, tls: true, port };
+		else {
+			const k = this.opts.host ? i - 1 : i;
+			this.opts = { ...this.opts, servers: servers.map((s, j) => (j === k ? { ...s, tls: true, port } : s)) };
+		}
+	}
+
 	connect() {
 		this.stopped = false;
 		clearTimeout(this.reconnectTimer);
@@ -229,7 +244,6 @@ export class IrcConnection extends EventEmitter {
 	onSocketConnect() {
 		this.socketReady = true;
 		this.socket?.off(this.effectiveTls ? "secureConnect" : "connect", this.sockHandlers?.secureConnect || this.sockHandlers?.connect);
-		this.reconnectAttempts = 0;
 		this.emit("socket-connected");
 		this.startRegistration();
 	}
@@ -311,7 +325,7 @@ export class IrcConnection extends EventEmitter {
 		if (this.stsReconnect) {
 			const { port } = this.stsReconnect;
 			this.stsReconnect = null;
-			this.opts = { ...this.opts, tls: true, port };
+			this.upgradeCurrentServer(port);
 			this.connect();
 			return;
 		}
@@ -496,6 +510,9 @@ export class IrcConnection extends EventEmitter {
 				return false;
 			case "001":
 				this.registered = true;
+				// Back-off starts over only once a server has let us in: one that accepts the connection and
+				// then drops it before registration would otherwise be retried every couple of seconds forever
+				this.reconnectAttempts = 0;
 				this.refusals = 0;
 				this.nick = p[0];
 				// Subscribe before anything joins: the server only sends members' metadata on JOIN
