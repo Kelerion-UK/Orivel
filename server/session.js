@@ -304,8 +304,16 @@ export class UserSession {
 	/**
 	 * The password was given (sign-in, or the unlock prompt): create the key (account mode, first time),
 	 * or unlock it with this or an earlier password, and give this browser its own copy.
+	 * One at a time per account: two first sign-ins at once would each create a key, and rows sealed
+	 * under the one that lost could never be opened again. The second now finds the first's key.
 	 */
-	async historyWithPassword(password, { kek = null, tokenHash = null } = {}) {
+	historyWithPassword(password, opts) {
+		const run = (this.historyPasswordQueue || Promise.resolve()).then(() => this.historyWithPasswordNow(password, opts));
+		this.historyPasswordQueue = run.catch(() => {});
+		return run;
+	}
+
+	async historyWithPasswordNow(password, { kek = null, tokenHash = null } = {}) {
 		const hc = this.server.historyCrypto;
 		if (!hc || !this.file) return { ok: true };
 		const uid = this.username;
@@ -367,6 +375,16 @@ export class UserSession {
 		for (const { net, op } of this.store.takeOps?.(this.username) || []) this.networks.get(net)?.replayHistoryOp(op);
 		const todo = this.store.todo?.(this.username);
 		if (todo !== null && todo !== undefined) this.server.historyConvertSoon?.(todo);
+		// Unlocked with no window open (a sign-in whose page never connected, or an unlock that finished
+		// after the last one closed): nothing would ever detach, so start the countdown now
+		if (!this.sockets.size) this.armHistoryLock();
+	}
+
+	armHistoryLock() {
+		clearTimeout(this.historyLockTimer);
+		const grace = Number(this.server.config.history?.lockAfterSeconds);
+		this.historyLockTimer = setTimeout(() => this.historyLock(), Number.isFinite(grace) && grace >= 0 ? grace * 1000 : HISTORY_LOCK_GRACE_MS);
+		this.historyLockTimer.unref?.();
 	}
 
 	/** Forget the key (the last window closed a while ago), and what was decrypted with it. */
@@ -483,12 +501,7 @@ export class UserSession {
 	detach(ws) {
 		this.sockets.delete(ws);
 		// The last window closed: forget the history key (after a moment, so a reload doesn't need it again)
-		if (this.sockets.size === 0 && this.server.historyCrypto?.unlocked(this.username)) {
-			clearTimeout(this.historyLockTimer);
-			const grace = Number(this.server.config.history?.lockAfterSeconds);
-			this.historyLockTimer = setTimeout(() => this.historyLock(), Number.isFinite(grace) && grace >= 0 ? grace * 1000 : HISTORY_LOCK_GRACE_MS);
-			this.historyLockTimer.unref?.();
-		}
+		if (this.sockets.size === 0 && this.server.historyCrypto?.unlocked(this.username)) this.armHistoryLock();
 		if (this.sockets.size === 0 && this.settings.autoAway) {
 			for (const n of this.networks.values()) if (n.conn?.registered) n.conn.raw("AWAY", [this.settings.awayMessage || "Away"]);
 		}
