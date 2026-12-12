@@ -821,6 +821,20 @@ export class UserSession {
 		return { net };
 	}
 
+	/** The first time this temporary id is sent? Pages send unconfirmed messages again after reconnecting,
+	 *  and some of those did arrive the first time. Ids are kept an hour, longer than a page keeps trying. */
+	firstSend(tempId) {
+		const seen = (this.sentTempIds ??= new Map());
+		const now = Date.now();
+		if (seen.has(tempId)) return false;
+		seen.set(tempId, now);
+		for (const [id, at] of seen) {
+			if (now - at < 3_600_000 && seen.size <= 1000) break;
+			seen.delete(id);
+		}
+		return true;
+	}
+
 	/** Handle a JSON command from a browser socket. */
 	async onClientMessage(ws, m) {
 		const reply = (obj) => this.send(ws, { ...obj, reqId: m.reqId });
@@ -832,6 +846,7 @@ export class UserSession {
 				const buf = this.findBuffer(m.netId, m.bufId).buf || net.buffers.get("*server*");
 				const text = String(m.text || "");
 				if (!text.trim()) return;
+				if (m.tempId && !this.firstSend(String(m.tempId).slice(0, 40))) return; // a page re-sending after a reconnect: we have it
 				if (text[0] === "/" && text[1] !== "/") {
 					handleCommand(net, buf, text, { tempId: m.tempId, ws, quiet: !!m.quiet });
 					return;
