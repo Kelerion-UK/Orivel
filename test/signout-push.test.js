@@ -44,13 +44,17 @@ test("admin sign-out and password change remove the signed-out devices' push sub
 	}
 });
 
-test("the 21st sign-in drops the oldest sign-in's push subscription", async () => {
+test("the 21st sign-in ends the oldest sign-in: its windows and its push subscription", async () => {
 	const tokens = Array.from({ length: 20 }, (_, i) => "h" + i);
 	const { server, port, s } = await start(tokens, [sub("oldest", "h0"), sub("newer", "h1")]);
 	try {
+		const oldWindow = { tokenHash: "h0", readyState: 1, send() {}, close(code) { this.closed = code; } };
+		s.sockets.add(oldWindow);
 		const r = await fetch(`http://127.0.0.1:${port}/api/login`, { method: "POST", body: JSON.stringify({ username: "alice", password: "pw" }) });
 		assert.equal(r.status, 200);
 		assert.ok(!s.data.tokens.some((t) => t.hash === "h0"), "oldest sign-in dropped");
+		assert.equal(oldWindow.closed, 4001, "and its open window is signed out too");
+		s.sockets.delete(oldWindow);
 		assert.deepEqual(endpoints(s), ["newer"]);
 	} finally {
 		await server.close();
