@@ -194,11 +194,13 @@ export class Network {
 	// ---------------- connection lifecycle ----------------
 
 	connect() {
+		clearTimeout(this.connectTimer);
 		// Replace any previous connection properly — just dropping its listeners left the socket
 		// open (and answering PINGs) forever, one more per reconnect.
 		if (this.conn) {
 			const old = this.conn;
 			old.removeAllListeners();
+			this.connectionGone(); // its "close" won't reach us now, so channels would stay joined with old members
 			try {
 				old.quit?.("Reconnecting");
 			} catch {}
@@ -252,7 +254,28 @@ export class Network {
 		return hosts.every((h) => chosen.has(String(h).toLowerCase()));
 	}
 
+	/** Connect again after a moment (settings changed). Disconnecting or removing the network cancels it. */
+	connectSoon(ms) {
+		clearTimeout(this.connectTimer);
+		this.connectTimer = setTimeout(() => this.connect(), ms);
+	}
+
+	/** The IRC connection ended: we're in no channel and have no modes until the next one registers. */
+	connectionGone() {
+		for (const b of this.buffers.values()) {
+			if (b.type === "channel") {
+				b.joined = false;
+				b.members.clear();
+				this.pushBuffer(b);
+			}
+		}
+		this.oper = false;
+		this.userModes = "";
+		this.endReclaim();
+	}
+
 	disconnect(message) {
+		clearTimeout(this.connectTimer);
 		if (!this.conn) return;
 		this.conn.quit(this.session.quitText?.(message) || message || "Orivel — a modern IRC client");
 		this.setStatus("disconnected");
@@ -347,16 +370,7 @@ export class Network {
 				sts.expires = Date.now() + sts.duration * 1000;
 				this.session.save();
 			}
-			for (const b of this.buffers.values()) {
-				if (b.type === "channel") {
-					b.joined = false;
-					b.members.clear();
-					this.pushBuffer(b);
-				}
-			}
-			this.oper = false;
-			this.userModes = "";
-			this.endReclaim();
+			this.connectionGone();
 			this.setStatus("disconnected");
 			this.info("Disconnected.");
 		});
