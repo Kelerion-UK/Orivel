@@ -7,6 +7,7 @@ import { usePasskey } from "./lib/passkey.js";
 import { parseIrcUrl } from "./lib/irc-url.js";
 import { notifyMessage } from "./lib/notify.js";
 import { sentCopy, resendPlan } from "./lib/pending.js";
+import { withSelfProfile } from "./lib/self-profile.js";
 import { Predictor } from "./lib/predict.js";
 import wordsUrl from "./assets/words-en.txt?url";
 import { layout, leaves, showInPane, openWindow, topWindow, pruneLayout, ensureTree, splitPane } from "./lib/layout.js";
@@ -251,7 +252,10 @@ export function netOf(bufId) {
 }
 
 export function getUser(netId, nick) {
-	return state.users[netId]?.[fold(nick)] || null;
+	const u = state.users[netId]?.[fold(nick)] || null;
+	const net = state.networks[netId];
+	if (!net?.nick || fold(nick) !== fold(net.nick)) return u;
+	return withSelfProfile(u, nick, net.config?.metadata, location.origin);
 }
 
 function upsertUser(netId, u) {
