@@ -172,6 +172,38 @@ test("stage: a version with trailing junk or one that isn't the expected version
 	assert.throws(() => up.stage(rel("1.0.0"), { expectVersion: "9.9.9" }), /1\.0\.0 but 9\.9\.9 was expected/);
 });
 
+test("stage: a release that fails leaves no extraction or half-built folder behind", async () => {
+	const releases = path.join(process.env.ORIVEL_PREFIX, "releases");
+	const leftovers = () => (fs.existsSync(releases) ? fs.readdirSync(releases).filter((n) => n.startsWith(".tmp-") || n.endsWith(".partial")) : []);
+	const { execFileSync } = await import("node:child_process");
+	// An archive that isn't a release: fails after extraction
+	const src = fs.mkdtempSync(path.join(tmp, "src-"));
+	fs.mkdirSync(path.join(src, "orivel"));
+	fs.writeFileSync(path.join(src, "orivel", "package.json"), JSON.stringify({ name: "something-else", version: "1.0.0" }));
+	const tgz = path.join(tmp, "not-orivel.tgz");
+	execFileSync("tar", ["-czf", tgz, "-C", src, "orivel"]);
+	assert.throws(() => up.stage(tgz), /not an Orivel release/);
+	assert.deepEqual(leftovers(), []);
+	// A release whose dependencies can't be installed (no lockfile for npm ci): fails after copying to <v>.partial
+	const rel = fs.mkdtempSync(path.join(tmp, "rel-"));
+	fs.writeFileSync(path.join(rel, "package.json"), JSON.stringify({ name: "orivel-irc", version: "9.9.7" }));
+	const kept = path.join(releases, "9.9.7");
+	fs.mkdirSync(kept, { recursive: true });
+	fs.writeFileSync(path.join(kept, "marker"), "an earlier install of the same version");
+	assert.throws(() => up.stage(rel));
+	assert.deepEqual(leftovers(), []);
+	assert.ok(fs.existsSync(path.join(kept, "marker")), "an existing copy of that version survives a failed install");
+	assert.ok(fs.existsSync(path.join(rel, "package.json")), "a local release folder is never touched");
+});
+
+test("inbox/done keeps only the newest few processed files", () => {
+	const done = fs.mkdtempSync(path.join(tmp, "done-"));
+	for (let i = 1; i <= 9; i++) fs.writeFileSync(path.join(done, `${1700000000000 + i}-orivel-1.0.${i}.zip`), "");
+	fs.writeFileSync(path.join(done, "README"), "");
+	up.pruneDone(done, 3);
+	assert.deepEqual(fs.readdirSync(done).sort(), ["1700000000007-orivel-1.0.7.zip", "1700000000008-orivel-1.0.8.zip", "1700000000009-orivel-1.0.9.zip", "README"]);
+});
+
 test("installSteps: as root, npm runs as the service user in its own cache and without install scripts", () => {
 	const work = "/opt/orivel/releases/1.0.0.partial", cache = "/opt/orivel/releases/1.0.0.npm-x";
 	const steps = up.installSteps({ haveClient: false, asRoot: true, serviceUser: "orivel", work, cache });

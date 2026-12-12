@@ -206,65 +206,74 @@ export function stage(src, { policy = loadPolicy(), signatureRequired = false, s
 			throw e;
 		}
 	}
-	const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-	if (!["orivel-irc", "lumen-irc" /* releases from before the rename (rollback) */].includes(pkg.name) || !/^\d+\.\d+\.\d+$/.test(pkg.version || "")) throw new Error("not an Orivel release (package.json)");
-	const version = pkg.version;
-	// Signatures cover the zip bytes only: without this an old signed zip uploaded under a newer tag would install
-	if (expectVersion != null && version !== String(expectVersion)) throw new Error(`release says it is ${version} but ${expectVersion} was expected — not installing`);
-	log(`Release ${version} (${sigNote})`);
+	// Whatever fails from here on (not a release, wrong version, npm, the pre-flight) leaves nothing behind:
+	// prune() and rollback() skip ".tmp-*" and "*.partial", so a retried broken release left a copy per attempt
+	let work = null;
+	try {
+		const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+		if (!["orivel-irc", "lumen-irc" /* releases from before the rename (rollback) */].includes(pkg.name) || !/^\d+\.\d+\.\d+$/.test(pkg.version || "")) throw new Error("not an Orivel release (package.json)");
+		const version = pkg.version;
+		// Signatures cover the zip bytes only: without this an old signed zip uploaded under a newer tag would install
+		if (expectVersion != null && version !== String(expectVersion)) throw new Error(`release says it is ${version} but ${expectVersion} was expected — not installing`);
+		log(`Release ${version} (${sigNote})`);
 
-	const releases = path.join(PREFIX, "releases");
-	fs.mkdirSync(releases, { recursive: true });
-	let dest = path.join(releases, version);
-	const cur = currentRelease();
-	if (fs.existsSync(dest)) {
-		if (dest === cur) dest = path.join(releases, `${version}-${Date.now().toString(36)}`); // reinstall of the running version
-		else fs.rmSync(dest, { recursive: true, force: true });
-	}
-	const work = dest + ".partial";
-	fs.rmSync(work, { recursive: true, force: true });
-	if (root === src) run("cp", ["-a", src + "/.", work], { quiet: true });
-	else fs.renameSync(root, work);
-	// The service user must be able to read the release. A zip with files at the top level made the
-	// extraction folder itself (mkdtemp: 0700) the release root — unreadable, so the pre-flight failed.
-	fs.chmodSync(work, 0o755);
-	for (const junk of [".git"]) fs.rmSync(path.join(work, junk), { recursive: true, force: true });
+		const releases = path.join(PREFIX, "releases");
+		fs.mkdirSync(releases, { recursive: true });
+		let dest = path.join(releases, version);
+		const cur = currentRelease();
+		// Reinstalling the running version goes beside it. Another existing copy of this version is only
+		// replaced once the new one has passed its checks: a failed install used to have deleted it already
+		if (fs.existsSync(dest) && dest === cur) dest = path.join(releases, `${version}-${Date.now().toString(36)}`);
+		work = dest + ".partial";
+		fs.rmSync(work, { recursive: true, force: true });
+		if (root === src) run("cp", ["-a", src + "/.", work], { quiet: true });
+		else fs.renameSync(root, work);
+		// The service user must be able to read the release. A zip with files at the top level made the
+		// extraction folder itself (mkdtemp: 0700) the release root — unreadable, so the pre-flight failed.
+		fs.chmodSync(work, 0o755);
+		for (const junk of [".git"]) fs.rmSync(path.join(work, junk), { recursive: true, force: true });
 
-	// Dependencies: reuse the running release's node_modules when the lockfile is identical
-	// (no network needed); otherwise npm ci.
-	const sameLock = cur && fs.existsSync(path.join(cur, "node_modules")) && sameDeps(path.join(cur, "package-lock.json"), path.join(work, "package-lock.json"));
-	const haveClient = fs.existsSync(path.join(work, "client", "dist", "index.html"));
-	if (sameLock && haveClient) {
-		log("Dependencies unchanged — reusing them");
-		run("cp", ["-a", path.join(cur, "node_modules"), path.join(work, "node_modules")], { quiet: true });
-	} else {
-		log(haveClient ? "Installing dependencies (npm ci --omit=dev)…" : "Installing dependencies and building the web client…");
-		const asRoot = process.getuid?.() === 0;
-		const cache = asRoot && serviceUser ? fs.mkdtempSync(dest + ".npm-") : null;
-		try {
-			for (const [cmd, args, o] of installSteps({ haveClient, asRoot, serviceUser, work, cache })) run(cmd, args, o);
-		} finally {
-			if (cache) fs.rmSync(cache, { recursive: true, force: true });
+		// Dependencies: reuse the running release's node_modules when the lockfile is identical
+		// (no network needed); otherwise npm ci.
+		const sameLock = cur && fs.existsSync(path.join(cur, "node_modules")) && sameDeps(path.join(cur, "package-lock.json"), path.join(work, "package-lock.json"));
+		const haveClient = fs.existsSync(path.join(work, "client", "dist", "index.html"));
+		if (sameLock && haveClient) {
+			log("Dependencies unchanged — reusing them");
+			run("cp", ["-a", path.join(cur, "node_modules"), path.join(work, "node_modules")], { quiet: true });
+		} else {
+			log(haveClient ? "Installing dependencies (npm ci --omit=dev)…" : "Installing dependencies and building the web client…");
+			const asRoot = process.getuid?.() === 0;
+			const cache = asRoot && serviceUser ? fs.mkdtempSync(dest + ".npm-") : null;
+			try {
+				for (const [cmd, args, o] of installSteps({ haveClient, asRoot, serviceUser, work, cache })) run(cmd, args, o);
+			} finally {
+				if (cache) fs.rmSync(cache, { recursive: true, force: true });
+			}
 		}
-	}
-	if (process.getuid?.() === 0) {
-		run("chown", ["-R", "root:root", work], { quiet: true });
-		run("chmod", ["-R", "go-w", work], { quiet: true });
-	}
+		if (process.getuid?.() === 0) {
+			run("chown", ["-R", "root:root", work], { quiet: true });
+			run("chmod", ["-R", "go-w", work], { quiet: true });
+		}
 
-	// Pre-flight in a separate, unprivileged process: does the new code even load and work?
-	log("Pre-flight check…");
-	const node = process.execPath;
-	const args = [path.join(work, "bin", "orivel.js"), "selftest", "--json"];
-	const asUser = process.getuid?.() === 0 && serviceUser ? ["runuser", ["-u", serviceUser, "--", node, ...args]] : [node, args];
-	// Run from inside the release (the service user may not be able to read the current directory or $HOME).
-	const out = run(asUser[0], asUser[1], { quiet: true, cwd: work, env: { ...process.env, ORIVEL_CODE: work, HOME: work } });
-	const st = JSON.parse(out.trim().split("\n").pop());
-	if (!st.ok) throw new Error("pre-flight failed: " + (st.error || "unknown"));
+		// Pre-flight in a separate, unprivileged process: does the new code even load and work?
+		log("Pre-flight check…");
+		const node = process.execPath;
+		const args = [path.join(work, "bin", "orivel.js"), "selftest", "--json"];
+		const asUser = process.getuid?.() === 0 && serviceUser ? ["runuser", ["-u", serviceUser, "--", node, ...args]] : [node, args];
+		// Run from inside the release (the service user may not be able to read the current directory or $HOME).
+		const out = run(asUser[0], asUser[1], { quiet: true, cwd: work, env: { ...process.env, ORIVEL_CODE: work, HOME: work } });
+		const st = JSON.parse(out.trim().split("\n").pop());
+		if (!st.ok) throw new Error("pre-flight failed: " + (st.error || "unknown"));
 
-	fs.renameSync(work, dest);
-	if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
-	return { dir: dest, version, selftest: st };
+		fs.rmSync(dest, { recursive: true, force: true });
+		fs.renameSync(work, dest);
+		return { dir: dest, version, selftest: st };
+	} catch (e) {
+		if (work) fs.rmSync(work, { recursive: true, force: true });
+		throw e;
+	} finally {
+		if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+	}
 }
 
 /** Same dependency tree? (package-lock.json also records Orivel's own version, which always changes.) */
@@ -411,7 +420,15 @@ export async function processInbox({ home, serviceUser }) {
 		results.push(res);
 		for (const x of [f, f + ".sig"]) if (fs.existsSync(x)) fs.renameSync(x, path.join(done, `${Date.now()}-${path.basename(x)}${res.error ? ".failed" : ""}`));
 	}
+	pruneDone(done);
 	return results;
+}
+
+/** inbox/done keeps what was processed, for reference: the newest few, not every zip ever uploaded. */
+export function pruneDone(done, keep = KEEP_RELEASES * 2) {
+	const names = fs.readdirSync(done).filter((n) => /^\d+-/.test(n));
+	names.sort((a, b) => parseInt(b, 10) - parseInt(a, 10) || b.localeCompare(a));
+	for (const n of names.slice(keep)) fs.rmSync(path.join(done, n), { force: true });
 }
 
 /** Check the signed release feed; download + install when it has a newer version. */
@@ -422,12 +439,12 @@ export async function checkFeed({ home, serviceUser, policy = loadPolicy() }) {
 	const running = JSON.parse(fs.readFileSync(path.join(currentRelease() || PREFIX, "package.json"), "utf8")).version;
 	if (!feed?.version || compareVersions(feed.version, running) <= 0) return { mode: "up-to-date", note: `Up to date (${running}; feed has ${feed?.version || "?"})` };
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-feed-"));
-	const zip = path.join(tmp, `orivel-${feed.version}.zip`);
-	const res = await fetch(new URL(feed.url, policy.feedUrl), { signal: AbortSignal.timeout(300000) });
-	if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
-	fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
-	fs.writeFileSync(zip + ".sig", String(feed.sig || ""));
 	try {
+		const zip = path.join(tmp, `orivel-${feed.version}.zip`);
+		const res = await fetch(new URL(feed.url, policy.feedUrl), { signal: AbortSignal.timeout(300000) });
+		if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
+		fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+		fs.writeFileSync(zip + ".sig", String(feed.sig || ""));
 		const s = stage(zip, { policy, signatureRequired: true, serviceUser, expectVersion: feed.version });
 		return { version: s.version, ...(await activate(s.dir, { home, policy })) };
 	} finally {
