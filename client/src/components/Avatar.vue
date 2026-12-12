@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { nickHue, initials } from "../lib/format.js";
 import { state } from "../store.js";
 
@@ -13,7 +13,26 @@ const props = defineProps({
 
 const failed = ref(false);
 const url = computed(() => props.src || props.user?.avatar || null);
-watch(url, () => (failed.value = false));
+// One failed load (the server mid-update, a dropped connection) used to leave the initials showing until the
+// page was refreshed. Try again a few times, and as soon as the connection is back.
+let tries = 0;
+let timer = null;
+watch(url, () => {
+	failed.value = false;
+	tries = 0;
+});
+function onError() {
+	failed.value = true;
+	clearTimeout(timer);
+	if (tries < 3) timer = setTimeout(() => (failed.value = false), [2000, 8000, 30000][tries++]);
+}
+watch(
+	() => state.socket,
+	(s) => {
+		if (s === "online" && failed.value) failed.value = false;
+	},
+);
+onBeforeUnmount(() => clearTimeout(timer));
 
 const label = computed(() => props.user?.meta?.["display-name"] || props.nick);
 const bg = computed(() => {
@@ -32,7 +51,7 @@ const showImg = computed(() => url.value && !failed.value && state.prefs.showAva
 
 <template>
 	<span class="avatar" :style="{ width: `calc(${size}px * var(--ui-scale, 1))`, height: `calc(${size}px * var(--ui-scale, 1))` }" :title="user?.avatarSource === 'irccloud' ? $t('IRCCloud avatar') : null">
-		<img v-if="showImg" class="face" :src="url" :alt="label" loading="lazy" referrerpolicy="no-referrer" @error="failed = true" />
+		<img v-if="showImg" class="face" :src="url" :alt="label" loading="lazy" referrerpolicy="no-referrer" @error="onError" />
 		<span v-else class="face" :style="{ background: bg, fontSize: `calc(${size * 0.38}px * var(--ui-scale, 1))` }">{{ initials(label) }}</span>
 		<span v-if="presence && presenceClass" class="presence" :class="presenceClass"></span>
 	</span>

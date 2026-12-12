@@ -818,6 +818,9 @@ export class Network {
 		// IRC gave no avatar: another Orivel user here may be this nick (see peerMetadata in index.js).
 		let meta = u.meta;
 		let fromPeer = false;
+		// Your own entry can lose its profile (a record made fresh, a metadata event clearing it) while Settings,
+		// which reads the saved profile, still has it: the chat then showed initials. Saved values fill the gaps.
+		if (this.isMe(u.nick) && this.config.metadata) meta = { ...this.config.metadata, ...u.meta };
 		if (!meta.avatar && !this.isMe(u.nick)) {
 			const peer = this.session.server?.peerMetadata?.(this, u.nick);
 			if (peer) {

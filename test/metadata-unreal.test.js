@@ -198,3 +198,34 @@ test("ISUPPORT inside a draft/isupport batch (UnrealIRCd) is understood; live co
 		await ircd.close();
 	}
 });
+
+test("your own entry shows your saved avatar even if its record lost the metadata", async () => {
+	const { OrivelServer, loadConfig } = await import("../server/index.js");
+	const { UserSession } = await import("../server/session.js");
+	const { hashPassword } = await import("../server/auth.js");
+	const ircd = new MockIrcd({ caps: "message-tags server-time echo-message" });
+	const port = await ircd.listen();
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-self-md-"));
+	loadConfig(home);
+	const f = UserSession.create(path.join(home, "users"), "amy", hashPassword("x"));
+	const d = JSON.parse(fs.readFileSync(f));
+	d.networks = [{ id: "n1", name: "Example", host: "127.0.0.1", port, tls: false, nick: "Amy", autojoin: [], metadata: { avatar: "https://orivel.example/uploads/a/avatar.webp", color: "#ff0000" } }];
+	fs.writeFileSync(f, JSON.stringify(d));
+	const server = new OrivelServer({ ...loadConfig(home), port: 0, host: "127.0.0.1", securityCheck: false, control: false });
+	await server.listen();
+	try {
+		const net = server.sessions.get("amy").networks.get("n1");
+		const end = Date.now() + 3000;
+		while (!net.conn?.registered && Date.now() < end) await tick(50);
+		const me = net.getUser("Amy", true);
+		me.meta = {}; // as if the record had been made fresh or cleared
+		const view = net.userView(me);
+		assert.match(decodeURIComponent(view.avatar || ""), /uploads\/a\/avatar\.webp/);
+		assert.equal(view.meta.color, "#ff0000");
+		me.meta.avatar = "https://orivel.example/uploads/b/avatar.webp"; // what IRC says still wins
+		assert.match(decodeURIComponent(net.userView(me).avatar), /uploads\/b\/avatar\.webp/);
+	} finally {
+		await server.close();
+		await ircd.close();
+	}
+});
