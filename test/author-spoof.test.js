@@ -239,3 +239,14 @@ test("a guest never edits or deletes other users' copies, even with an identical
 		await ircd.close();
 	}
 });
+
+test("sameServer: on the same host the port decides, with or without sameNetwork", () => {
+	const net = (host, port, sameNetwork) => ({ config: { host, port }, session: { server: { config: { sameNetwork } } } });
+	const same = (a, b) => Network.prototype.sameServer.call(a, b);
+	for (const groups of [undefined, [], [["irc.example.net", "irc.example.org"]]]) {
+		assert.equal(same(net("irc.example.net", 6697, groups), net("IRC.example.net", 6697)), true);
+		assert.equal(same(net("irc.example.net", 6697, groups), net("irc.example.net", 7000)), false, `different port, sameNetwork ${JSON.stringify(groups)}`);
+	}
+	assert.equal(same(net("irc.example.net", 6697, [["irc.example.net", "irc.example.org"]]), net("irc.example.org", 6697)), true, "grouped hosts");
+	assert.equal(same(net("irc.example.net", 6697), net("irc.example.org", 6697)), false, "different hosts, no groups");
+});

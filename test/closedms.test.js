@@ -61,3 +61,14 @@ test("orivel close-dms works with the service stopped", () => {
 	assert.deepEqual(after[0].queries, ["keep"]);
 	assert.deepEqual(after[1].queries, ["zed"], "other network untouched");
 });
+
+test("offline close-dms uses the network's own CASEMAPPING, so a pinned DM is kept", () => {
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-cdm-cm-"));
+	fs.mkdirSync(path.join(home, "users"));
+	const file = path.join(home, "users", "alice.json");
+	// ascii: "[" folds to itself, so the window key is "k[1]" (rfc1459 would make it "k{1}" and miss the pin)
+	fs.writeFileSync(file, JSON.stringify({ password: "x", networks: [{ id: "a", name: "Ascii", casemapping: "ascii", queries: ["K[1]", "other"], buffers: { "k[1]": { pinned: true } } }] }));
+	execFileSync(process.execPath, ["bin/orivel.js", "close-dms", "alice"], { env: { ...process.env, ORIVEL_HOME: home }, encoding: "utf8" });
+	assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).networks[0].queries, ["K[1]"]);
+	assert.ok(!fs.existsSync(file + ".tmp"), "written through a temporary file, none left behind");
+});

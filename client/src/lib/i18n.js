@@ -79,12 +79,6 @@ export async function setLanguage(pref) {
 	return code;
 }
 
-/** For tests and tools: use these messages directly. */
-export function useMessages(code, messages) {
-	i18n.lang = code;
-	i18n.messages = messages || {};
-}
-
 function fill(s, vars) {
 	s = named(s);
 	if (!vars) return s;

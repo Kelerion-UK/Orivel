@@ -2615,7 +2615,8 @@ export class Network {
 	/** Is `other` configured for the very same server address? Peer edits/deletes touch other users' history, so
 	 *  unlike sameIrcNetwork this trusts nothing the server says about itself (its NETWORK name, message IDs). */
 	sameServer(other) {
-		if (String(this.config.host).toLowerCase() === String(other.config.host).toLowerCase() && Number(this.config.port) === Number(other.config.port)) return true;
+		// Same host: the port decides, sameNetwork or not (sameNetworkHost counts equal hosts as one network)
+		if (String(this.config.host).toLowerCase() === String(other.config.host).toLowerCase()) return Number(this.config.port) === Number(other.config.port);
 		// Different addresses count only when the administrator has said they are one network (config sameNetwork)
 		const groups = this.session.server?.config?.sameNetwork;
 		return Array.isArray(groups) && sameNetworkHost(this.config.host, other.config.host, groups);

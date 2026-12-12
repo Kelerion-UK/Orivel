@@ -142,6 +142,19 @@ async function confirm(question) {
 
 const offlineNote = "(service not running — changed the data directory directly)";
 
+/** Rewrite a user file the way the server saves it (a temporary file, then a rename): written in place, an
+ *  interrupted write or a full disk truncates it and that account no longer loads. Keeps the owner when
+ *  run as root, so the service can still read it. */
+function writeUserFile(file, data) {
+	const tmp = file + ".tmp";
+	fs.writeFileSync(tmp, JSON.stringify(data, null, "\t"), { mode: 0o600 });
+	if (process.getuid?.() === 0) {
+		const st = fs.statSync(file);
+		fs.chownSync(tmp, st.uid, st.gid);
+	}
+	fs.renameSync(tmp, file);
+}
+
 function fmtUptime(s) {
 	const d = Math.floor(s / 86400);
 	const h = Math.floor((s % 86400) / 3600);
@@ -245,7 +258,7 @@ try {
 				const data = JSON.parse(fs.readFileSync(file, "utf8"));
 				delete data.totp;
 				delete data.passkeys;
-				fs.writeFileSync(file, JSON.stringify(data, null, "\t"), { mode: 0o600 });
+				writeUserFile(file, data);
 			}
 			console.log(`Sign-in codes and passkeys removed for ${name} ${r ? "" : offlineNote}`.trim());
 			break;
@@ -263,7 +276,7 @@ try {
 				const data = JSON.parse(fs.readFileSync(file, "utf8"));
 				data.password = passwordHash;
 				if (!keepSessions) data.tokens = [];
-				fs.writeFileSync(file, JSON.stringify(data, null, "\t"), { mode: 0o600 });
+				writeUserFile(file, data);
 			}
 			console.log(`Password for ${name} changed${keepSessions ? "" : "; all their browser sessions were signed out"} ${r ? "" : offlineNote}`.trim());
 			break;
@@ -298,7 +311,7 @@ try {
 				const file = path.join(usersDir(), name + ".json");
 				const data = JSON.parse(fs.readFileSync(file, "utf8"));
 				data.tokens = [];
-				fs.writeFileSync(file, JSON.stringify(data, null, "\t"), { mode: 0o600 });
+				writeUserFile(file, data);
 			}
 			console.log(`Signed ${name} out of every browser ${r ? `(${r.revoked} session${r.revoked === 1 ? "" : "s"})` : offlineNote}`);
 			break;
@@ -454,12 +467,7 @@ try {
 				out,
 				intoLogs,
 				format,
-				networks: opts["--network"],
-				only: (opts["--only"] || []).flatMap((x) => x.split(",")),
-				skip: (opts["--skip"] || []).flatMap((x) => x.split(",")),
-				since: opt("--since"),
-				until: opt("--until"),
-				verbose: has("--verbose", "-v"),
+				...jobOpts,
 				privs,
 			});
 			if (!intoLogs && privs.chownOut && fs.existsSync(out)) privs.chownOut(out);
@@ -511,11 +519,12 @@ try {
 				const data = JSON.parse(fs.readFileSync(file, "utf8"));
 				const store = olderThanDays ? new MessageStore(path.join(home, "messages.sqlite")) : null;
 				const { makeCasefold } = await import("./irc/parser.js");
-				const f = makeCasefold("rfc1459");
 				const { globToRegExp } = await import("./util.js");
 				count = 0;
 				for (const n of data.networks || []) {
 					if (req.network && !globToRegExp(req.network).test(n.name || "")) continue;
+					// Window keys use the network's own CASEMAPPING (remembered in its config), as the server does offline
+					const f = makeCasefold(n.casemapping || "rfc1459");
 					const keep = [];
 					for (const q of n.queries || []) {
 						const st = (n.buffers || {})[f(q)] || {};
@@ -526,7 +535,7 @@ try {
 					}
 					if (!req.dryRun) n.queries = keep;
 				}
-				if (!req.dryRun) fs.writeFileSync(file, JSON.stringify(data, null, "\t"), { mode: 0o600 });
+				if (!req.dryRun) writeUserFile(file, data);
 			}
 			console.log(`${req.dryRun ? "Would close" : "Closed"} ${count} direct message${count === 1 ? "" : "s"}${r ? "" : " " + offlineNote}. History is kept — reopen any DM to see it.`);
 			break;

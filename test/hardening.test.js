@@ -41,6 +41,9 @@ test("globs match without catastrophic backtracking", () => {
 	assert.ok(globToRegExp("*Serv").test("NickServ"));
 	assert.ok(globToRegExp("k?l!*@*.example.com").test("Kel!u@host.example.com"));
 	assert.ok(!globToRegExp("*bot").test("robotic"));
+	// A "*" in the text is just a character: it used to be taken as matching the pattern's "*" literally
+	assert.ok(globToRegExp("*b").test("*xb"));
+	assert.ok(globToRegExp("*!*@*").test("*nick!u@h"));
 });
 
 test("slow highlight regexes are refused; exceptions and wildcards stay fast", () => {
