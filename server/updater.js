@@ -80,6 +80,22 @@ const run = (cmd, args, o = {}) => {
 	return r.stdout || "";
 };
 
+/**
+ * The npm commands that install dependencies (and build the client when the release has no dist).
+ * As root they run as the service user in a work dir and cache that it owns, so a dependency's code never runs as root.
+ * Install scripts are off everywhere: only fsevents (macOS) has one, and the Vite build doesn't need it.
+ */
+export function installSteps({ haveClient, asRoot, serviceUser, work, cache }) {
+	const drop = asRoot && serviceUser;
+	// Through env(1) after the switch: runuser resets HOME to the service user's own home
+	const as = drop ? ["-u", serviceUser, "--", "env", `HOME=${cache}`, `npm_config_cache=${path.join(cache, "npm")}`] : [];
+	const npm = (args) => (drop ? ["runuser", [...as, "npm", ...args], { cwd: work, quiet: true }] : ["npm", args, { cwd: work, quiet: true }]);
+	const steps = drop ? [["chown", ["-R", `${serviceUser}:`, work, cache], { quiet: true }]] : [];
+	const quiet = ["--no-audit", "--no-fund"];
+	if (haveClient) return [...steps, npm(["ci", "--omit=dev", "--ignore-scripts", ...quiet])];
+	return [...steps, npm(["ci", "--ignore-scripts", ...quiet]), npm(["run", "build", "--silent"]), npm(["prune", "--omit=dev", "--ignore-scripts", ...quiet])];
+}
+
 export function compareVersions(a, b) {
 	const pa = String(a).split(/[.-]/).map((x) => parseInt(x, 10) || 0);
 	const pb = String(b).split(/[.-]/).map((x) => parseInt(x, 10) || 0);
@@ -221,15 +237,15 @@ export function stage(src, { policy = loadPolicy(), signatureRequired = false, s
 	if (sameLock && haveClient) {
 		log("Dependencies unchanged — reusing them");
 		run("cp", ["-a", path.join(cur, "node_modules"), path.join(work, "node_modules")], { quiet: true });
-	} else if (haveClient) {
-		log("Installing dependencies (npm ci --omit=dev)…");
-		// --ignore-scripts: this runs as root, and a package's install script would run as root too.
-		run("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: work, quiet: true });
 	} else {
-		log("Installing dependencies and building the web client…");
-		run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: work, quiet: true });
-		run("npm", ["run", "build", "--silent"], { cwd: work, quiet: true });
-		run("npm", ["prune", "--omit=dev", "--no-audit", "--no-fund"], { cwd: work, quiet: true });
+		log(haveClient ? "Installing dependencies (npm ci --omit=dev)…" : "Installing dependencies and building the web client…");
+		const asRoot = process.getuid?.() === 0;
+		const cache = asRoot && serviceUser ? fs.mkdtempSync(dest + ".npm-") : null;
+		try {
+			for (const [cmd, args, o] of installSteps({ haveClient, asRoot, serviceUser, work, cache })) run(cmd, args, o);
+		} finally {
+			if (cache) fs.rmSync(cache, { recursive: true, force: true });
+		}
 	}
 	if (process.getuid?.() === 0) {
 		run("chown", ["-R", "root:root", work], { quiet: true });
