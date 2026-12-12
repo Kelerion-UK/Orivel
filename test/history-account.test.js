@@ -171,3 +171,35 @@ test("off by default, and a mistyped mode refuses to start", async () => {
 	assert.equal(fs.existsSync(path.join(home, "history.key")), false);
 	assert.throws(() => new OrivelServer({ ...cfg, securityCheck: false, history: { encrypt: "acount" } }), /isn't "off", "server" or "account"/);
 });
+
+test("two first-time sign-ins at once share one key, and both browsers can open it", async () => {
+	const t = await setup("account");
+	try {
+		await t.say(`before the key ${MARK}`);
+		const [ca, cb] = await Promise.all([t.login(), t.login()]);
+		const s = t.server.sessions.get("alice");
+		const stored = JSON.parse(fs.readFileSync(t.file, "utf8"));
+		assert.equal(Object.keys(stored.historyKey.devices || {}).length, 2, "one key, a copy for each browser");
+		s.historyLock();
+		assert.ok(!t.server.historyCrypto.unlocked("alice"));
+		for (const cookie of [ca, cb]) {
+			const w = await t.open(cookie);
+			assert.equal(w.init.historyLock, null, "this browser's copy opens the key");
+			assert.ok(w.texts().some((x) => x.includes("before the key")), "and the history sealed under it");
+			await w.close();
+			s.historyLock();
+		}
+	} finally {
+		await t.stop();
+	}
+});
+
+test("a sign-in whose page never connects doesn't leave the key unlocked", async () => {
+	const t = await setup("account");
+	try {
+		await t.login(); // creates and unlocks the key over HTTP; no window ever attaches
+		assert.ok(await until(() => !t.server.historyCrypto.unlocked("alice"), 2000), "forgotten after the grace period");
+	} finally {
+		await t.stop();
+	}
+});
