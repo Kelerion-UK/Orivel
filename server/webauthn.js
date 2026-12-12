@@ -48,7 +48,9 @@ export function verifyAssertion(r, cred, { challenge, origin, rpId }) {
 	const signed = Buffer.concat([a.raw, sha256(client)]);
 	const ok = crypto.verify(cred.alg === -8 ? null : "sha256", signed, publicKey(cred.publicKey), b64(r.signature));
 	if (!ok) throw new Error("bad signature");
-	if (a.count && cred.count && a.count <= cred.count) throw new Error("this passkey may have been copied"); // counter went backwards
+	// Counter went backwards, including to 0 after a real count (WebAuthn: either one non-zero). Both 0 is
+	// normal: many passkeys never count. Accepting a drop to 0 would also store it and end the check for good.
+	if ((a.count || cred.count) && a.count <= cred.count) throw new Error("this passkey may have been copied");
 	return a.count;
 }
 
