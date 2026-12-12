@@ -33,3 +33,13 @@ test("an avatar on another site isn't loaded directly: only this server's own up
 	assert.equal(u.avatar, null, "third-party images go through the server's own handling, not straight from the page");
 	assert.equal(u.meta.color, "#123456");
 });
+
+test("a retry asks for a different address (Chrome keeps a failed image for the tab), only for this server's own", async () => {
+	const { retryUrl } = await import("../client/src/lib/self-profile.js");
+	assert.equal(retryUrl("/uploads/a/avatar.webp?v=1", 0), "/uploads/a/avatar.webp?v=1", "the first try is unchanged");
+	assert.equal(retryUrl("/uploads/a/avatar.webp?v=1", 2), "/uploads/a/avatar.webp?v=1&r=2");
+	assert.equal(retryUrl("/uploads/a/avatar.webp", 1), "/uploads/a/avatar.webp?r=1");
+	assert.equal(retryUrl("https://elsewhere.example/me.png", 1), "https://elsewhere.example/me.png", "someone else's image is left alone");
+	assert.equal(retryUrl("//elsewhere.example/me.png", 1), "//elsewhere.example/me.png");
+	assert.equal(retryUrl(null, 1), null);
+});

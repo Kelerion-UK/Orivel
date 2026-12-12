@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { nickHue, initials } from "../lib/format.js";
 import { state } from "../store.js";
+import { retryUrl } from "../lib/self-profile.js";
 
 const props = defineProps({
 	nick: { type: String, default: "?" },
@@ -12,24 +13,30 @@ const props = defineProps({
 });
 
 const failed = ref(false);
-const url = computed(() => props.src || props.user?.avatar || null);
+const attempt = ref(0);
+const baseUrl = computed(() => props.src || props.user?.avatar || null);
+const url = computed(() => retryUrl(baseUrl.value, attempt.value));
 // One failed load (the server mid-update, a dropped connection) used to leave the initials showing until the
 // page was refreshed. Try again a few times, and as soon as the connection is back.
 let tries = 0;
 let timer = null;
-watch(url, () => {
+watch(baseUrl, () => {
 	failed.value = false;
 	tries = 0;
+	attempt.value = 0;
 });
 function onError() {
 	failed.value = true;
 	clearTimeout(timer);
-	if (tries < 3) timer = setTimeout(() => (failed.value = false), [2000, 8000, 30000][tries++]);
+	if (tries < 3) timer = setTimeout(() => ((attempt.value = tries), (failed.value = false)), [2000, 8000, 30000][tries++]);
 }
 watch(
 	() => state.socket,
 	(s) => {
-		if (s === "online" && failed.value) failed.value = false;
+		if (s === "online" && failed.value) {
+			attempt.value = ++tries;
+			failed.value = false;
+		}
 	},
 );
 onBeforeUnmount(() => clearTimeout(timer));

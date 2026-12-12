@@ -15,3 +15,13 @@ export function withSelfProfile(user, nick, own, origin = "") {
 	if (user && avatar === user.avatar && Object.keys(meta).length === Object.keys(user.meta || {}).length) return user;
 	return { nick, ...(user || {}), meta, avatar, self: true };
 }
+
+/**
+ * The address to try the `n`th time (n = 0: as given). Chrome keeps a failed image load for the life of the tab and
+ * on a normal refresh reuses images it already has, so asking again for the same address never reached the server.
+ * Only this server's own addresses (starting with "/") get the extra part; anyone else's image is left alone.
+ */
+export function retryUrl(url, n) {
+	if (!url || !n || !url.startsWith("/") || url.startsWith("//")) return url;
+	return url + (url.includes("?") ? "&" : "?") + "r=" + n;
+}
