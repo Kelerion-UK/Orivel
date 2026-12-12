@@ -28,3 +28,18 @@ test("the nick becomes its own segment, as a whole word only", () => {
 	const link = [{ type: "url", text: "https://pix.example" }, { type: "text", text: " pix" }];
 	assert.deepEqual(withAddonNicks(link, [{ nick: "pix", extra: null }]).map((s) => s.type), ["url", "text", "addon-nick"], "never inside a link");
 });
+
+test("a nick wrapped in {…} at the start of a line is marked; elsewhere braces still count as nick characters", () => {
+	const mark = (text, nick) => withAddonNicks([{ type: "text", text }], [{ nick, extra: null }]).map((s) => [s.type, s.text]);
+	assert.deepEqual(mark("{DigJohn} WHOIS {dee_vee_us}D", "DigJohn"), [["text", "{"], ["addon-nick", "DigJohn"], ["text", "} WHOIS {dee_vee_us}D"]]);
+	assert.deepEqual(mark("{DigJohn} WHOIS {dee_vee_us}D", "{dee_vee_us}D")[1], ["addon-nick", "{dee_vee_us}D"]);
+	assert.deepEqual(mark("see {pix} here", "pix"), [["text", "see {pix} here"]], "not at the start: {pix} is another nick");
+});
+
+test("channel options come only from an add-on that recognises the line", async () => {
+	const { addonChannelExtra } = await import("../client/src/lib/addons.js");
+	const a = { ...relay, channelMenuExtra: { label: "Relay", items: [{ id: "cs", label: "Info", template: "/topic {channel}" }] } };
+	assert.equal(addonChannelExtra({ text: "<pix> in #c", sender: "relaybot" }, [a]), a.channelMenuExtra);
+	assert.equal(addonChannelExtra({ text: "<pix> in #c", sender: "someone" }, [a]), null);
+	assert.equal(addonChannelExtra({ text: "x", sender: "relaybot" }, [relay]), null);
+});

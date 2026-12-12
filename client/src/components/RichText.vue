@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { renderModel, styleFor, findIPs, fold, stripFormatting } from "../lib/format.js";
 import { hasEmoji, splitEmoji } from "../lib/emoji.js";
-import { addons, addonNicks, withAddonNicks } from "../lib/addons.js";
+import { addons, addonNicks, addonChannelExtra, withAddonNicks } from "../lib/addons.js";
 import { state, setActive, openMedia, isImageUrl, openUserMenu, openIrcLink } from "../store.js";
 
 // sender/bufferName: who sent this line and where (for optional add-ons, lib/addons.js)
@@ -39,6 +39,15 @@ function clickChannel(e, name) {
 	const open = Object.values(state.buffers).find((b) => b.netId === props.netId && b.type === "channel" && b.joined && fold(b.name) === fold(name));
 	if (open) return setActive(open.id);
 	state.ui.chanPrompt = { netId: props.netId, name, x: e.clientX, y: e.clientY };
+}
+
+// Right-click on a #channel: only where an add-on has options for the line (none in a plain install)
+function channelMenu(e, name) {
+	const extra = addons.length && props.sender ? addonChannelExtra({ text: stripFormatting(props.text), sender: props.sender, bufferName: props.bufferName }) : null;
+	if (!extra) return;
+	e.preventDefault();
+	e.stopPropagation();
+	state.ui.chanPrompt = { netId: props.netId, name, x: e.clientX, y: e.clientY, extra };
 }
 
 // Emoji become their own pieces so hovering one shows its name (lib/tooltip.js, data-emoji)
@@ -109,7 +118,7 @@ function openImageLink(e, href) {
 		><code v-if="s.type === 'code'" class="msg-code" :class="{ block: s.block }" :style="styleFor(s.style)">{{ s.text }}</code
 		><a v-else-if="s.type === 'url'" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :style="styleFor(s.style)" :data-lb-src="inlineImage(s.href) ? s.href : null" :data-lb-href="inlineImage(s.href) ? s.href : null" @click="openImageLink($event, s.href)">{{ s.text }}</a
 		><a v-else-if="s.type === 'ip'" class="ip-link" :href="s.href" target="_blank" rel="noopener noreferrer nofollow" :title="$t('Look up {ip}', { ip: s.text })" :style="styleFor(s.style)">{{ s.text }}</a
-		><span v-else-if="s.type === 'channel'" class="channel-link" :style="styleFor(s.style)" @click="clickChannel($event, s.text)">{{ s.text }}</span
+		><span v-else-if="s.type === 'channel'" class="channel-link" :style="styleFor(s.style)" @click="clickChannel($event, s.text)" @contextmenu="channelMenu($event, s.text)">{{ s.text }}</span
 		><span v-else-if="s.type === 'mention'" class="mention">{{ s.text }}</span
 		><span v-else-if="s.type === 'addon-nick'" class="msg-nick addon-nick" :style="styleFor(s.style)" @click.stop="addonNickCard($event, s)" @contextmenu="addonNickMenu($event, s)">{{ s.text }}</span
 		><span v-else-if="s.type === 'emoji'" class="emo" :data-emoji="s.text" :style="styleFor(s.style)">{{ s.text }}</span

@@ -4,6 +4,8 @@
 // An add-on may export:
 //   nicksInText({ text, sender, bufferName }) -> the nicks in a message line that should get a nick menu
 //     (text is the line without IRC formatting; sender is who sent the line)
+//   channelMenuExtra -> { label, items: [{ id, label, template }] }: what right-clicking a #channel in such a line offers
+//     (template is a command with {channel}, e.g. "/topic {channel}"); applies to the lines nicksInText accepts
 //   menuExtra -> { label, items: [{ id, label, icon, template }] }: a section shown at the top of that menu
 //     (templates are commands, as in Settings -> Right-click menus, e.g. "/whois {nick}")
 
@@ -36,6 +38,17 @@ export function addonNicks(ctx, list = addons) {
 	return out;
 }
 
+/** What right-clicking a #channel in this line offers: { label, items } from the add-ons that recognise the line, or null. */
+export function addonChannelExtra(ctx, list = addons) {
+	for (const a of list) {
+		if (!a.channelMenuExtra?.items?.length || typeof a.nicksInText !== "function") continue;
+		try {
+			if ((a.nicksInText(ctx) || []).length) return a.channelMenuExtra;
+		} catch {} // a broken add-on mustn't break the chat
+	}
+	return null;
+}
+
 /**
  * Split text segments so each add-on nick becomes its own "addon-nick" segment (first appearance of each, as a
  * whole word: not inside a longer nick).
@@ -66,6 +79,8 @@ export function withAddonNicks(segs, marks) {
 	return out;
 }
 
+// A nick may contain { and }, so "{a}" is ambiguous. Only a line an add-on recognises can say otherwise: a log relay may open its command
+// lines with "{nick} COMMAND", so a nick wrapped in {…} at the very start counts as a whole word.
 const NICKCHAR = /[\w\-[\]\\`^{}|]/;
 function findWord(text, word) {
 	let from = 0;
@@ -75,6 +90,7 @@ function findWord(text, word) {
 		const before = i > 0 ? text[i - 1] : "";
 		const after = text[i + word.length] || "";
 		if (!(before && NICKCHAR.test(before)) && !(after && NICKCHAR.test(after))) return i;
+		if (i === 1 && before === "{" && after === "}") return i; // "{nick} " opening a line
 		from = i + 1;
 	}
 }
