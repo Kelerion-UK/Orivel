@@ -41,9 +41,7 @@
 		"host": "irc.libera.chat",
 		"port": 6697,
 		"tls": true,
-		"autojoin": [
-			"#orivel"
-		]
+		"autojoin": []
 	},
 	"presets": [
 		{

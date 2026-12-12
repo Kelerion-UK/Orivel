@@ -227,7 +227,7 @@ export function stage(src, { policy = loadPolicy(), signatureRequired = false, s
 		run("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: work, quiet: true });
 	} else {
 		log("Installing dependencies and building the web client…");
-		run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: work, quiet: true });
+		run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: work, quiet: true });
 		run("npm", ["run", "build", "--silent"], { cwd: work, quiet: true });
 		run("npm", ["prune", "--omit=dev", "--no-audit", "--no-fund"], { cwd: work, quiet: true });
 	}

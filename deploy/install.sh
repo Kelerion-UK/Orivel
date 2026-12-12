@@ -65,7 +65,7 @@ elif [ -f client/dist/index.html ]; then
 	npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 || npm install --omit=dev --ignore-scripts --no-audit --no-fund
 else
 	say "Installing dependencies and building the web client"
-	npm ci --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-fund
+	npm ci --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 || npm install --ignore-scripts --no-audit --no-fund
 	npm run build --silent
 	npm prune --omit=dev --no-audit --no-fund >/dev/null
 fi

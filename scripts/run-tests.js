@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-tests-"));
-const env = { ...process.env, TMPDIR: root, TMP: root, TEMP: root }; // os.tmpdir() reads these
+const env = { ...process.env, TMPDIR: root, TMP: root, TEMP: root, ORIVEL_ALLOW_PRIVATE_SERVERS: "1" }; // os.tmpdir() reads these; the tests connect to local mock IRC servers
 const files = fs.readdirSync("test").filter((f) => f.endsWith(".test.js")).map((f) => path.join("test", f));
 const r = spawnSync(process.execPath, ["--test", "--no-warnings", ...process.argv.slice(2), ...files], { stdio: "inherit", env });
 fs.rmSync(root, { recursive: true, force: true });
