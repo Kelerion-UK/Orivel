@@ -789,7 +789,7 @@ Updates (no IRC disconnects when the update can be hot-applied):
       --restart now|HH:MM|never      If it can't be hot-applied (e.g. new Node.js ABI)
   sudo orivel update --inbox        Install zips dropped in /opt/orivel/inbox (runs automatically)
   sudo orivel update --check        Check for a new release now (GitHub, or your own signed feedUrl)
-  sudo orivel update --latest       Install the newest GitHub release now
+  sudo orivel update --latest       Install the newest (signed) GitHub release now
   sudo orivel history compact       With Orivel stopped: remove leftover unencrypted copies (history.encrypt)
   sudo orivel update-check on|off   Look for new releases and say so (journal, status, admins' web app)
   sudo orivel auto-update on [every] | off

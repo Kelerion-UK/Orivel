@@ -142,3 +142,32 @@ test("the official release key is a valid ed25519 public key", () => {
 	assert.equal(k.asymmetricKeyType, "ed25519");
 	assert.equal(up.verifyFile(path.join(tmp, "z.zip"), "AAAA", up.RELEASE_KEYS), false, "garbage signatures fail");
 });
+
+test("update --latest needs a trusted signature unless allowUnsigned is set", async () => {
+	const v = bump(running);
+	const zip = Buffer.from("PK not really a zip");
+	const sha = crypto.createHash("sha256").update(zip).digest("hex");
+	const files = { [`orivel-${v}.zip`]: zip, [`orivel-${v}.zip.sha256`]: sha };
+	let gh = github({ version: v, files });
+	await assert.rejects(up.installLatest({ policy: policy(), fetchImpl: gh.fetchImpl }), /isn't signed.*publicKeys.*allowUnsigned/s);
+	assert.ok(!gh.calls.some((u) => u.endsWith(".zip")), "unsigned zip never fetched");
+	// a sha256 from the same release is no substitute; with allowUnsigned the old behaviour returns (and gets as far as unpacking)
+	gh = github({ version: v, files });
+	await assert.rejects(up.installLatest({ policy: policy({ allowUnsigned: true }), fetchImpl: gh.fetchImpl }), (e) => !/isn't signed/.test(e.message));
+	assert.ok(gh.calls.some((u) => u.endsWith(".zip")), "downloaded once allowed");
+	// requireSignature still wins over allowUnsigned
+	gh = github({ version: v, files });
+	await assert.rejects(up.installLatest({ policy: policy({ allowUnsigned: true, requireSignature: true }), fetchImpl: gh.fetchImpl }), /isn't signed/);
+});
+
+test("stage: a version with trailing junk or one that isn't the expected version is refused", () => {
+	const rel = (version) => {
+		const d = fs.mkdtempSync(path.join(tmp, "rel-"));
+		fs.writeFileSync(path.join(d, "package.json"), JSON.stringify({ name: "orivel-irc", version }));
+		return d;
+	};
+	assert.throws(() => up.stage(rel("9.9.9/../../x")), /not an Orivel release/);
+	assert.throws(() => up.stage(rel("9.9.9-evil")), /not an Orivel release/);
+	assert.throws(() => up.stage(rel("9.9.9\n")), /not an Orivel release/);
+	assert.throws(() => up.stage(rel("1.0.0"), { expectVersion: "9.9.9" }), /1\.0\.0 but 9\.9\.9 was expected/);
+});
