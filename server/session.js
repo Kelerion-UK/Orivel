@@ -527,6 +527,20 @@ export class UserSession {
 			.sort((a, b) => b.current - a.current || b.lastUsed - a.lastUsed);
 	}
 
+	/**
+	 * A push subscription belongs to the sign-in that made it: once that sign-in is gone (admin sign-out,
+	 * password change, an older sign-in dropped), the device stops getting message previews. Subscriptions
+	 * made before they recorded their sign-in have no `token` and are kept. Returns whether any went.
+	 */
+	prunePush() {
+		const live = new Set((this.data.tokens || []).map((t) => t.hash));
+		const before = (this.data.push || []).length;
+		this.data.push = (this.data.push || []).filter((x) => !x.token || live.has(x.token));
+		if (this.data.push.length === before) return false;
+		this.pushDevicesChanged();
+		return true;
+	}
+
 	/** Signing a device out ends its sign-in, closes its windows and stops its pushes. */
 	signOutTokens(hashes, reason = "signed out") {
 		const gone = new Set(hashes.filter(Boolean));

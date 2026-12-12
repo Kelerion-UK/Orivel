@@ -331,6 +331,7 @@ export class OrivelServer {
 		if (!keepSessions) {
 			s.data.tokens = [];
 			s.pruneDeviceWraps?.();
+			s.prunePush?.();
 			s.kickSockets("password changed");
 		}
 		s.save();
@@ -344,6 +345,7 @@ export class OrivelServer {
 		const n = (s.data.tokens || []).length;
 		s.data.tokens = [];
 		s.pruneDeviceWraps?.();
+		s.prunePush?.();
 		s.kickSockets("signed out by admin");
 		s.save();
 		return n;
@@ -402,6 +404,7 @@ export class OrivelServer {
 					if (disk.password !== s.data.password) {
 						s.data.password = disk.password;
 						s.data.tokens = disk.tokens || [];
+						if (s.prunePush?.()) s.save();
 						s.kickSockets("password changed");
 						report.updated.push(name);
 					}
@@ -749,6 +752,7 @@ export class OrivelServer {
 			{ hash: hashToken(token), created: Date.now(), agent: String(req.headers["user-agent"] || "").slice(0, 200), ip },
 		];
 		s.pruneDeviceWraps?.();
+		s.prunePush?.();
 		s.save();
 		// Encrypted history: the password creates or unlocks this account's key, and this browser gets a copy
 		if (password && this.historyCrypto) {
@@ -1362,6 +1366,8 @@ export class OrivelServer {
 	/** Web Push to a user's devices; forgets subscriptions the push service says are gone. */
 	async push(session, data, { only, urgency, ttl } = {}) {
 		if (this.config.push === false) return [];
+		// Also here, for sign-ins removed while the server wasn't running (orivel logout/passwd offline)
+		if (session.prunePush?.()) session.save();
 		const subs = (session.data.push || []).filter((x) => !only || x.endpoint === only);
 		const subject = /^https:/.test(this.config.publicUrl || "") ? this.config.publicUrl : "mailto:orivel@" + (this.config.publicUrl ? new URL(this.config.publicUrl).hostname : "localhost");
 		const results = await Promise.all(
