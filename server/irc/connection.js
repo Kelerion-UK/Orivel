@@ -679,9 +679,16 @@ export class IrcConnection extends EventEmitter {
 		if (v === undefined) return;
 		const tok = parseCapTokens(v);
 		if (!this.usingTls && tok.port) {
-			this.emit("notice-local", `Server advertises STS; reconnecting with TLS on port ${tok.port}`);
-			this.stsReconnect = { port: parseInt(tok.port, 10) };
-			this.emit("sts", { port: parseInt(tok.port, 10), duration: null });
+			// The reconnect happens inside the socket's close handler, where a port Node refuses throws
+			// uncaught and takes the whole process (every user's connections) down
+			const port = /^\d{1,5}$/.test(tok.port) ? Number(tok.port) : NaN;
+			if (!(port >= 1 && port <= 65535)) {
+				this.emit("notice-local", `Server advertises STS with an invalid port (${String(tok.port).slice(0, 20)}); ignoring it`);
+				return;
+			}
+			this.emit("notice-local", `Server advertises STS; reconnecting with TLS on port ${port}`);
+			this.stsReconnect = { port };
+			this.emit("sts", { port, duration: null });
 			this.socket.destroy();
 		} else if (this.usingTls && tok.duration !== undefined) {
 			const duration = parseInt(tok.duration, 10) || 0;
