@@ -639,9 +639,32 @@ export class OrivelServer {
 		if (!token) return null;
 		const th = hashToken(token);
 		for (const s of this.sessions.values()) {
-			if ((s.data.tokens || []).some((t) => t.hash === th)) return { session: s, tokenHash: th, token };
+			if (!(s.data.tokens || []).some((t) => t.hash === th)) continue;
+			if (!s.idleTokens(this.signInIdleMs()).includes(th)) return { session: s, tokenHash: th, token };
+			try {
+				s.signOutTokens([th], "signed out: not used for a long time");
+			} catch {} // this runs in the WebSocket upgrade too, which must never throw
+			return null;
 		}
 		return null;
+	}
+
+	/** How long a sign-in may go unused before it ends (signIn.maxIdleDays, default 90; 0 = never). */
+	signInIdleMs() {
+		const d = this.config.signIn?.maxIdleDays;
+		const days = d === undefined || d === null ? 90 : Number(d);
+		return Number.isFinite(days) && days > 0 ? days * 86400_000 : 0;
+	}
+
+	pruneIdleSignIns() {
+		const idle = this.signInIdleMs();
+		for (const s of this.sessions.values()) {
+			try {
+				s.signOutTokens(s.idleTokens(idle), "signed out: not used for a long time");
+			} catch (e) {
+				console.error(`[sign-in] ${s.username}: ${e.message}`);
+			}
+		}
 	}
 
 	clientIp(req) {
@@ -786,6 +809,7 @@ export class OrivelServer {
 		const ip = this.clientIp(req);
 		const token = newToken();
 		// Room for this one: the oldest sign-in ends properly (its windows close, its pushes stop)
+		s.signOutTokens(s.idleTokens(this.signInIdleMs()), "signed out: not used for a long time");
 		const old = s.data.tokens || [];
 		if (old.length > 19) s.signOutTokens(old.slice(0, old.length - 19).map((t) => t.hash), "signed out: signed in on too many devices");
 		s.data.tokens = [
@@ -1405,6 +1429,8 @@ export class OrivelServer {
 		const prune = () => this.config.history?.maxAgeDays && this.store.prune(this.config.history.maxAgeDays).catch((e) => console.error(`[history] expiring old messages: ${e.message}`));
 		prune();
 		setInterval(prune, 6 * 3600_000).unref();
+		this.pruneIdleSignIns();
+		setInterval(() => this.pruneIdleSignIns(), 6 * 3600_000).unref();
 		// Encrypted history: convert what's stored now, and later anything imported unencrypted meanwhile
 		this.historyConvertSoon();
 		setInterval(() => this.historyCrypto?.mode && this.historyCrypto.mode !== "off" && this.historyConvertSoon(this.historyConvertedTo || 0), 10 * 60_000).unref();

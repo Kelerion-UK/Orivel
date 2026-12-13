@@ -500,6 +500,13 @@ export class UserSession {
 
 	detach(ws) {
 		this.sockets.delete(ws);
+		// lastUsed is set when a window connects: one left open for weeks was in use all that time
+		const t = ws.tokenHash && (this.data.tokens || []).find((x) => x.hash === ws.tokenHash);
+		if (t) {
+			const stale = Date.now() - (t.lastUsed || 0) > 5 * 60_000;
+			t.lastUsed = Date.now();
+			if (stale) this.save();
+		}
 		// The last window closed: forget the history key (after a moment, so a reload doesn't need it again)
 		if (this.sockets.size === 0 && this.server.historyCrypto?.unlocked(this.username)) this.armHistoryLock();
 		if (this.sockets.size === 0 && this.settings.autoAway) {
@@ -523,6 +530,20 @@ export class UserSession {
 			t.lastUsed = now;
 			this.save();
 		} else t.lastUsed = now;
+	}
+
+	/** Sign-ins unused for longer than idleMs. A window open now counts as use. */
+	idleTokens(idleMs, now = Date.now()) {
+		if (!idleMs) return [];
+		const live = new Set([...this.sockets].map((w) => w.tokenHash));
+		const idle = [];
+		for (const t of this.data.tokens || []) {
+			if (live.has(t.hash)) continue;
+			const at = t.lastUsed || t.created;
+			if (!at) t.created = now; // recorded before sign-ins had dates: start counting now
+			else if (now - at > idleMs) idle.push(t.hash);
+		}
+		return idle;
 	}
 
 	sessionList(current) {

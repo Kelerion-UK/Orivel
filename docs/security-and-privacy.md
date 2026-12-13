@@ -5,7 +5,7 @@ What Orivel protects, what it stores, and what it sends to whom. Back to the [RE
 ## Security
 
 - Passwords are hashed with scrypt.
-- Sessions are HttpOnly SameSite cookies, and WebSocket upgrades are checked against the page's origin.
+- Sessions are HttpOnly SameSite cookies, and WebSocket upgrades are checked against the page's origin. A sign-in nobody has used for 90 days ends by itself (`signIn.maxIdleDays`; an open window counts as use).
 - Login attempts are rate-limited.
 - Uploads are served with `Content-Security-Policy: sandbox`, and only safe types are shown inline.
 - Link previews and the image proxy refuse private and loopback addresses on every redirect hop.
