@@ -129,7 +129,7 @@ You can also add your **own actions** as command templates. For example, `/msg C
 
 ## Commands
 
-The usual ones all work: `/join /part /msg /query /me /notice /nick /topic /kick /ban /op /voice /mode /invite /whois /away /back /list /ignore /raw`.
+The usual ones all work: `/join /part /msg /query /me /notice /nick /topic /kick /ban /op /voice /mode /invite /whois /away /back /list /ignore /raw`. A nick you change to with `/nick` is kept as the network's nickname, so you still have it after a reconnect. A rename by services or the server isn't kept.
 
 **Notify list** (like mIRC's): `/notify <nick>` adds someone, `/notify -r <nick>` removes them and `/notify` lists who's online. You can also right-click someone → Add to notify list, or manage it in the **Notify list** window (the network's right-click menu, or **Edit…** on the sidebar section): add any nick, remove people, open a DM. The list is kept per network and watched with MONITOR. It shows in the sidebar with who's online, and you get a notification when someone on it comes online. Going offline is noted in the server window. Guests get it once they're logged in to a registered nickname: the server keeps their list for that account (up to 100 nicks), like their avatar.
 

@@ -1631,6 +1631,14 @@ export class Network {
 				if (this.isMe(newNick) && this.isWanted(newNick)) this.reclaimed(newNick);
 				else if (!this.isMe(newNick) && this.isWanted(msg.nick)) this.tryReclaim();
 				if (this.isMe(newNick)) {
+					// A /nick you typed becomes the network's nick, so a reconnect keeps it. Not a rename
+					// by services, by the server, or back from "nick_".
+					const chosen = this.chosenNick;
+					this.chosenNick = null;
+					if (chosen && Date.now() - chosen.at < 60_000 && this.fold(chosen.nick) === this.fold(newNick) && this.config.nick !== newNick) {
+						this.config.nick = newNick;
+						this.session.save();
+					}
 					this.emitServerNickChange(msg.nick, newNick);
 					this.pushNetwork();
 				}
