@@ -321,3 +321,50 @@ test("update --dry-run leaves the releases as they were: no copy for rollback to
 		for (const v of ["9.8.1", "9.8.2"]) fs.rmSync(path.join(releases, v), { recursive: true, force: true });
 	}
 });
+
+test("update --latest --dry-run downloads and checks the release but installs nothing", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const releases = path.join(process.env.ORIVEL_PREFIX, "releases");
+	const link = path.join(process.env.ORIVEL_PREFIX, "current");
+	const release = (dir, version) => {
+		fs.mkdirSync(path.join(dir, "client", "dist"), { recursive: true });
+		fs.mkdirSync(path.join(dir, "bin"), { recursive: true });
+		fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "orivel-irc", version }));
+		fs.writeFileSync(path.join(dir, "package-lock.json"), "{}");
+		fs.writeFileSync(path.join(dir, "client", "dist", "index.html"), "");
+		fs.writeFileSync(path.join(dir, "bin", "orivel.js"), 'console.log(JSON.stringify({ ok: true }));\n');
+		return dir;
+	};
+	const cur = release(path.join(releases, running), running);
+	fs.mkdirSync(path.join(cur, "node_modules"));
+	fs.rmSync(link, { force: true });
+	fs.symlinkSync(cur, link);
+	const v = bump(running);
+	const src = fs.mkdtempSync(path.join(tmp, "zipsrc-"));
+	release(path.join(src, "orivel"), v);
+	const zipFile = path.join(tmp, `orivel-${v}.zip`);
+	execFileSync("python3", ["-I", "-m", "zipfile", "-c", zipFile, "orivel"], { cwd: src });
+	const keyFile = path.join(tmp, "latest.key");
+	const pub = up.generateKey(keyFile);
+	const sig = fs.readFileSync(up.signFile(zipFile, keyFile), "utf8");
+	const gh = github({ version: v, files: { [`orivel-${v}.zip`]: fs.readFileSync(zipFile), [`orivel-${v}.zip.sig`]: sig } });
+	const before = fs.readdirSync(releases).sort();
+	try {
+		let seen = null;
+		const r = await up.installLatest({ policy: policy({ publicKeys: [pub] }), fetchImpl: gh.fetchImpl, check: (dir) => {
+			seen = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version;
+			return "can be hot-applied";
+		} });
+		assert.equal(seen, v, "the check saw the downloaded release");
+		assert.deepEqual(r, { version: v, result: "can be hot-applied" });
+		assert.equal(fs.realpathSync(link), fs.realpathSync(cur), "still running the old release");
+		assert.deepEqual(fs.readdirSync(releases).sort(), before, "nothing left in releases");
+		// a bad signature is still refused before any check runs
+		const bad = github({ version: v, files: { [`orivel-${v}.zip`]: Buffer.concat([fs.readFileSync(zipFile), Buffer.from("x")]), [`orivel-${v}.zip.sig`]: sig } });
+		await assert.rejects(up.installLatest({ policy: policy({ publicKeys: [pub] }), fetchImpl: bad.fetchImpl, check: () => assert.fail("check ran") }), /BAD SIGNATURE/);
+		assert.deepEqual(fs.readdirSync(releases).sort(), before);
+	} finally {
+		fs.rmSync(link, { force: true });
+		fs.rmSync(cur, { recursive: true, force: true });
+	}
+});
