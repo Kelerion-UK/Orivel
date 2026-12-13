@@ -42,6 +42,7 @@ export const SETTINGS_INDEX = [
 	{ tab: "account", label: "Two-factor sign-in codes", more: "2fa totp authenticator security", account: true },
 	{ tab: "account", label: "Passkeys", more: "fingerprint face webauthn security", account: true },
 	{ tab: "account", label: "Signed-in devices", more: "sessions sign out logout", account: true },
+	{ tab: "account", label: "Your uploads", more: "files pastes delete uploaded", account: true },
 	{ tab: "profile", label: "Avatar URL", more: "picture photo upload" },
 	{ tab: "profile", label: "Display name", more: "pronouns status website name colour" },
 	{ tab: "menus", label: "Menu profile", more: "right-click actions operator commands" },

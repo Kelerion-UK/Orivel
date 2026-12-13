@@ -52,7 +52,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - drag networks, channels and DMs in the sidebar to rearrange them (or right-click → Move up / Move down); the order is saved to your account, and channels are joined in that order
   - link previews: images, video and audio (with seeking), file cards, click-to-play YouTube/Vimeo, and a lightbox
   - each user picks the largest file that loads automatically (bigger ones get a “Show image · 23 MB” button) and the preview size (small/medium/large)
-  - drag-and-drop or paste to upload
+  - drag-and-drop or paste to upload; Settings → Account lists your uploads, to delete any of them
   - mIRC formatting rendered, plus <kbd>Ctrl</kbd>+<kbd>B</kbd>/<kbd>I</kbd>/<kbd>U</kbd> shortcuts
   - joins and parts condensed into one line
   - pin and mute conversations; set a channel to notify for every message rather than just mentions

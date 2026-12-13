@@ -85,7 +85,7 @@ export function historyIsSecret(line) {
 /** How long a message must stay unread, while you're using Orivel elsewhere, before other devices get a silent push. */
 const quietDelay = () => Number((process.env.ORIVEL_QUIET_PUSH_MS || process.env.LUMEN_QUIET_PUSH_MS)) || 8000;
 
-const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal", "account", "save-message", "saved"]);
+const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "uploads", "upload-delete", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal", "account", "save-message", "saved"]);
 
 /** The old built-in default; treated as "not set" so the configured default applies. */
 const OLD_QUIT = "Lumen — a modern IRC client"; // the default quit text before the rename (and before config quitMessage)
@@ -590,6 +590,25 @@ export class UserSession {
 		return before - this.data.tokens.length;
 	}
 
+	/** Files this account uploaded (not avatars), newest last; the list is capped, the files aren't. */
+	uploadAdded(u) {
+		const list = (this.data.uploads ||= []);
+		list.push(u);
+		if (list.length > 1000) list.splice(0, list.length - 1000);
+		this.save();
+	}
+
+	/** This account's uploads that still exist (expired or deleted ones drop off), newest first. */
+	uploadList() {
+		const list = this.data.uploads || [];
+		const live = list.filter((u) => fs.existsSync(path.join(this.server.uploadsDir, u.id)));
+		if (live.length !== list.length) {
+			this.data.uploads = live;
+			this.save();
+		}
+		return live.map((u) => ({ ...u, path: `/uploads/${u.id}/${encodeURIComponent(u.name)}` })).reverse();
+	}
+
 	/** Window layouts (tiled, floating) for this user: config "layouts": true for everyone, or
 	 *  "registered" for account users and guests logged in to their NickServ account. */
 	layoutsAllowed() {
@@ -984,6 +1003,15 @@ export class UserSession {
 				return reply(await accountMessage(this, ws, m));
 			case "sessions":
 				return reply({ ok: true, list: this.sessionList(ws.tokenHash) });
+			case "uploads":
+				return reply({ ok: true, list: this.uploadList() });
+			case "upload-delete": {
+				// Only uploads this account made: the id must be in its own list
+				const ids = new Set(m.id === "all" ? (this.data.uploads || []).map((u) => u.id) : [String(m.id || "")]);
+				const mine = (this.data.uploads || []).filter((u) => ids.has(u.id));
+				for (const u of mine) this.server.deleteUpload(u.id);
+				return reply({ ok: true, removed: mine.length, list: this.uploadList() });
+			}
 			case "session-signout": {
 				const all = (this.data.tokens || []).map((t) => t.hash);
 				const hashes = m.id === "others" ? all.filter((h) => h !== ws.tokenHash) : all.filter((h) => h !== ws.tokenHash && h.slice(0, 16) === String(m.id || ""));
