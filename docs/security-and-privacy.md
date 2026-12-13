@@ -39,3 +39,4 @@ What Orivel protects, what it stores, and what it sends to whom. Back to the [RE
 | Uploads | `uploads/` | Until the uploader deletes them (Settings → Account → Your uploads), or for `uploads.maxAgeDays` if set. Anyone with an upload's link can open it (links are random and unguessable). Guests' uploads can only expire. |
 | The system log | journald | Guests joining and leaving, with nick and IP address, for abuse handling. Routine push activity (it names who you talk to) is only logged with `"debug": { "push": true }`. |
 | Passwords | `users/*.json` | scrypt hashes. IRC network passwords and SASL secrets are stored as given (Orivel needs them to connect) and never sent to the browser. |
+| In the browser | `localStorage` | The open conversation, settings, layout and theme, until you sign out. Signing out removes them and this browser's push subscription; device settings (such as text size) stay. |

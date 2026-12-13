@@ -4,6 +4,7 @@ import { t, setAppName, appName } from "./lib/i18n.js";
 import { reactive, computed, watch, ref } from "vue";
 import { fold, textColors, setTextBackground, bindNickPrefs } from "./lib/format.js";
 import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
+import { forgetAccount, dropPushSubscription } from "./lib/forget.js";
 import { usePasskey } from "./lib/passkey.js";
 import { parseIrcUrl } from "./lib/irc-url.js";
 import { notifyMessage } from "./lib/notify.js";
@@ -1145,6 +1146,8 @@ export async function logout() {
 	try {
 		sessionStorage.clear();
 	} catch {}
+	forgetAccount();
+	await dropPushSubscription();
 	location.reload();
 }
 
