@@ -280,3 +280,44 @@ test("stage: a signature from the official release key is accepted with no publi
 		up.RELEASE_KEYS.pop();
 	}
 });
+
+test("update --dry-run leaves the releases as they were: no copy for rollback to pick, an older copy untouched", async () => {
+	const releases = path.join(process.env.ORIVEL_PREFIX, "releases");
+	const link = path.join(process.env.ORIVEL_PREFIX, "current");
+	const release = (dir, version) => {
+		fs.mkdirSync(path.join(dir, "client", "dist"), { recursive: true });
+		fs.mkdirSync(path.join(dir, "bin"), { recursive: true });
+		fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "orivel-irc", version }));
+		fs.writeFileSync(path.join(dir, "package-lock.json"), "{}");
+		fs.writeFileSync(path.join(dir, "client", "dist", "index.html"), "");
+		fs.writeFileSync(path.join(dir, "bin", "orivel.js"), 'console.log(JSON.stringify({ ok: true }));\n'); // the pre-flight
+		return dir;
+	};
+	// Running 9.8.2 (dependencies reused from it, so no npm); 9.8.1 kept for rollback
+	const cur = release(path.join(releases, "9.8.2"), "9.8.2");
+	fs.mkdirSync(path.join(cur, "node_modules"));
+	release(path.join(releases, "9.8.1"), "9.8.1");
+	fs.writeFileSync(path.join(releases, "9.8.1", "marker"), "the copy rollback goes back to");
+	fs.symlinkSync(cur, link);
+	const before = fs.readdirSync(releases).sort();
+	try {
+		for (const v of ["9.8.2", "9.8.1", "9.8.3"]) {
+			let seen = null;
+			const r = await up.tryRelease(release(fs.mkdtempSync(path.join(tmp, "rel-")), v), (dir) => {
+				seen = dir;
+				assert.ok(fs.existsSync(path.join(dir, "bin", "orivel.js")), "the check sees the staged release");
+				return "can be hot-applied";
+			});
+			assert.deepEqual(r, { version: v, result: "can be hot-applied" });
+			assert.ok(path.basename(seen).startsWith("."), "staged under a name prune and rollback skip");
+			assert.deepEqual(fs.readdirSync(releases).sort(), before, `nothing left after a dry run of ${v}`);
+		}
+		assert.ok(fs.existsSync(path.join(releases, "9.8.1", "marker")), "the existing 9.8.1 wasn't replaced");
+		// A check that fails cleans up too
+		await assert.rejects(up.tryRelease(release(fs.mkdtempSync(path.join(tmp, "rel-")), "9.8.3"), () => { throw new Error("socket gone"); }), /socket gone/);
+		assert.deepEqual(fs.readdirSync(releases).sort(), before);
+	} finally {
+		fs.rmSync(link, { force: true });
+		for (const v of ["9.8.1", "9.8.2"]) fs.rmSync(path.join(releases, v), { recursive: true, force: true });
+	}
+});

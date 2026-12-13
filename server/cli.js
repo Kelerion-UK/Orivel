@@ -676,13 +676,14 @@ try {
 			}
 			const src = args[0];
 			if (!src) throw new Error("usage: sudo orivel update <release.zip | folder>   (or --inbox / --check)");
-			const staged = up.stage(src, { serviceUser });
-			console.log(`Staged ${staged.version} in ${staged.dir}`);
 			if (has("--dry-run")) {
-				const r = await request(home, { cmd: "hotload", dir: staged.dir, dryRun: true }, 30_000).catch((e) => ({ error: e.message }));
+				const { version, result: r } = await up.tryRelease(src, (dir) => request(home, { cmd: "hotload", dir, dryRun: true }, 30_000).catch((e) => ({ error: e.message })), { serviceUser });
+				console.log(`Checked ${version}; nothing was installed.`);
 				console.log(r?.error ? "Would need a restart: " + r.error : r?.needsRestart ? "Would need a restart: " + r.needsRestart : r ? "Can be hot-applied." : "Orivel isn't running.");
 				break;
 			}
+			const staged = up.stage(src, { serviceUser });
+			console.log(`Staged ${staged.version} in ${staged.dir}`);
 			const r = await up.activate(staged.dir, { home, restart: opt("--restart") });
 			console.log(r.note);
 			break;
