@@ -19,7 +19,7 @@ async function start(tokens, push) {
 	loadConfig(home);
 	const file = UserSession.create(path.join(home, "users"), "alice", hashPassword("pw"));
 	const data = JSON.parse(fs.readFileSync(file, "utf8"));
-	data.tokens = tokens.map((hash, i) => ({ hash, created: i + 1 }));
+	data.tokens = tokens.map((hash, i) => ({ hash, created: Date.now() - (tokens.length - i) * 1000 }));
 	data.push = push;
 	fs.writeFileSync(file, JSON.stringify(data));
 	const server = new OrivelServer({ ...loadConfig(home), port: 0, host: "127.0.0.1", securityCheck: false });
@@ -34,7 +34,7 @@ test("admin sign-out and password change remove the signed-out devices' push sub
 		assert.deepEqual(endpoints(s), ["laptop", "old", "phone"], "keeping sessions keeps their pushes");
 		server.setPassword("alice", hashPassword("pw3"));
 		assert.deepEqual(endpoints(s), ["old"], "subscriptions from before tokens were recorded stay");
-		s.data.tokens = [{ hash: "t3", created: 1 }];
+		s.data.tokens = [{ hash: "t3", created: Date.now() }];
 		s.data.push.push(sub("tablet", "t3"));
 		server.revokeSessions("alice");
 		assert.deepEqual(endpoints(s), ["old"]);

@@ -18,6 +18,7 @@ Data lives in `$ORIVEL_HOME` (default `~/.orivel`; `/var/lib/orivel` when instal
 | `uploads.enabled`, `uploads.maxSizeMB` | Let people upload files and avatars. |
 | `prefetch.enabled` | Link previews, fetched by Orivel itself, with protection against reaching your internal network. |
 | `prefetch.proxyImages` | Load avatars, preview images, video and audio through Orivel, so other sites never see your users' IP addresses. |
+| `signIn.maxIdleDays` | Sign a browser out after this many days without use (default `90`; `0` keeps sign-ins until someone signs them out). An open window counts as use. |
 | `history.maxAgeDays` | Delete stored messages older than this (`0` keeps them forever). |
 | `history.encrypt` | Encrypt stored messages: `"off"` (default), `"server"` or `"account"`. It has real downsides (no recovery, much slower search): read [Encrypted message history](advanced-configuration.md#encrypted-message-history) first. |
 | `logs.text` | Also write plain-text logs (default `true`); see [History and logs](history-and-logs.md#text-logs). |
