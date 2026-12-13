@@ -460,6 +460,7 @@ export class OrivelServer {
 			// config "sourceUrl" to your version's source and Settings → About links to it (unset: no link).
 			sourceUrl: /^https?:\/\//i.test(this.config.sourceUrl || "") ? this.config.sourceUrl : null,
 			uploads: !!this.config.uploads?.enabled,
+			uploadMaxMB: this.config.uploads?.maxSizeMB || 25, // the page checks a file against it before sending
 			avatarUploads: !!this.config.uploads?.enabled, // guests: see GuestSession.initPayload
 			voiceNotes: !!this.config.voiceNotes, // microphone button in the message box (needs uploads; HTTPS in the browser)
 			callsVideo: callsReady(this.config) && callsConfig(this.config).video, // video as well (config calls.video)
@@ -974,7 +975,16 @@ export class OrivelServer {
 		if (!this.config.uploads?.enabled) return json(res, 403, { error: "uploads disabled" });
 		const max = (this.config.uploads.maxSizeMB || 25) * 1024 * 1024;
 		const name = decodeURIComponent(String(req.headers["x-filename"] || "file")).replace(/[^\w.\-() ]+/g, "_").slice(-120) || "file";
-		const body = await readBody(req, max);
+		// Say so plainly: a dropped connection looks like "Failed to fetch" in the browser
+		const tooBig = () => json(res, 413, { error: `That file is larger than the ${this.config.uploads.maxSizeMB || 25} MB limit here` });
+		if (Number(req.headers["content-length"]) > max) return tooBig();
+		let body;
+		try {
+			body = await readBody(req, max);
+		} catch (e) {
+			if (e.message === "Body too large") return tooBig();
+			throw e;
+		}
 		const id = crypto.randomBytes(12).toString("base64url");
 		const dir = path.join(this.uploadsDir, id);
 		fs.mkdirSync(dir);

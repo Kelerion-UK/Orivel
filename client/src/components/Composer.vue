@@ -449,6 +449,11 @@ async function handleFiles(files, { post = false } = {}) {
 	if (props.buffer.type === "server") post = false; // nobody to send it to
 	const bufId = props.buffer.id;
 	for (const f of [...files]) {
+		const maxMB = state.server.uploadMaxMB;
+		if (maxMB && f.size > maxMB * 1024 * 1024) {
+			toast(t("{name} is {size} MB; the limit here is {max} MB", { name: f.name, size: Math.ceil(f.size / 1048576), max: maxMB }), "error");
+			continue;
+		}
 		uploading.value++;
 		try {
 			const { url } = await uploadFile(f);

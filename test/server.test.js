@@ -65,6 +65,12 @@ test("HTTP login + websocket init", async () => {
 		r = await fetch(base + up.path);
 		assert.equal(await r.text(), "hi");
 		assert.equal(r.headers.get("content-security-policy").includes("sandbox"), true);
+		assert.equal(init.server.uploadMaxMB, server.config.uploads.maxSizeMB || 25);
+		// Too big: a plain message the page can show, not a dropped connection
+		server.config.uploads.maxSizeMB = 1;
+		r = await fetch(base + "/api/upload", { method: "POST", headers: { cookie, "x-filename": "big.mp4" }, body: Buffer.alloc(2 * 1024 * 1024) });
+		assert.equal(r.status, 413);
+		assert.match((await r.json()).error, /1 MB limit/);
 		ws.close();
 	} finally {
 		await server.close();
