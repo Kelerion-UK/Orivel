@@ -14,7 +14,7 @@ import { secondFactor, passkeyChallenge, passkeyLogin } from "./account.js";
 import { getPreview, imageSize } from "./preview.js";
 import { startControl, stopControl } from "./control.js";
 import { TlsManager } from "./tls.js";
-import { TextLogWriter } from "./textlog.js";
+import { TextLogWriter, folderBase } from "./textlog.js";
 import { rateOk, safeFetch, deviceLabel, setFetchName } from "./util.js";
 import { HOT_ABI } from "./abi.js";
 import { readUpdateStatus, compareVersions } from "./updater.js";
@@ -548,7 +548,7 @@ export class OrivelServer {
 		if (c.metadata && !partial) out.metadata = Object.fromEntries(Object.entries(c.metadata).filter(([k]) => /^[a-z0-9_./-]+$/.test(k)).map(([k, v]) => [k, str(v, 1024)]));
 		if (c.clientCert && c.clientCert.cert && c.clientCert.key) out.clientCert = { cert: String(c.clientCert.cert), key: String(c.clientCert.key) };
 		if (c.clientCert === null) out.clientCert = null;
-		if (c.logFolder !== undefined && String(c.logFolder).trim()) out.logFolder = str(c.logFolder, 120);
+		if (c.logFolder !== undefined && String(c.logFolder).trim()) out.logFolder = folderBase(c.logFolder);
 		return out;
 	}
 

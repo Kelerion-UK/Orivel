@@ -52,7 +52,7 @@ export function exportLogs(o) {
 			assignFolder(net, nets);
 			foldersChanged = true;
 		}
-		const outDir = o.intoLogs ? path.join(o.out, cleanName(o.user), c.logFolder) : path.join(o.out, c.logFolder);
+		const outDir = o.intoLogs ? path.join(o.out, cleanName(o.user), cleanName(c.logFolder)) : path.join(o.out, cleanName(c.logFolder));
 		const bufs = db.prepare("SELECT DISTINCT buf FROM messages WHERE uid = ? AND net = ?").all(o.user, c.id).map((r) => r.buf);
 		let netFiles = 0;
 		for (const buf of bufs.sort()) {
