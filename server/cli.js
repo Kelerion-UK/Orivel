@@ -3,7 +3,7 @@
 // immediately; if the service isn't running they edit the data directory directly.
 import fs from "node:fs";
 import path from "node:path";
-import { OrivelServer, loadConfig, homeDir } from "./index.js";
+import { OrivelServer, loadConfig, homeDir, purgeUserFiles, userNetworkIds } from "./index.js";
 import { hashPassword } from "./auth.js";
 import { UserSession } from "./session.js";
 import { MessageStore } from "./storage.js";
@@ -290,16 +290,21 @@ try {
 			const purge = has("--purge");
 			const file = path.join(usersDir(), name + ".json");
 			if (!fs.existsSync(file)) throw new Error(`No such user ${name}`);
-			if (!(await confirm(`Delete user ${name}${purge ? " and all of their logs" : ""}?`))) {
+			if (!(await confirm(`Delete user ${name}${purge ? ", their history, text logs and avatars (files they uploaded stay)" : ""}?`))) {
 				console.log("Aborted.");
 				break;
 			}
 			const r = await request(home, { cmd: "user-del", name, purge });
 			if (!r) {
+				const netIds = userNetworkIds(file);
 				fs.rmSync(file);
-				if (purge) new MessageStore(path.join(home, "messages.sqlite")).deleteUser(name);
+				fs.rmSync(file.replace(/\.json$/, ".history"), { force: true });
+				if (purge) {
+					new MessageStore(path.join(home, "messages.sqlite")).deleteUser(name);
+					purgeUserFiles(home, loadConfig(home), name, netIds);
+				}
 			}
-			console.log(`User ${name} removed${purge ? " (logs purged)" : " (logs kept — use --purge to delete them)"} ${r ? "" : offlineNote}`.trim());
+			console.log(`User ${name} removed${purge ? " (history, text logs and avatars purged; uploaded files are kept)" : " (history and text logs kept — use --purge to delete them)"} ${r ? "" : offlineNote}`.trim());
 			break;
 		}
 

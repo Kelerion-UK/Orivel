@@ -14,7 +14,7 @@ import { secondFactor, passkeyChallenge, passkeyLogin } from "./account.js";
 import { getPreview, imageSize } from "./preview.js";
 import { startControl, stopControl } from "./control.js";
 import { TlsManager } from "./tls.js";
-import { TextLogWriter, folderBase } from "./textlog.js";
+import { TextLogWriter, folderBase, cleanName } from "./textlog.js";
 import { rateOk, safeFetch, deviceLabel, setFetchName } from "./util.js";
 import { HOT_ABI } from "./abi.js";
 import { readUpdateStatus, compareVersions } from "./updater.js";
@@ -75,6 +75,38 @@ export function loadConfig(home = homeDir()) {
 
 /** Width of the small pictures on web page link cards (shown at 64–84px, so sharp on 2x screens too). */
 const CARD_THUMB = 320;
+
+function avatarId(key, identity) {
+	return "av-" + crypto.createHmac("sha256", key).update(identity).digest("base64url").slice(0, 22);
+}
+
+export function userNetworkIds(file) {
+	try {
+		return (JSON.parse(fs.readFileSync(file, "utf8")).networks || []).map((n) => n.id).filter(Boolean);
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * `orivel del --purge`, besides the history rows: the user's text logs and their networks' avatars (also with
+ * Orivel stopped). Uploads aren't recorded against anyone, so they stay. Two names can share a text-log folder
+ * (".x" and "_x" both write to "_x"); then it's left alone.
+ */
+export function purgeUserFiles(home, config, name, netIds = []) {
+	const folder = cleanName(name);
+	let others = [];
+	try {
+		others = fs.readdirSync(path.join(home, "users")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).filter((u) => u !== name && cleanName(u) === folder);
+	} catch {}
+	if (!others.length) fs.rmSync(path.join(path.resolve(home, config.logs?.dir || "logs"), folder), { recursive: true, force: true });
+	let key = null;
+	try {
+		key = fs.readFileSync(path.join(home, "avatar.key"));
+	} catch {}
+	if (key) for (const id of netIds) fs.rmSync(path.join(home, "uploads", avatarId(key, `user\0${name}\0${id}`)), { recursive: true, force: true });
+	return { logsKept: others };
+}
 
 export class OrivelServer {
 	constructor(config) {
@@ -302,6 +334,7 @@ export class OrivelServer {
 		const file = this.userFile(name);
 		const s = this.sessions.get(name);
 		if (!file || (!s && !fs.existsSync(file))) throw new Error(`No such user ${name}`);
+		const netIds = s ? [...s.networks.keys()] : userNetworkIds(file);
 		if (s) {
 			s.ready = false; // prevent saving after delete
 			for (const n of s.networks.values()) n.disconnect("Account removed");
@@ -310,8 +343,12 @@ export class OrivelServer {
 		}
 		fs.rmSync(file, { force: true });
 		fs.rmSync(file.replace(/\.json$/, ".history"), { force: true });
-		if (purge) this.store.deleteUser(name);
-		console.log(`[admin] user ${name} removed${purge ? " (logs purged)" : ""}`);
+		if (purge) {
+			this.store.deleteUser(name);
+			this.textlog?.closeAll();
+			purgeUserFiles(this.home, this.config, name, netIds);
+		}
+		console.log(`[admin] user ${name} removed${purge ? " (history, text logs and avatars purged)" : ""}`);
 	}
 
 	/** The admin's way back in for someone locked out: removes sign-in codes and passkeys. */
@@ -1016,7 +1053,7 @@ export class OrivelServer {
 				fs.writeFileSync(keyFile, this.avatarKey, { mode: 0o600 });
 			}
 		}
-		return "av-" + crypto.createHmac("sha256", this.avatarKey).update(identity).digest("base64url").slice(0, 22);
+		return avatarId(this.avatarKey, identity);
 	}
 
 	/** Where a guest's notify list is kept: per registered account, never under the public uploads folder. */
