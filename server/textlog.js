@@ -19,9 +19,9 @@ export function cleanName(name) {
 	return (
 		String(name)
 			.replace(/[\/\\\0\x01-\x1f]/g, "_")
-			.replace(/^\.+/, "_")
+			.slice(0, 120)
 			.trim()
-			.slice(0, 120) || "_"
+			.replace(/^\.+/, "_") || "_"
 	);
 }
 
@@ -94,7 +94,7 @@ export class TextLogWriter {
 	}
 
 	dirFor(username, folder) {
-		return path.join(this.root, cleanName(username), folder);
+		return path.join(this.root, cleanName(username), cleanName(folder));
 	}
 
 	/**
