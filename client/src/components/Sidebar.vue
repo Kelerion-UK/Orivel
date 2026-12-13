@@ -1,8 +1,47 @@
 <script setup>
 import { t as tr, tn } from "../lib/i18n.js";
 import { ref, computed, watch, nextTick } from "vue";
-import { state, sidebarTree, setActive, openModal, send, getUser, activeNetwork, markRead, moveNetwork, setNetworkOrder, moveBuffer, setGroupOrder, groupPosition, openUserMenu, brandName, logout, layoutMode, openBeside } from "../store.js";
+import { state, savePrefs, clampSidebar, applySidebarWidth, SIDEBAR_MIN, SIDEBAR_MAX, sidebarTree, setActive, openModal, send, getUser, activeNetwork, markRead, moveNetwork, setNetworkOrder, moveBuffer, setGroupOrder, groupPosition, openUserMenu, brandName, logout, layoutMode, openBeside } from "../store.js";
 import Icon from "./Icon.vue";
+
+// ---- the left panel's width: drag its right edge (per device; double-click or Home resets) ----
+const side = ref(null);
+function setWidth(w) {
+	state.prefs.sidebarWidth = clampSidebar(w);
+	applySidebarWidth();
+	savePrefs();
+}
+function startResize(e) {
+	if (e.button !== 0) return;
+	e.preventDefault();
+	const left = side.value.getBoundingClientRect().left;
+	const el = e.currentTarget;
+	el.setPointerCapture(e.pointerId);
+	document.body.classList.add("resizing");
+	let w = 0;
+	const move = (ev) => {
+		w = clampSidebar(ev.clientX - left);
+		document.documentElement.style.setProperty("--sidebar-w", w + "px"); // live; saved once, on release
+	};
+	const up = () => {
+		el.removeEventListener("pointermove", move);
+		el.removeEventListener("pointerup", up);
+		el.removeEventListener("pointercancel", up);
+		document.body.classList.remove("resizing");
+		if (w) setWidth(w);
+	};
+	el.addEventListener("pointermove", move);
+	el.addEventListener("pointerup", up);
+	el.addEventListener("pointercancel", up);
+}
+function resizeKey(e) {
+	const now = Math.round(side.value.getBoundingClientRect().width);
+	if (e.key === "ArrowLeft") setWidth(now - 16);
+	else if (e.key === "ArrowRight") setWidth(now + 16);
+	else if (e.key === "Home") setWidth(0);
+	else return;
+	e.preventDefault();
+}
 import Avatar from "./Avatar.vue";
 import ChatMenuItems from "./ChatMenuItems.vue";
 import { chatActions } from "../lib/chatMenu.js";
@@ -243,7 +282,7 @@ function chanLabel(b) {
 </script>
 
 <template>
-	<aside class="sidebar" :class="{ open: state.ui.sidebarOpen }">
+	<aside class="sidebar" :class="{ open: state.ui.sidebarOpen }" ref="side">
 		<div class="sidebar-head">
 			<div class="sidebar-brand"><img src="/icon.svg" alt="" /> {{ brandName() }}</div>
 			<div style="margin-left: auto" class="row">
@@ -406,5 +445,6 @@ function chanLabel(b) {
 				</template>
 			</div>
 		</Teleport>
+		<div class="sidebar-resize" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="tr('Resize the left panel')" :title="tr('Drag to resize. Double-click to reset.')" :aria-valuemin="SIDEBAR_MIN" :aria-valuemax="SIDEBAR_MAX" :aria-valuenow="Math.round(side?.getBoundingClientRect().width || 0)" @pointerdown="startResize" @dblclick="setWidth(0)" @keydown="resizeKey"></div>
 	</aside>
 </template>

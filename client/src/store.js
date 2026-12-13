@@ -1,4 +1,5 @@
 import { onCallSignal } from "./lib/calls.js";
+import { clampSidebar, SIDEBAR_MIN, SIDEBAR_MAX } from "./lib/sidebar-width.js";
 import { t, setAppName, appName } from "./lib/i18n.js";
 import { reactive, computed, watch, ref } from "vue";
 import { fold, textColors, setTextBackground, bindNickPrefs } from "./lib/format.js";
@@ -52,6 +53,7 @@ export const DEFAULT_PREFS = {
 	showMemberList: true,
 	notifyDesktop: true,
 	notifySound: true,
+	sidebarWidth: 0, // the left panel's width in px (drag its edge); 0 = the default. Per device: see DEVICE_PREFS
 	notifyPopup: false, // a small card bottom right for 3 s (who, where, why). Per device: see DEVICE_PREFS
 	notifyDMs: true,
 	// right-click menus
@@ -64,11 +66,18 @@ export const DEFAULT_PREFS = {
 // Per-device preferences: kept in this browser only, never synced to the account. A phone and a
 // desktop want different things: word suggestions help with a touch keyboard, a real keyboard
 // doesn't need them. Defaults depend on the device until it's set there.
-const DEVICE_PREFS = ["predictive", "notifyDesktop", "notifySound", "notifyPopup", "layoutMode", "uiScale"]; // per device: notifications are about this phone/computer
+const DEVICE_PREFS = ["predictive", "notifyDesktop", "notifySound", "notifyPopup", "sidebarWidth", "layoutMode", "uiScale"]; // per device: notifications are about this phone/computer
 /** A touch-only device (phone, tablet): nothing that can hover, a finger to point with. */
 export function isTouchDevice() {
 	return typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
 }
+export { clampSidebar, SIDEBAR_MIN, SIDEBAR_MAX };
+export function applySidebarWidth() {
+	const w = clampSidebar(state.prefs.sidebarWidth);
+	if (w) document.documentElement.style.setProperty("--sidebar-w", w + "px");
+	else document.documentElement.style.removeProperty("--sidebar-w");
+}
+
 export function clampScale(v) {
 	const n = Number(v);
 	return Number.isFinite(n) && n > 0 ? Math.min(1.2, Math.max(0.75, Math.round(n * 20) / 20)) : 1;
@@ -85,6 +94,7 @@ function loadDevicePrefs() {
 		notifyDesktop: typeof saved.notifyDesktop === "boolean" ? saved.notifyDesktop : true,
 		// Sound on one device and not another (e.g. the desktop but not the phone). Covers its pushes too.
 		notifySound: typeof saved.notifySound === "boolean" ? saved.notifySound : true,
+		sidebarWidth: clampSidebar(saved.sidebarWidth),
 		notifyPopup: typeof saved.notifyPopup === "boolean" ? saved.notifyPopup : false,
 		// One conversation at a time, tiled panes or floating windows (when the server allows it)
 		layoutMode: ["single", "tiled", "floating"].includes(saved.layoutMode) ? saved.layoutMode : "single",
@@ -1031,6 +1041,7 @@ export function applyCurrentTheme() {
 	applyTheme(t, { allowCustomCSS: state.server.allowCustomCSS !== false });
 	document.documentElement.dataset.layout = state.prefs.layout;
 	document.documentElement.style.setProperty("--ui-scale", String(clampScale(state.prefs.uiScale)));
+	applySidebarWidth();
 	document.documentElement.dataset.avatar = state.prefs.avatarShape;
 	document.documentElement.dataset.pulse = state.prefs.pulseUnread === false ? "off" : "on";
 	document.documentElement.dataset.counts = state.prefs.subtleCounts ? "subtle" : "badge";
