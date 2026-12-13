@@ -670,16 +670,21 @@ try {
 				if (r.note) console.log(r.note);
 				break;
 			}
+			const hotCheck = (dir) => request(home, { cmd: "hotload", dir, dryRun: true }, 30_000).catch((e) => ({ error: e.message }));
+			const report = ({ version, result: r }) => {
+				console.log(`Checked ${version}; nothing was installed.`);
+				console.log(r?.error ? "Would need a restart: " + r.error : r?.needsRestart ? "Would need a restart: " + r.needsRestart : r ? "Can be hot-applied." : "Orivel isn't running.");
+			};
 			if (has("--latest")) {
-				console.log((await up.installLatest({ home, serviceUser })).note);
+				const r = await up.installLatest({ home, serviceUser, check: has("--dry-run") ? hotCheck : undefined });
+				if (r.note) console.log(r.note);
+				else report(r);
 				break;
 			}
 			const src = args[0];
 			if (!src) throw new Error("usage: sudo orivel update <release.zip | folder>   (or --inbox / --check)");
 			if (has("--dry-run")) {
-				const { version, result: r } = await up.tryRelease(src, (dir) => request(home, { cmd: "hotload", dir, dryRun: true }, 30_000).catch((e) => ({ error: e.message })), { serviceUser });
-				console.log(`Checked ${version}; nothing was installed.`);
-				console.log(r?.error ? "Would need a restart: " + r.error : r?.needsRestart ? "Would need a restart: " + r.needsRestart : r ? "Can be hot-applied." : "Orivel isn't running.");
+				report(await up.tryRelease(src, hotCheck, { serviceUser }));
 				break;
 			}
 			const staged = up.stage(src, { serviceUser });
@@ -795,11 +800,11 @@ Service:
 
 Updates (no IRC disconnects when the update can be hot-applied):
   sudo orivel update <release.zip>  Verify, install and activate a release in place
-      --dry-run                      Install it but only report whether it can be hot-applied
+      --dry-run                      Only check: verify it and report whether it can be hot-applied; installs nothing
       --restart now|HH:MM|never      If it can't be hot-applied (e.g. new Node.js ABI)
   sudo orivel update --inbox        Install zips dropped in /opt/orivel/inbox (runs automatically)
   sudo orivel update --check        Check for a new release now (GitHub, or your own signed feedUrl)
-  sudo orivel update --latest       Install the newest (signed) GitHub release now
+  sudo orivel update --latest       Install the newest (signed) GitHub release now (--dry-run: only check it)
   sudo orivel history compact       With Orivel stopped: remove leftover unencrypted copies (history.encrypt)
   sudo orivel update-check on|off   Look for new releases and say so (journal, status, admins' web app)
   sudo orivel auto-update on [every] | off

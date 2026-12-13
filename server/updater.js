@@ -533,7 +533,9 @@ async function download(url, file, { fetchImpl = fetch, maxBytes = 200 * 1024 * 
 /** Download the latest release and install it. `requireSig`: only a signature from a trusted key will do
  *  (automatic updates, and `--latest` unless allowUnsigned); otherwise a signature is checked when there is one and
  *  the published SHA-256 when there isn't. */
-async function installRelease(rel, { home, serviceUser, policy, requireSig, fetchImpl }) {
+// With `check`, the release is downloaded, verified and staged out of the way, check(dir) runs, and it's
+// removed again: `update --latest --dry-run`.
+async function installRelease(rel, { home, serviceUser, policy, requireSig, fetchImpl, check }) {
 	if (!rel.zip) throw new Error(`release ${rel.version} has no orivel-${rel.version}.zip`);
 	const keys = trustedKeys(policy);
 	if (requireSig && !rel.sig) throw new Error(`release ${rel.version} isn't signed, so it isn't installed (automatic updates and \`update --latest\` need a signature from a trusted key: publicKeys in ${POLICY_FILE}; "allowUnsigned": true lets \`update --latest\` install it after checking the published SHA-256)`);
@@ -549,7 +551,9 @@ async function installRelease(rel, { home, serviceUser, policy, requireSig, fetc
 			const got = crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
 			if (want !== got) throw new Error(`orivel-${rel.version}.zip doesn't match its published SHA-256 — not installing`);
 		}
-		const s = stage(zip, { policy: { ...policy, publicKeys: keys }, signatureRequired: requireSig, serviceUser, expectVersion: rel.version });
+		const opts = { policy: { ...policy, publicKeys: keys }, signatureRequired: requireSig, serviceUser, expectVersion: rel.version };
+		if (check) return tryRelease(zip, check, opts);
+		const s = stage(zip, opts);
 		return { version: s.version, ...(await activate(s.dir, { home, policy })) };
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
@@ -588,11 +592,11 @@ export async function checkGithub({ home, serviceUser, policy = loadPolicy(), ti
 }
 
 /** `sudo orivel update --latest`: install the newest GitHub release now (the admin's own choice). */
-export async function installLatest({ home, serviceUser, policy = loadPolicy(), fetchImpl = fetch } = {}) {
+export async function installLatest({ home, serviceUser, policy = loadPolicy(), fetchImpl = fetch, check } = {}) {
 	const rel = await latestRelease(policy.releaseRepo, { fetchImpl });
 	const running = runningVersion();
 	if (compareVersions(rel.version, running) <= 0) return { note: `Already up to date (${running}; latest release ${rel.version})` };
-	return installRelease(rel, { home, serviceUser, policy, requireSig: !policy.allowUnsigned || policy.requireSignature, fetchImpl });
+	return installRelease(rel, { home, serviceUser, policy, requireSig: !policy.allowUnsigned || policy.requireSignature, fetchImpl, check });
 }
 
 /** The check timer runs every checkEvery (a drop-in, so it also replaces the daily time older units had). */
