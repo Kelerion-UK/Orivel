@@ -41,13 +41,13 @@ async function changeNick(reply) {
 		ircd.send(":mock.server 353 PH = #c :PH other");
 		ircd.send(":mock.server 366 PH #c :End");
 		await wait(100);
-		handleCommand(net, net.buffers.get("*server*"), "/nick PaleHorse");
-		const sent = await ircd.waitFor((m) => m.command === "NICK" && m.params[0] === "PaleHorse");
+		handleCommand(net, net.buffers.get("*server*"), "/nick Horse");
+		const sent = await ircd.waitFor((m) => m.command === "NICK" && m.params[0] === "Horse");
 		for (const line of reply(sent.tags.label)) ircd.send(line);
 		await wait(150);
 		const chan = net.getBuffer("#c");
 		// echo-message: the next line comes back from the new nick and must count as ours
-		ircd.send(":PaleHorse!u@h PRIVMSG #c :hello");
+		ircd.send(":Horse!u@h PRIVMSG #c :hello");
 		await wait(100);
 		return { s, net, chan };
 	} finally {
@@ -57,25 +57,25 @@ async function changeNick(reply) {
 }
 
 for (const [name, reply] of [
-	["a single labeled NICK", (L) => [`@label=${L} :PaleHorse!u@h NICK :PaleHorse`]],
+	["a single labeled NICK", (L) => [`@label=${L} :Horse!u@h NICK :Horse`]],
 	[
 		"a labeled-response batch",
 		(L) => [
 			`@label=${L} :mock.server BATCH +b1 labeled-response`,
-			"@batch=b1 :PaleHorse!u@h NICK :PaleHorse",
-			"@batch=b1 :mock.server MODE PaleHorse -r",
+			"@batch=b1 :Horse!u@h NICK :Horse",
+			"@batch=b1 :mock.server MODE Horse -r",
 			":mock.server BATCH -b1",
 		],
 	],
 ]) {
 	test(`own nick change that InspIRCd 3 sends from the new nick (${name})`, async () => {
 		const { s, net, chan } = await changeNick(reply);
-		assert.equal(net.nick, "PaleHorse");
+		assert.equal(net.nick, "Horse");
 		const nick = s.events.find((e) => e.t === "nick");
-		assert.deepEqual([nick.from, nick.to], ["PH", "PaleHorse"]);
+		assert.deepEqual([nick.from, nick.to], ["PH", "Horse"]);
 		const shown = s.events.filter((e) => e.t === "msg" && e.msg.type === "nick").map((e) => e.msg);
-		assert.ok(shown.some((m) => m.nick === "PH" && m.text === "PaleHorse" && m.self), "the change is shown in the channel");
-		assert.ok(chan.members.has("palehorse") && !chan.members.has("ph"));
+		assert.ok(shown.some((m) => m.nick === "PH" && m.text === "Horse" && m.self), "the change is shown in the channel");
+		assert.ok(chan.members.has("horse") && !chan.members.has("ph"));
 		const hello = s.events.find((e) => e.t === "msg" && e.msg.text === "hello").msg;
 		assert.equal(hello.self, true);
 	});
