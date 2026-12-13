@@ -189,6 +189,9 @@ function scrollToBottom() {
 let lastTop = 0;
 async function onScroll() {
 	const el = scroller.value;
+	// The window changed size and the browser moved the scroll position to fit: not you scrolling
+	if (viewH && el.clientHeight !== viewH) return keepBottom();
+	gapBelow = el.scrollHeight - el.scrollTop - el.clientHeight;
 	if (atBottom()) stick.value = true;
 	else if (el.scrollTop < lastTop - 4) stick.value = false;
 	lastTop = el.scrollTop;
@@ -236,6 +239,17 @@ function jumpToLatest() {
 
 // keep bottom when previews/images load
 let ro;
+let roView;
+let viewH = 0;
+let gapBelow = 0; // how far above the newest line you're reading
+function keepBottom() {
+	const el = scroller.value;
+	if (!el || el.clientHeight === viewH) return;
+	viewH = el.clientHeight;
+	if (stick.value) scrollToBottom();
+	else el.scrollTop = el.scrollHeight - el.clientHeight - gapBelow;
+	lastTop = el.scrollTop;
+}
 onMounted(async () => {
 	// setActive() records where you'd read up to when you switch here, then marks the window read at
 	// once; taking lastRead again now would be that new time, and the "New messages" line never showed.
@@ -250,14 +264,26 @@ onMounted(async () => {
 	else scrollToBottom();
 	stick.value = atBottom();
 	if (stick.value) scheduleMarkRead(props.buffer.id);
-	ro = new ResizeObserver(() => stick.value && scrollToBottom());
+	ro = new ResizeObserver(() => {
+		const el = scroller.value;
+		if (stick.value) scrollToBottom();
+		else if (el) gapBelow = el.scrollHeight - el.scrollTop - el.clientHeight; // new lines arrived below while you read
+	});
 	if (scroller.value?.firstElementChild) ro.observe(scroller.value.firstElementChild);
+	// The window itself changed height (a phone's keyboard opening or closing, a pane resized): keep its bottom edge
+	// where it was, so the newest lines, or the ones you were reading, don't end up behind the composer
+	viewH = scroller.value?.clientHeight || 0;
+	if (scroller.value) {
+		roView = new ResizeObserver(keepBottom);
+		roView.observe(scroller.value);
+	}
 	// If the screen isn't full, pull more history
 	if (scroller.value && scroller.value.scrollHeight <= scroller.value.clientHeight) onScroll();
 	window.addEventListener("focus", onFocus);
 });
 onBeforeUnmount(() => {
 	ro?.disconnect();
+	roView?.disconnect();
 	window.removeEventListener("focus", onFocus);
 });
 function onFocus() {

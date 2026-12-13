@@ -20,6 +20,20 @@ const ac = ref(null); // { items, index, start, end }
 const fix = ref(null);
 let sendAsTyped = null;
 const showEmoji = ref(false);
+// Like the other menus: a tap or click anywhere else, or Esc, closes the picker
+const emojiWrap = ref(null);
+function emojiOutside(e) {
+	if (e.type === "keydown" ? e.key === "Escape" : !emojiWrap.value?.contains(e.target)) showEmoji.value = false;
+}
+watch(showEmoji, (open) => {
+	const fn = open ? "addEventListener" : "removeEventListener";
+	document[fn]("pointerdown", emojiOutside, true);
+	document[fn]("keydown", emojiOutside, true);
+});
+onBeforeUnmount(() => {
+	document.removeEventListener("pointerdown", emojiOutside, true);
+	document.removeEventListener("keydown", emojiOutside, true);
+});
 const uploading = ref(0);
 
 // per-buffer drafts (synced between your devices) and input history
@@ -723,7 +737,7 @@ onMounted(() => {
 					@blur="onBlur"
 				></textarea>
 				</div>
-				<div style="position: relative">
+				<div ref="emojiWrap" style="position: relative">
 					<button class="icon-btn" :title="$t('Emoji')" @click="showEmoji = !showEmoji"><Icon name="smile" /></button>
 					<EmojiPicker v-if="showEmoji" style="position: absolute; bottom: 42px; right: 0" @pick="insertEmoji" />
 				</div>
