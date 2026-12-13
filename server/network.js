@@ -8,6 +8,7 @@ import { globToRegExp, sameNetworkHost } from "./util.js";
 import { makeCasefold } from "./irc/parser.js";
 import nodeNet from "node:net";
 import { channelMessage } from "./addons.js";
+import { operTimeText } from "./oper-time.js";
 
 const HISTORY_LIMIT = 200;
 const IRCCLOUD_IDENT = /^~?[us]id(\d+)$/;
@@ -1791,8 +1792,9 @@ export class Network {
 		const version = this.ctcpVersion();
 		if (verb === "VERSION") version && reply(version);
 		else if (verb === "PING") reply(String(arg || "").slice(0, 64));
-		// UTC: the server's own clock and time zone say nothing about the person, and shouldn't be given away
-		else if (verb === "TIME") reply(new Date().toUTCString());
+		// UTC: the server's own clock and time zone say nothing about the person, and shouldn't be given away.
+		// Only an IRC operator who asks gets this window's local time (server/oper-time.js).
+		else if (verb === "TIME") operTimeText({ net: this, nick }).then((t) => reply(t || new Date().toUTCString()), () => reply(new Date().toUTCString()));
 		// ORIVEL only when this network sends Orivel's over-IRC delete signals (off by default)
 		else if (verb === "CLIENTINFO") reply(`ACTION CLIENTINFO${this.config.orivelSignals === true ? " ORIVEL" : ""} PING TIME${version ? " VERSION" : ""}`);
 	}

@@ -21,9 +21,10 @@ test("CTCP replies are flood-limited (a burst from many people can't get us disc
 	assert.equal(sent.length, 4, "unknown CTCPs get nothing (and don't use up the allowance)");
 });
 
-test("CTCP TIME is UTC (the server's time zone isn't given away); PING echoes at most 64 characters", () => {
+test("CTCP TIME is UTC (the server's time zone isn't given away); PING echoes at most 64 characters", async () => {
 	const { net, sent } = fakeNet();
 	net.replyCtcp("bob", "TIME", "");
+	await new Promise((r) => setImmediate(r)); // an add-on may answer a moment later
 	assert.match(sent[0][2], /^\x01TIME .+ GMT\x01$/);
 	net.replyCtcp("bob", "PING", "x".repeat(500));
 	assert.equal(sent[1][2], `\x01PING ${"x".repeat(64)}\x01`);

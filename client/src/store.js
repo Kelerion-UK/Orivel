@@ -173,7 +173,7 @@ export function connectSocket() {
 	ws.onopen = () => {
 		state.socket = "online";
 		reconnectDelay = 1000;
-		send({ t: "visibility", hidden: document.hidden, focused: document.hasFocus() });
+		send({ t: "visibility", hidden: document.hidden, focused: document.hasFocus(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "" });
 	};
 	ws.onmessage = (ev) => {
 		let m;

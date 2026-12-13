@@ -965,6 +965,7 @@ export class UserSession {
 			}
 			case "visibility":
 				ws.hidden = !!m.hidden;
+				if (typeof m.tz === "string" && m.tz.length < 64) this.browserTz = m.tz; // the window's time zone (add-ons may use it)
 				ws.seenAt = Date.now();
 				if (typeof m.focused === "boolean") ws.focused = m.focused; // older clients don't say: treated as in use
 				return;
