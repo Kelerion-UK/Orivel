@@ -1010,6 +1010,7 @@ export class Network {
 			tempId: m.tempId || undefined,
 			statusmsg: m.statusmsg || undefined,
 		};
+		if (this.removed) return null; // the network was removed: nothing more is stored, logged or shown
 		if (history && msg.time <= this.clearedAt(b.key)) return null; // replay of something you cleared
 		if (b.type === "query" && (b.fresh || b.request)) this.screenRequest(b, msg); // before it's stored
 		const isNew = this.store.insert(this.uid, this.id, b.key, msg);
