@@ -317,7 +317,7 @@ export function themeToCSS(theme, { allowCustomCSS = true } = {}) {
 	let wallpaper = "none";
 	if (typeof t.wallpaper === "string" && t.wallpaper.trim()) {
 		const w = t.wallpaper.trim();
-		if (/^https?:\/\//.test(w)) wallpaper = `url("${w.replace(/[\x00-\x1f\x7f]/g, "").replace(/["'\\<>(){};\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"))}")`;
+		if (/^https?:\/\//.test(w)) wallpaper = wallpaperUrl(w.replace(/[\x00-\x1f\x7f]/g, ""));
 		else if (/^((repeating-)?(linear|radial|conic)-gradient\(.*\)\s*,?\s*)+$/.test(w) && safeGradient(w)) wallpaper = w;
 	}
 	vars.push(`--wallpaper: ${wallpaper};`);
@@ -325,6 +325,20 @@ export function themeToCSS(theme, { allowCustomCSS = true } = {}) {
 	let css = `:root{${vars.join("")}color-scheme:${t.dark ? "dark" : "light"};}`;
 	if (allowCustomCSS && t.customCSS) css += "\n" + sanitizeCSS(t.customCSS);
 	return css;
+}
+
+const cssEscape = (s) => s.replace(/["'\\<>(){};\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"));
+
+// A remote wallpaper goes through Orivel's image proxy, like custom CSS's url()s are stripped: otherwise
+// whoever shared the theme sees every viewer's IP each time a page loads. /img needs a session, so the
+// sign-in page simply shows no wallpaper.
+function wallpaperUrl(w) {
+	const origin = typeof location !== "undefined" ? location.origin : null;
+	try {
+		return `url("${cssEscape(origin && w.startsWith(origin + "/") ? w : "/img?url=" + encodeURIComponent(w))}")`;
+	} catch {
+		return "none"; // a lone surrogate makes encodeURIComponent throw
+	}
 }
 
 /** Custom CSS can't load remote resources (avoids tracking pixels in shared themes). */
