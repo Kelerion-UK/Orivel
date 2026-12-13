@@ -1187,7 +1187,7 @@ export class UserSession {
 					buf: buf?.key,
 					limit: 200,
 				});
-				reply({ t: "search", results: this.decorateResults(results) });
+				reply({ t: "search", results: this.decorateResults(this.ownRows(results)) });
 				return;
 			}
 			case "channel-info": {
@@ -1199,7 +1199,7 @@ export class UserSession {
 				return reply({ ok: true, lists, flags: (net.conn?.isupport.get("CHANMODES") || ",k,l,imnst").split(",")[3] || "", topicMax: Number(net.conn?.isupport.get("TOPICLEN")) || 390 });
 			}
 			case "links":
-				return reply({ t: "links", results: this.decorateResults(await this.store.withLinks(this.username, { net: m.netId, buf: buf?.key })) });
+				return reply({ t: "links", results: this.decorateResults(this.ownRows(await this.store.withLinks(this.username, { net: m.netId, buf: buf?.key }))) });
 			case "history-from":
 				if (!net || !buf) return reply({ t: "history-from", results: [] });
 				return reply({ t: "history-from", results: this.decorateResults(this.store.from(this.username, net.id, buf.key, Number(m.time) || 0)) });
@@ -1209,7 +1209,7 @@ export class UserSession {
 			case "saved":
 				return reply({ t: "saved", results: this.decorateResults(this.savedMessages()) });
 			case "mentions":
-				reply({ t: "mentions", results: this.decorateResults(await this.store.mentions(this.username, 200)) });
+				reply({ t: "mentions", results: this.decorateResults(this.ownRows(await this.store.mentions(this.username, 200))) });
 				return;
 			case "context": {
 				// messages around a given message (for jumping to search results)
@@ -1250,6 +1250,12 @@ export class UserSession {
 			this.save();
 		}
 		return [...kept].reverse();
+	}
+
+	/** Rows from the history store that belong to this account's networks. History is keyed by username, so
+	 *  rows can outlive their networks: an account deleted without --purge, then a new one with the same name. */
+	ownRows(rows) {
+		return rows.filter((r) => this.networks.has(r.net));
 	}
 
 	decorateResults(results) {
