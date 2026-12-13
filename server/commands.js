@@ -174,6 +174,7 @@ export function handleCommand(net, buf, input, opts = {}) {
 				return true;
 			}
 			net.endReclaim(); // you chose a nick: stop trying for the old one
+			net.chosenNick = { nick: args[0], at: Date.now() };
 			raw("NICK", [args[0]]);
 			return true;
 		case "topic":
