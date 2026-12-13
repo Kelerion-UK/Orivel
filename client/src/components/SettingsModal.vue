@@ -7,7 +7,7 @@ import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import { searchSettings } from "../lib/settingsIndex.js";
 import IgnoreList from "./IgnoreList.vue";
 import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, setCallAllowed, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale, openModal } from "../store.js";
-import { requestNotificationPermission, playPing } from "../lib/notify.js";
+import { requestNotificationPermission, playPing, showTestPopup } from "../lib/notify.js";
 import { pushSupport, currentSubscription, enablePush, disablePush, testPush, forgetDevice, setPushSound } from "../lib/push.js";
 import { normalizeTheme } from "../lib/themes.js";
 import Icon from "./Icon.vue";
@@ -374,6 +374,9 @@ const pushOn = computed(() => !!push.endpoint && (state.pushDevices || []).some(
 if (push.support.ok) currentSubscription().then((sub) => (push.endpoint = sub?.endpoint || null));
 const otherDevices = computed(() => (state.pushDevices || []).filter((d) => d.endpoint !== push.endpoint));
 const notificationsOn = computed(() => notifPerm.value === "granted" && p.notifyDesktop && (!push.support.ok || pushOn.value));
+function popupTest() {
+	showTestPopup();
+}
 async function notificationsToggle(on) {
 	push.busy = true;
 	try {
@@ -750,6 +753,7 @@ async function forgetFolder() {
 							<input type="checkbox" class="switch" :checked="notificationsOn" :disabled="push.busy || notifPerm === 'unsupported'" @change="notificationsToggle($event.target.checked)" />
 						</div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Sound on this device") }}</b><span>{{ $t("Just this phone or computer, including its push notifications. Turn it off here and leave it on elsewhere.") }}</span></div><button class="btn sm ghost" @click="playPing">{{ $t("Test") }}</button><input type="checkbox" class="switch" :checked="p.notifySound" @change="setSound($event.target.checked)" /></div>
+						<div class="setting-row"><div class="s-text"><b>{{ $t("Pop-up in the corner") }}</b><span>{{ $t("A small card at the bottom right for 3 seconds: who it's from and why (mention, direct message). Click it to open the conversation. Just this device.") }}</span></div><button class="btn sm ghost" @click="popupTest">{{ $t("Test") }}</button><input type="checkbox" class="switch" :checked="p.notifyPopup" @change="set('notifyPopup', $event.target.checked)" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Notify for every direct message") }}</b></div><input type="checkbox" class="switch" :checked="p.notifyDMs" @change="set('notifyDMs', $event.target.checked)" /></div>
 						<div class="setting-row">
 							<div class="s-text"><b>{{ $t("Quiet hours") }}</b><span>{{ $t("No sounds, pop-ups or push notifications between these times. Messages still arrive.") }}</span></div>

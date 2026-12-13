@@ -31,16 +31,41 @@ export async function requestNotificationPermission() {
 	return Notification.permission;
 }
 
+// Why this message got your attention (shown on the pop-up card)
+export function popupReason(buf, msg) {
+	if (msg.highlight) return "Mentioned you";
+	if (buf.type === "query") return msg.type === "notice" ? "Notice" : "Direct message";
+	return "Watching this conversation";
+}
+
+export const POPUP_MS = 3000;
+let popupSeq = 0;
+function showPopup(buf, msg, title, body, avatar) {
+	const id = ++popupSeq;
+	const list = state.ui.popups;
+	list.push({ id, bufId: buf.id, title, reason: popupReason(buf, msg), text: body, avatar });
+	while (list.length > 4) list.shift(); // a flood never covers the screen
+	setTimeout(() => {
+		const i = list.findIndex((p) => p.id === id);
+		if (i !== -1) list.splice(i, 1);
+	}, POPUP_MS);
+}
+
+export function showTestPopup() {
+	showPopup({ id: "", type: "channel" }, { highlight: true }, "Orivel", "This is how a notification looks", null);
+}
+
 export function notifyMessage(buf, msg) {
 	if (!state || buf.muted || buf.request) return;
 	const isDM = buf.type === "query" && msg.type !== "notice";
 	if (!msg.highlight && !(isDM && state.prefs.notifyDMs) && !(buf.notifyAll && msg.type !== "notice")) return;
 	if (isQuiet(state.settings.quietHours, new Date(), null)) return; // by this device's clock
 	if (state.prefs.notifySound) playPing();
-	if (!state.prefs.notifyDesktop || !("Notification" in window) || Notification.permission !== "granted") return;
 	const title = isDM ? `${msg.nick}` : buf.type === "server" ? state.networks[buf.netId]?.name || msg.nick || "Server" : `${msg.nick} in ${buf.name}`;
 	const body = stripFormatting(msg.text).slice(0, 200);
 	const user = state.users[buf.netId]?.[String(msg.nick).toLowerCase()];
+	if (state.prefs.notifyPopup) showPopup(buf, msg, title, body, user?.avatar);
+	if (!state.prefs.notifyDesktop || !("Notification" in window) || Notification.permission !== "granted") return;
 	try {
 		const n = new Notification(title, {
 			body,

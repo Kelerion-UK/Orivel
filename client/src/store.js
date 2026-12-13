@@ -52,6 +52,7 @@ export const DEFAULT_PREFS = {
 	showMemberList: true,
 	notifyDesktop: true,
 	notifySound: true,
+	notifyPopup: false, // a small card bottom right for 3 s (who, where, why). Per device: see DEVICE_PREFS
 	notifyDMs: true,
 	// right-click menus
 	menuProfile: "auto", // auto | regular | chanop | ircop | custom
@@ -63,7 +64,7 @@ export const DEFAULT_PREFS = {
 // Per-device preferences: kept in this browser only, never synced to the account. A phone and a
 // desktop want different things: word suggestions help with a touch keyboard, a real keyboard
 // doesn't need them. Defaults depend on the device until it's set there.
-const DEVICE_PREFS = ["predictive", "notifyDesktop", "notifySound", "layoutMode", "uiScale"]; // per device: notifications are about this phone/computer
+const DEVICE_PREFS = ["predictive", "notifyDesktop", "notifySound", "notifyPopup", "layoutMode", "uiScale"]; // per device: notifications are about this phone/computer
 /** A touch-only device (phone, tablet): nothing that can hover, a finger to point with. */
 export function isTouchDevice() {
 	return typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -84,6 +85,7 @@ function loadDevicePrefs() {
 		notifyDesktop: typeof saved.notifyDesktop === "boolean" ? saved.notifyDesktop : true,
 		// Sound on one device and not another (e.g. the desktop but not the phone). Covers its pushes too.
 		notifySound: typeof saved.notifySound === "boolean" ? saved.notifySound : true,
+		notifyPopup: typeof saved.notifyPopup === "boolean" ? saved.notifyPopup : false,
 		// One conversation at a time, tiled panes or floating windows (when the server allows it)
 		layoutMode: ["single", "tiled", "floating"].includes(saved.layoutMode) ? saved.layoutMode : "single",
 		// Size of the whole interface on this device (text, spacing, avatars): 75%–120%
@@ -138,6 +140,7 @@ export const state = reactive({
 		lightboxIndex: -1,
 		lightboxNick: "", // who posted the image on show ("" if no message did, e.g. a topic link)
 		toast: null,
+		popups: [], // notification cards on show: {id, bufId, title, reason, text, avatar}
 		updateAvailable: null, // server version, when newer than this page's code
 	},
 	unreadMarker: {}, // bufId -> time of lastRead when the buffer was opened
