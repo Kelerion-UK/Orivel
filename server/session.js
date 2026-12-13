@@ -619,6 +619,20 @@ export class UserSession {
 		tl.write(this.username, folder, bufKey, msg);
 	}
 
+	/**
+	 * "Remove <network> and delete its logs?": its text-log folder goes with its history, also while text logs are
+	 * off (encrypted history leaves the old ones). Kept if another of this account's networks logs there, or if
+	 * the account's name isn't its own log folder name (".x" and "_x" both write to "_x").
+	 */
+	removeLogFolder(net) {
+		const folder = net.config.logFolder;
+		if (!folder || cleanName(this.username) !== this.username) return;
+		if ([...this.networks.values()].some((n) => n !== net && n.config.logFolder === folder)) return;
+		this.server.textlog?.closeAll();
+		const root = path.resolve(this.server.home, this.server.config.logs?.dir || "logs");
+		fs.rmSync(path.join(root, this.username, cleanName(folder)), { recursive: true, force: true });
+	}
+
 	/** Change a network's log folder, moving the existing folder so there's still exactly one. */
 	setLogFolder(net, wanted) {
 		const name = cleanName(String(wanted).replace(/\s+/g, "-"));
@@ -1088,9 +1102,11 @@ export class UserSession {
 			}
 			case "network-remove":
 				if (!net) return;
+				net.removed = true; // what still arrives (the "Disconnected." when the socket closes) isn't stored or logged
 				net.disconnect();
 				this.networks.delete(net.id);
 				this.store.deleteNetwork(this.username, net.id);
+				this.removeLogFolder(net);
 				this.save();
 				this.broadcast({ t: "network-remove", netId: net.id });
 				return;
