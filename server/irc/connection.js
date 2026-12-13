@@ -376,6 +376,7 @@ export class IrcConnection extends EventEmitter {
 		if (tags && !this.has("message-tags")) {
 			tags = Object.fromEntries(Object.entries(tags).filter(([k]) => k === "label" && this.has("labeled-response")));
 		}
+		if (this.registered && /^nick$/i.test(command) && params[0]) this.askedNick = params[0];
 		const line = serialize(command, params, tags);
 		this.socket.write(line + "\r\n");
 		this.emit("raw-out", line);
@@ -538,7 +539,17 @@ export class IrcConnection extends EventEmitter {
 				}
 				return false;
 			case "NICK":
-				if (msg.nick && this.casefold(msg.nick) === this.casefold(this.nick)) this.nick = p[0];
+				// InspIRCd 3 holds back the reply to a labeled command and fills in its source only when
+				// sending it, after the rename: our own /nick comes back as ":new!u@h NICK new"
+				// (users.cpp ChangeNick, m_ircv3_labeledresponse.cpp). It's ours, from the nick we had.
+				if (msg.nick && msg.nick === p[0] && this.askedNick && this.casefold(p[0]) === this.casefold(this.askedNick) && this.casefold(msg.nick) !== this.casefold(this.nick)) {
+					msg.prefix = this.nick + (msg.prefix || "").slice(msg.nick.length);
+					msg.nick = this.nick;
+				}
+				if (msg.nick && this.casefold(msg.nick) === this.casefold(this.nick)) {
+					this.nick = p[0];
+					this.askedNick = null;
+				}
 				return false;
 			case "ERROR":
 				// A refusal (ban, WEBIRC/CGI:IRC denied, throttle, connection limit) won't go away in 2s,
