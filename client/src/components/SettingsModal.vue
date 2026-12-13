@@ -12,6 +12,7 @@ import { pushSupport, currentSubscription, enablePush, disablePush, testPush, fo
 import { normalizeTheme } from "../lib/themes.js";
 import Icon from "./Icon.vue";
 import SignedInDevices from "./SignedInDevices.vue";
+import MyUploads from "./MyUploads.vue";
 import AccountSecurity from "./AccountSecurity.vue";
 import Avatar from "./Avatar.vue";
 import ThemeEditor from "./ThemeEditor.vue";
@@ -888,6 +889,7 @@ async function forgetFolder() {
 					<template v-else-if="tab === 'account'">
 						<AccountSecurity />
 						<SignedInDevices />
+						<MyUploads />
 					</template>
 
 					<!-- ABOUT -->

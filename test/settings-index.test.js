@@ -8,7 +8,7 @@ const src = (f) => fs.readFileSync(path.join(import.meta.dirname, "../client/src
 const shown = (label, text) => text.includes(`$t("${label}")`) || text.includes(`$t('${label.replace(/'/g, "\\'")}')`) || text.includes(`label: /* i18n */ "${label}"`);
 
 test("everything the settings search offers is really on screen under that name", () => {
-	const settings = ["SettingsModal", "HighlightRules", "HideRules", "IgnoreList", "AccountSecurity", "SignedInDevices", "ThemeEditor"].map((n) => src(`components/${n}.vue`)).join("\n");
+	const settings = ["SettingsModal", "HighlightRules", "HideRules", "IgnoreList", "AccountSecurity", "SignedInDevices", "MyUploads", "ThemeEditor"].map((n) => src(`components/${n}.vue`)).join("\n");
 	const network = src("components/NetworkForm.vue");
 	const menus = src("lib/chatMenu.js") + src("components/Message.vue");
 	for (const e of SETTINGS_INDEX) assert.ok(shown(e.label, e.network ? network : e.menu ? menus : settings), `"${e.label}" isn't there any more`);

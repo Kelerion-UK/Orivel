@@ -76,6 +76,9 @@ export function loadConfig(home = homeDir()) {
 /** Width of the small pictures on web page link cards (shown at 64–84px, so sharp on 2x screens too). */
 const CARD_THUMB = 320;
 
+/** A file upload's folder (12 random bytes, base64url). Avatars live in "av-…" folders and never match. */
+export const UPLOAD_ID = /^[A-Za-z0-9_-]{16}$/;
+
 function avatarId(key, identity) {
 	return "av-" + crypto.createHmac("sha256", key).update(identity).digest("base64url").slice(0, 22);
 }
@@ -497,6 +500,7 @@ export class OrivelServer {
 			// config "sourceUrl" to your version's source and Settings → About links to it (unset: no link).
 			sourceUrl: /^https?:\/\//i.test(this.config.sourceUrl || "") ? this.config.sourceUrl : null,
 			uploads: !!this.config.uploads?.enabled,
+			uploadsMaxAgeDays: Number(this.config.uploads?.maxAgeDays) > 0 ? Number(this.config.uploads.maxAgeDays) : 0,
 			uploadMaxMB: this.config.uploads?.maxSizeMB || 25, // the page checks a file against it before sending
 			avatarUploads: !!this.config.uploads?.enabled, // guests: see GuestSession.initPayload
 			voiceNotes: !!this.config.voiceNotes, // microphone button in the message box (needs uploads; HTTPS in the browser)
@@ -1026,6 +1030,7 @@ export class OrivelServer {
 		const dir = path.join(this.uploadsDir, id);
 		fs.mkdirSync(dir);
 		fs.writeFileSync(path.join(dir, name), body);
+		if (!auth.guest) auth.session.uploadAdded({ id, name, size: body.length, time: Date.now() });
 		const rel = `/uploads/${id}/${encodeURIComponent(name)}`;
 		const base = this.publicBase() || `${req.socket.encrypted ? "https" : "http"}://${req.headers.host}`;
 		json(res, 200, { url: base + rel, path: rel, size: body.length });
@@ -1084,6 +1089,34 @@ export class OrivelServer {
 		}
 	}
 
+	/** Delete one file upload. Only ever an upload folder, never an avatar or anything else. */
+	deleteUpload(id) {
+		if (!UPLOAD_ID.test(String(id))) return false;
+		const dir = path.join(this.uploadsDir, id);
+		if (!fs.existsSync(dir)) return false;
+		fs.rmSync(dir, { recursive: true, force: true });
+		return true;
+	}
+
+	/** uploads.maxAgeDays: file uploads older than that go (avatars stay). */
+	pruneUploads() {
+		const days = Number(this.config.uploads?.maxAgeDays);
+		if (!Number.isFinite(days) || days <= 0) return 0;
+		const cutoff = Date.now() - days * 86400_000;
+		let n = 0;
+		try {
+			for (const id of fs.readdirSync(this.uploadsDir)) {
+				if (!UPLOAD_ID.test(id)) continue;
+				const dir = path.join(this.uploadsDir, id);
+				if (fs.statSync(dir).mtimeMs < cutoff && this.deleteUpload(id)) n++;
+			}
+		} catch (e) {
+			console.error(`[uploads] expiring old uploads: ${e.message}`);
+		}
+		if (n) console.log(`[uploads] removed ${n} upload${n === 1 ? "" : "s"} older than ${days} days`);
+		return n;
+	}
+
 	/** The avatar stored for this connection's identity, as a URL, or null. */
 	storedAvatar(net) {
 		const id = this.avatarDir(net);
@@ -1134,7 +1167,8 @@ export class OrivelServer {
 		res.setHeader("Content-Type", INLINE_SAFE.test(type) ? type : "application/octet-stream");
 		res.setHeader("Content-Disposition", `${INLINE_SAFE.test(type) ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(parts[1])}`);
 		res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; sandbox");
-		res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+		// Not a year and immutable: a deleted or expired upload should stop being served from caches soon
+		res.setHeader("Cache-Control", "public, max-age=86400");
 		res.setHeader("Access-Control-Allow-Origin", "*");
 		res.setHeader("Accept-Ranges", "bytes");
 		const size = fs.statSync(file).size;
@@ -1408,6 +1442,8 @@ export class OrivelServer {
 		// Encrypted history: convert what's stored now, and later anything imported unencrypted meanwhile
 		this.historyConvertSoon();
 		setInterval(() => this.historyCrypto?.mode && this.historyCrypto.mode !== "off" && this.historyConvertSoon(this.historyConvertedTo || 0), 10 * 60_000).unref();
+		this.pruneUploads();
+		setInterval(() => this.pruneUploads(), 6 * 3600_000).unref();
 		return this.http.address();
 	}
 

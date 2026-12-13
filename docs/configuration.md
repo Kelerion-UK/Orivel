@@ -15,7 +15,8 @@ Data lives in `$ORIVEL_HOME` (default `~/.orivel`; `/var/lib/orivel` when instal
 | `name` | Your installation's name, used wherever people would otherwise see "Orivel": the page title, the installed app, the interface text, and the defaults for the quit message, IRC real name and CTCP VERSION. Default `"Orivel"`. |
 | `title` | The name shown top-left and in the browser tab, if it should differ from `name`. |
 | `admins` | Accounts told about new Orivel releases in the web app, such as `["yourname"]` (see [Updates](#updates)). Default `[]`. |
-| `uploads.enabled`, `uploads.maxSizeMB` | Let people upload files and avatars. |
+| `uploads.enabled`, `uploads.maxSizeMB` | Let people upload files and avatars. People can see and delete their own uploads in Settings → Account. |
+| `uploads.maxAgeDays` | Delete uploaded files older than this (default `0`, kept until their uploader deletes them). Avatars are never removed. |
 | `prefetch.enabled` | Link previews, fetched by Orivel itself, with protection against reaching your internal network. |
 | `prefetch.proxyImages` | Load avatars, preview images, video and audio through Orivel, so other sites never see your users' IP addresses. |
 | `history.maxAgeDays` | Delete stored messages older than this (`0` keeps them forever). |
