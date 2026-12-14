@@ -265,6 +265,9 @@ function flag(buf, f) {
 function closeBuf(buf) {
 	send({ t: "close", netId: buf.netId, bufId: buf.id });
 }
+function leaveAsk(buf) {
+	if (confirm(tr("Leave {channel}?", { channel: buf.name }))) closeBuf(buf);
+}
 function rejoin(buf) {
 	const server = Object.values(state.buffers).find((b) => b.netId === buf.netId && b.type === "server");
 	send({ t: "send", netId: buf.netId, bufId: server.id, text: "/join " + buf.name });
@@ -361,8 +364,8 @@ function chanLabel(b) {
 							<span v-if="b.unread && b.muted && state.active !== b.id" class="count muted-count" :title="countTitle(b) + $t(' (muted)')">{{ b.unread > 999 ? "999+" : b.unread }}</span>
 							<Icon v-if="b.muted" name="bell-off" :size="13" class="faint mute-icon" />
 							<span v-if="b.unread && !b.muted && state.active !== b.id" class="count" :class="{ hl: !b.request && (b.highlights || b.type === 'query') }" :title="countTitle(b)">{{ b.unread > 999 ? "999+" : b.unread }}</span>
-							<!-- DMs: close in one click (history is kept). Channels only for guests: for everyone else, leaving is a right-click away, not one stray click. -->
-							<button v-if="b.type === 'query' || (state.guest && b.type !== 'server')" class="buf-x" :title="b.type === 'channel' ? $t('Leave ') + b.name : $t('Close this conversation (its history is kept)')" @click.stop="closeBuf(b)"><Icon name="x" :size="13" /></button>
+							<!-- DMs close in one click (history is kept). Channels ask first, so one stray click doesn't part. -->
+							<button v-if="b.type !== 'server'" class="buf-x" :title="b.type === 'channel' ? $t('Leave ') + b.name : $t('Close this conversation (its history is kept)')" @click.stop="b.type === 'channel' ? leaveAsk(b) : closeBuf(b)"><Icon name="x" :size="13" /></button>
 						</div>
 					</template>
 					<!-- Notify list (/notify, or right-click someone → Add to notify list): who's online right now. -->
