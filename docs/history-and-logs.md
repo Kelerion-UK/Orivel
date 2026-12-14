@@ -80,3 +80,8 @@ sudo systemctl stop orivel && sudo orivel merge-logs irc.example.net Example-Net
 ```
 
 Conversations in both are combined in time order (each line once); the rest are moved. `--dry-run` shows what would happen.
+
+## Download your data
+
+Settings → Account → **Download your data** gives you a zip of everything your account has on this server, laid out to browse: `index.html` and `README.txt` at the top, then one folder per network with `Channels`, `Direct messages` and `Server messages`, each conversation a plain text file (one line per message, times in UTC). `Files/Your uploads` holds the files you uploaded, and `Files/From chats` the files hosted here that appear in your conversations (an image someone sent you, say) while this server still has them. Passwords, sign-in tokens, push subscriptions and network passwords are never included. Messages kept under your own history key can only be read while your account is unlocked. One export runs at a time per account; guests don't have it. The archive can't exceed 4 GB (for more, an admin can use `orivel export`).
+

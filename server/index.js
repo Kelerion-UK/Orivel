@@ -751,6 +751,7 @@ export class OrivelServer {
 				return json(res, auth ? 200 : 401, auth ? { user: auth.session.username, title: this.config.title || null, name: this.appName() } : { error: "unauthorized", title: this.config.title || null, name: this.appName() });
 			}
 			if (p === "/api/upload" && req.method === "POST") return await this.apiUpload(req, res);
+			if (p === "/api/export-data" && req.method === "GET") return await this.apiExportData(req, res);
 			if (p === "/api/transcribe" && req.method === "POST") return await this.apiTranscribe(req, res);
 			if (p === "/api/avatar" && req.method === "POST") return await this.apiAvatar(req, res, url);
 			if (p === "/api/preview") return await this.apiPreview(req, res, url);
@@ -1031,6 +1032,39 @@ export class OrivelServer {
 			json(res, 200, { text: await this.transcriber.transcribe(body, auth.session.username) });
 		} catch (e) {
 			json(res, e.status || 500, { error: e.message });
+		}
+	}
+
+	/** GET /api/export-data: the signed-in account's chats and files as one zip (see userzip.js). */
+	async apiExportData(req, res) {
+		const auth = this.sessionFromRequest(req);
+		if (!auth || auth.guest || req.headers["sec-fetch-site"] === "cross-site") return json(res, 401, { error: "unauthorized" });
+		const user = auth.session.username;
+		this.exporting ||= new Set();
+		if (this.exporting.has(user)) return json(res, 429, { error: "An export is already running for this account" });
+		this.exporting.add(user);
+		let closed = false;
+		res.on("close", () => (closed = true));
+		try {
+			const { exportUserZip } = await import("./userzip.js");
+			const day = new Date().toISOString().slice(0, 10);
+			res.writeHead(200, {
+				"Content-Type": "application/zip",
+				"Content-Disposition": `attachment; filename="${this.appName().replace(/[^\w.-]+/g, "-")}-data-${user.replace(/[^\w.-]+/g, "_")}-${day}.zip"`,
+				"Cache-Control": "no-store",
+			});
+			const write = (b) => {
+				if (closed) throw new Error("download cancelled");
+				return res.write(b) ? undefined : new Promise((r) => res.once("drain", r));
+			};
+			const r = await exportUserZip({ session: auth.session, store: this.store, uploadsDir: this.uploadsDir, appName: this.appName(), write });
+			res.end();
+			console.log(`[export] ${user}: ${r.messages} messages in ${r.chats} conversations, ${r.files} files`);
+		} catch (e) {
+			console.error(`[export] ${user}: ${e.message}`);
+			res.destroy(); // the zip is incomplete: end the connection so the browser shows a failed download
+		} finally {
+			this.exporting.delete(user);
 		}
 	}
 

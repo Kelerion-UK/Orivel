@@ -13,6 +13,7 @@ import { normalizeTheme } from "../lib/themes.js";
 import Icon from "./Icon.vue";
 import SignedInDevices from "./SignedInDevices.vue";
 import MyUploads from "./MyUploads.vue";
+import DownloadData from "./DownloadData.vue";
 import AccountSecurity from "./AccountSecurity.vue";
 import Avatar from "./Avatar.vue";
 import ThemeEditor from "./ThemeEditor.vue";
@@ -890,6 +891,7 @@ async function forgetFolder() {
 						<AccountSecurity />
 						<SignedInDevices />
 						<MyUploads />
+						<DownloadData v-if="!state.guest" />
 					</template>
 
 					<!-- ABOUT -->
