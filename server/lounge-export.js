@@ -1,7 +1,7 @@
 // Export a The Lounge user's history and uploaded files as one zip, straight from The Lounge's own files,
 // without Orivel and without The Lounge running (same layout as `orivel import-thelounge` reads):
 //   <thelounge>/users/<user>.json, <thelounge>/logs/<user>/<net>-<id>/*.log, <thelounge>/logs/<user>.sqlite3,
-//   <thelounge>/uploads/<2 hex>/<16 hex>/<file>  (only files that this user's messages link to)
+//   <thelounge>/uploads/<2 hex>/<16 hex>  (only files that this user's messages link to)
 // The zip's layout is described in userzip.js.
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +10,8 @@ import { writeUserZip, linkScanner, fileOf } from "./userzip.js";
 import { fromSqliteRow, loungeFolderName, pagedRows, pagingPlan, readTextLog, withRetry } from "./importers/thelounge.js";
 import { globToRegExp } from "./util.js";
 
-// Link /uploads/<16 hex>/<name>, stored as uploads/<first 2 hex>/<16 hex>/<name> (checked against a real install)
+// Link /uploads/<16 hex>/<name>; the file is stored as uploads/<first 2 hex>/<16 hex> with no name (checked against a real
+// install), so the name shown comes from the link. Older layouts keep a folder: uploads/<2>/<id>/<name>.
 const UPLOAD_LINK = /\/uploads\/([0-9a-f]{16})\/([^\s"'<>)\]]+)/gi;
 
 /** Merge two chronological message streams, dropping lines that are in both. */
@@ -161,10 +162,11 @@ export function loungeSource(o) {
 						name = decodeURIComponent(name);
 					} catch {}
 					const id = m[1].toLowerCase();
-					const rel = `${id.slice(0, 2)}/${id}/${name}`;
+					const rel = `${id.slice(0, 2)}/${id}`;
 					const full = path.resolve(root, rel);
 					if (full !== root && !full.startsWith(root + path.sep)) return null; // never outside the uploads folder
-					return fileOf(rel, path.basename(name), full);
+					const shown = path.basename(name);
+					return fileOf(rel, shown, full) || (shown ? fileOf(rel, shown, path.resolve(full, shown)) : null);
 				})
 			: undefined,
 	};

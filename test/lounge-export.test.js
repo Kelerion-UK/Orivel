@@ -33,8 +33,8 @@ test("export of a The Lounge user: text logs + sqlite + linked uploads, one zip"
 	db.prepare("INSERT INTO messages VALUES (?,?,?,?,?)").run(uuid, "bob", Date.UTC(2026, 11, 2, 9), "message", JSON.stringify({ from: { nick: "bob" }, text: "a private word" }));
 	db.prepare("INSERT INTO messages VALUES (?,?,?,?,?)").run(uuid, "#room", Date.UTC(2026, 11, 1, 10, 5), "message", JSON.stringify({ from: { nick: "alice" }, text: "hi" }));
 	db.close();
-	fs.mkdirSync(path.join(home, "uploads", "ab", "ab0123456789abcd"), { recursive: true });
-	fs.writeFileSync(path.join(home, "uploads", "ab", "ab0123456789abcd", "pic.png"), "PNGDATA");
+	fs.mkdirSync(path.join(home, "uploads", "ab"), { recursive: true });
+	fs.writeFileSync(path.join(home, "uploads", "ab", "ab0123456789abcd"), "PNGDATA"); // stored without a name
 	fs.writeFileSync(path.join(home, "outside.txt"), "no");
 	const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lz-")), "alice.zip");
 	const r = await exportLoungeZip({ logsDir: logs, sqliteFile: path.join(home, "logs", "alice.sqlite3"), configFile: path.join(home, "users", "alice.json"), uploadsDir: path.join(home, "uploads"), out, who: "alice" });
