@@ -87,3 +87,15 @@ test("GET /api/export-data: a signed-in account gets its zip; others are refused
 		await server.close?.();
 	}
 });
+
+test("ZIP64 structures are valid (forced on a small archive)", async () => {
+	const out = [];
+	const z = new ZipWriter(async (b) => out.push(b), { forceZip64: true });
+	await z.add("x/a.txt", ["alpha"]);
+	await z.add("b.txt", [Buffer.alloc(50000, "b")]);
+	await z.finish();
+	const f = path.join(tmp(), "z64.zip");
+	fs.writeFileSync(f, Buffer.concat(out));
+	const r = spawnSync("python3", ["-I", "-c", "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip());print(z.read('x/a.txt').decode(), len(z.read('b.txt')))", f], { encoding: "utf8" });
+	assert.equal(r.stdout.trim(), "None\nalpha 50000", r.stderr);
+});

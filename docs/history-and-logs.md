@@ -83,5 +83,15 @@ Conversations in both are combined in time order (each line once); the rest are 
 
 ## Download your data
 
-Settings → Account → **Download your data** gives you a zip of everything your account has on this server, laid out to browse: `index.html` and `README.txt` at the top, then one folder per network with `Channels`, `Direct messages` and `Server messages`, each conversation a plain text file (one line per message, times in UTC). `Files/Your uploads` holds the files you uploaded, and `Files/From chats` the files hosted here that appear in your conversations (an image someone sent you, say) while this server still has them. Passwords, sign-in tokens, push subscriptions and network passwords are never included. Messages kept under your own history key can only be read while your account is unlocked. One export runs at a time per account; guests don't have it. The archive can't exceed 4 GB (for more, an admin can use `orivel export`).
+Settings → Account → **Download your data** gives you a zip of everything your account has on this server, laid out to browse: `index.html` and `README.txt` at the top, then one folder per network with `Channels`, `Direct messages` and `Server messages`, each conversation a plain text file (one line per message, times in UTC). `Files/Your uploads` holds the files you uploaded, and `Files/From chats` the files hosted here that appear in your conversations (an image someone sent you, say) while this server still has them. Passwords, sign-in tokens, push subscriptions and network passwords are never included. Messages kept under your own history key can only be read while your account is unlocked. One export runs at a time per account; guests don't have it. Archives and files over 4 GB work too (ZIP64), though some old unzip tools can't open those.
+
+### From The Lounge, without it running
+
+`orivel export-thelounge <logs dir> --out file.zip` writes the same kind of zip for a The Lounge user, straight from The Lounge's own files, so it doesn't need to be running:
+
+```
+sudo orivel export-thelounge /etc/thelounge/logs/alice --out alice.zip
+```
+
+It reads the text logs and the SQLite log (a line in both appears once), and includes the uploaded files that the user's messages link to, taken from `<thelounge home>/uploads` (or `--uploads <dir>`). `--skip` and `--only` work as in `import-thelounge`, and `--tz +01:00` fixes the time of very old text logs. The zip is written with owner-only permissions (to you, if you used sudo).
 

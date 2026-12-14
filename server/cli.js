@@ -12,7 +12,7 @@ import { SERVICE } from "./updater.js";
 
 
 // Flags that take a value: --name value or --name=value (repeatable ones collect into arrays)
-const VALUE_FLAGS = new Set(["--at", "--key", "--restart", "--message", "--older-than", "--user", "--lounge-user", "--recent-days", "--tz", "--map", "--sqlite", "--config", "--skip", "--only", "--out", "--network", "--since", "--until", "--format"]);
+const VALUE_FLAGS = new Set(["--at", "--key", "--restart", "--message", "--older-than", "--user", "--lounge-user", "--recent-days", "--tz", "--map", "--sqlite", "--config", "--uploads", "--skip", "--only", "--out", "--network", "--since", "--until", "--format"]);
 const argv = process.argv.slice(2);
 const flags = new Set();
 const opts = {};
@@ -33,6 +33,7 @@ const opt = (k) => opts[k]?.at(-1);
 const KNOWN_FLAGS = {
 	"import-thelounge": ["--dry-run", "-n", "--list", "--include-parted", "--all-queries", "--connect", "--quiet", "--no-logs"],
 	export: ["--into-logs", "--verbose", "-v"],
+	"export-thelounge": ["--quiet"],
 	"close-dms": ["--include-unread", "--include-pinned", "--dry-run", "-n"],
 	"merge-logs": ["--dry-run", "-n"],
 	passwd: ["--keep-sessions", "--password-stdin"],
@@ -50,6 +51,7 @@ const KNOWN_FLAGS = {
 };
 const KNOWN_VALUES = {
 	"import-thelounge": ["--user", "--lounge-user", "--recent-days", "--tz", "--map", "--sqlite", "--config", "--skip", "--only"],
+	"export-thelounge": ["--lounge-user", "--out", "--tz", "--sqlite", "--config", "--uploads", "--skip", "--only"],
 	export: ["--user", "--out", "--network", "--since", "--until", "--format", "--skip", "--only"],
 	"close-dms": ["--user", "--network", "--older-than"],
 	"merge-logs": ["--user"],
@@ -322,6 +324,41 @@ try {
 			break;
 		}
 
+		case "export-thelounge": {
+			// One zip of a The Lounge user's history and linked uploads, read from The Lounge's own files (it needn't be running)
+			const { exportLoungeZip } = await import("./lounge-export.js");
+			const logsDir = path.resolve(args[0] || "/etc/thelounge/logs/" + (opt("--lounge-user") || ""));
+			const loungeUser = opt("--lounge-user") || path.basename(logsDir);
+			if (!args[0] && !opt("--lounge-user")) throw new Error("Usage: orivel export-thelounge <thelounge logs dir, e.g. /etc/thelounge/logs/alice> --out alice.zip [--uploads <thelounge uploads dir>]");
+			const out = path.resolve(opt("--out") || `${loungeUser}-thelounge.zip`);
+			if (fs.existsSync(out)) throw new Error(`${out} already exists: choose another name with --out`);
+			let tzOffsetMin = 0;
+			if (opt("--tz")) {
+				const m = /^([+-])(\d\d):?(\d\d)$/.exec(opt("--tz"));
+				if (!m) throw new Error("--tz must look like +01:00 or -0500 (only used for very old Lounge log timestamps)");
+				tzOffsetMin = (m[1] === "-" ? -1 : 1) * (parseInt(m[2], 10) * 60 + parseInt(m[3], 10));
+			}
+			const loungeHome = path.dirname(path.dirname(logsDir));
+			const uploadsDir = path.resolve(opt("--uploads") || path.join(loungeHome, "uploads"));
+			console.log(`Exporting The Lounge user "${loungeUser}" from ${logsDir} to ${out} …`);
+			const started = Date.now();
+			const r = await exportLoungeZip({
+				logsDir,
+				sqliteFile: opt("--sqlite") || path.join(path.dirname(logsDir), `${loungeUser}.sqlite3`),
+				configFile: opt("--config") || path.join(loungeHome, "users", `${loungeUser}.json`),
+				uploadsDir: fs.existsSync(uploadsDir) ? uploadsDir : null,
+				tzOffsetMin,
+				skip: opts["--skip"],
+				only: opts["--only"],
+				out,
+				who: loungeUser,
+				log: has("--quiet") ? undefined : (l) => console.log(l),
+			});
+			const sudoUid = Number(process.env.SUDO_UID);
+			if (!isNaN(sudoUid) && process.getuid?.() === 0) fs.chownSync(out, sudoUid, Number(process.env.SUDO_GID) || sudoUid);
+			console.log(`Done in ${((Date.now() - started) / 1000).toFixed(1)}s: ${r.messages.toLocaleString()} messages in ${r.chats} conversations, ${r.files} files.${fs.existsSync(uploadsDir) ? "" : "\n(no uploads folder found: add --uploads <dir> to include the files people shared)"}`);
+			break;
+		}
 		case "import-thelounge": {
 			const { importTheLounge, makePrivs } = await import("./importers/thelounge.js");
 			const logsDir = path.resolve(args[0] || "/etc/thelounge/logs/" + (opt("--lounge-user") || ""));
@@ -837,6 +874,9 @@ Users (applied live when the service is running):
 
 Migration:
   orivel import-thelounge <dir>     Import The Lounge history, e.g. /etc/thelounge/logs/alice
+  orivel export-thelounge <dir>     Write one zip of a The Lounge user's history and shared files (The Lounge needn't run):
+      --out <file.zip>               Where to write (default <user>-thelounge.zip), owned by you
+      --uploads <dir>                The Lounge's uploads folder (default: next to its logs)
                                      (text logs + alice.sqlite3 merged and de-duplicated;
                                      networks matched or created from users/alice.json)
       --user <name>                  Orivel user to import into (default: same name)
