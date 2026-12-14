@@ -27,14 +27,14 @@ test("export of a The Lounge user: text logs + sqlite + linked uploads, one zip"
 	const logs = path.join(home, "logs", "alice");
 	const folder = path.join(logs, `libera-${uuid.substring(7)}`);
 	fs.mkdirSync(folder, { recursive: true });
-	fs.writeFileSync(path.join(folder, "#room.log"), "[2026-12-01T10:00:00.000Z] <bob> hello https://x.example/uploads/ab/0123456789abcdef/pic.png\n[2026-12-01T10:05:00.000Z] <alice> hi\n");
+	fs.writeFileSync(path.join(folder, "#room.log"), "[2026-12-01T10:00:00.000Z] <bob> hello https://x.example/uploads/ab0123456789abcd/pic.png\n[2026-12-01T10:05:00.000Z] <alice> hi\n");
 	const db = new DatabaseSync(path.join(home, "logs", "alice.sqlite3"));
 	db.exec("CREATE TABLE messages (network TEXT, channel TEXT, time INTEGER, type TEXT, msg TEXT)");
 	db.prepare("INSERT INTO messages VALUES (?,?,?,?,?)").run(uuid, "bob", Date.UTC(2026, 11, 2, 9), "message", JSON.stringify({ from: { nick: "bob" }, text: "a private word" }));
 	db.prepare("INSERT INTO messages VALUES (?,?,?,?,?)").run(uuid, "#room", Date.UTC(2026, 11, 1, 10, 5), "message", JSON.stringify({ from: { nick: "alice" }, text: "hi" }));
 	db.close();
-	fs.mkdirSync(path.join(home, "uploads", "ab", "0123456789abcdef"), { recursive: true });
-	fs.writeFileSync(path.join(home, "uploads", "ab", "0123456789abcdef", "pic.png"), "PNGDATA");
+	fs.mkdirSync(path.join(home, "uploads", "ab", "ab0123456789abcd"), { recursive: true });
+	fs.writeFileSync(path.join(home, "uploads", "ab", "ab0123456789abcd", "pic.png"), "PNGDATA");
 	fs.writeFileSync(path.join(home, "outside.txt"), "no");
 	const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lz-")), "alice.zip");
 	const r = await exportLoungeZip({ logsDir: logs, sqliteFile: path.join(home, "logs", "alice.sqlite3"), configFile: path.join(home, "users", "alice.json"), uploadsDir: path.join(home, "uploads"), out, who: "alice" });
