@@ -348,9 +348,10 @@ export class MessageStore {
 	}
 
 	/** Messages that carry a link, newest first (for "Links and files"). */
-	async withLinks(uid, { net, buf, limit = 300 } = {}) {
+	async withLinks(uid, { net, buf, limit = 300, before = 0 } = {}) {
 		const where = ["uid = ?", LINKED];
 		const params = [uid];
+		if (before > 0) where.push("time < ?"), params.push(before); // the next page down
 		if (net) where.push("net = ?"), params.push(net);
 		if (buf) where.push("buf = ?"), params.push(buf);
 		// One conversation, or the links index: straight there

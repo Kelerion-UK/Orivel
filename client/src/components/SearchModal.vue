@@ -16,6 +16,24 @@ const scopeBuf = ref(arg.bufId || null);
 const q = ref("");
 const results = ref([]);
 const busy = ref(false);
+const more = ref(false); // Links: older pages to load as you scroll
+const loadingMore = ref(false);
+async function loadMore() {
+	if (!more.value || loadingMore.value || busy.value || mode.value !== "links" || !results.value.length) return;
+	loadingMore.value = true;
+	const b = scopeBuf.value ? state.buffers[scopeBuf.value] : null;
+	const before = results.value[results.value.length - 1].msg.time;
+	const r = await request({ t: "links", netId: b?.netId, bufId: b?.id, before });
+	loadingMore.value = false;
+	if (mode.value !== "links") return;
+	const seen = new Set(results.value.map((x) => x.netId + x.msg.id));
+	results.value.push(...(r?.results || []).filter((x) => !seen.has(x.netId + x.msg.id)));
+	more.value = !!r?.more;
+}
+function onScroll(e) {
+	const el = e.target;
+	if (el.scrollTop + el.clientHeight > el.scrollHeight - 600) loadMore();
+}
 let timer;
 
 async function run() {
@@ -32,6 +50,7 @@ async function run() {
 	} else if (q.value.trim()) r = await request({ t: "search", query: q.value, netId: b?.netId, bufId: b?.id });
 	if (asked !== mode.value) return; // you've moved to another tab meanwhile
 	results.value = r?.results || [];
+	more.value = asked === "links" && !!r?.more;
 	busy.value = false;
 }
 function onInput() {
@@ -129,7 +148,7 @@ function highlight(text) {
 			<div v-if="(mode === 'search' || mode === 'links') && arg.bufId" style="padding: 0.4em 1.2em; border-bottom: 1px solid var(--border)">
 				<label class="row" style="font-size: 0.88em"><input type="checkbox" class="switch" :checked="!!scopeBuf" @change="scopeBuf = $event.target.checked ? arg.bufId : null; run()" /> {{ $t("Only in {name}", { name: state.buffers[arg.bufId]?.name }) }}</label>
 			</div>
-			<div class="modal-body" style="padding: 0.4em 0">
+			<div class="modal-body" style="padding: 0.4em 0" @scroll.passive="onScroll">
 				<div v-if="busy" class="muted" style="padding: 1em 1.2em">{{ $t("Searching…") }}</div>
 				<div v-else-if="!results.length && (mode === 'date' ? date : mode !== 'search' || q)" class="muted" style="padding: 1em 1.2em">{{ $t("No results.") }}</div>
 				<div v-if="mode === 'links' && !busy" ref="gridEl" style="padding: 0 1.2em 1em">
@@ -139,6 +158,9 @@ function highlight(text) {
 							<LinkTile v-for="x in day.tiles" :key="x.id" :url="x.url" :nick="x.r.msg.nick || ''" :time="x.r.msg.time" :gate="x.gate" :data-href="x.url" :data-nick="x.r.msg.nick || ''" @zoom="zoom($event, x.r)" @jump="open(x.r)" />
 						</div>
 					</template>
+					<div v-if="more" class="muted" style="padding: 1em 0; text-align: center">
+						<button class="btn sm" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? $t("Loading…") : $t("Load older") }}</button>
+					</div>
 				</div>
 				<div v-for="r in mode === 'links' ? [] : results" :key="r.netId + r.msg.id" class="msg first" style="cursor: pointer" @click="open(r)">
 					<div class="gutter"><Avatar :nick="r.msg.nick || '?'" :size="36" /></div>

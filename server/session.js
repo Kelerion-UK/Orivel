@@ -1264,8 +1264,11 @@ export class UserSession {
 				net.conn?.raw("MODE", [buf.name]); // current modes: the answer updates the window
 				return reply({ ok: true, lists, flags: (net.conn?.isupport.get("CHANMODES") || ",k,l,imnst").split(",")[3] || "", topicMax: Number(net.conn?.isupport.get("TOPICLEN")) || 390 });
 			}
-			case "links":
-				return reply({ t: "links", results: this.decorateResults(this.ownRows(await this.store.withLinks(this.username, { net: m.netId, buf: buf?.key }))) });
+			case "links": {
+				// Paged: 200 at a time, older pages by time (the client asks again as you scroll).
+				const rows = await this.store.withLinks(this.username, { net: m.netId, buf: buf?.key, limit: 200, before: Math.max(0, Number(m.before) || 0) });
+				return reply({ t: "links", more: rows.length === 200, results: this.decorateResults(this.ownRows(rows)) });
+			}
 			case "history-from":
 				if (!net || !buf) return reply({ t: "history-from", results: [] });
 				return reply({ t: "history-from", results: this.decorateResults(this.store.from(this.username, net.id, buf.key, Number(m.time) || 0)) });
