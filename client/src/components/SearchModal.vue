@@ -1,6 +1,8 @@
 <script setup>
-import { onMounted, ref } from "vue";
-import { state, request, closeModal, setActive } from "../store.js";
+import { computed, onMounted, ref } from "vue";
+import { state, request, closeModal, setActive, trustedDM } from "../store.js";
+import LinkTile from "./LinkTile.vue";
+import { t } from "../lib/i18n.js";
 import { stripFormatting, nickColor, extractUrls } from "../lib/format.js";
 import { formatFull } from "../lib/time.js";
 import Avatar from "./Avatar.vue";
@@ -43,6 +45,38 @@ function show(m) {
 }
 onMounted(() => mode.value !== "search" && run());
 const linksIn = (r) => extractUrls(r.msg.text);
+// Links tab: one tile per link, grouped by day (newest first, as the server sends them).
+const linkDays = computed(() => {
+	if (mode.value !== "links") return [];
+	const days = [];
+	for (const r of results.value) {
+		const d = new Date(r.msg.time);
+		const key = d.toDateString();
+		let day = days[days.length - 1];
+		if (!day || day.key !== key) days.push((day = { key, label: dayLabel(d), tiles: [] }));
+		const buf = state.buffers[r.bufId];
+		const gate = !!buf && buf.type === "query" && !r.msg.self && !trustedDM(buf);
+		for (const u of linksIn(r)) day.tiles.push({ id: r.msg.id + u, url: u, r, gate });
+	}
+	return days;
+});
+function dayLabel(d) {
+	const today = new Date();
+	const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+	if (d.toDateString() === today.toDateString()) return t("Today");
+	if (d.toDateString() === y.toDateString()) return t("Yesterday");
+	return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+const gridEl = ref(null);
+function zoom({ src, href, el }, r) {
+	const tiles = [...(gridEl.value?.querySelectorAll(".tile.pic") || [])];
+	state.ui.lightboxList = tiles.map((x) => ({ src: x.dataset.src, href: x.dataset.href, nick: x.dataset.nick }));
+	state.ui.lightboxIndex = Math.max(0, tiles.indexOf(el));
+	state.ui.lightboxAvatar = false;
+	state.ui.lightboxHref = href;
+	state.ui.lightboxNick = r.msg.nick || "";
+	state.ui.lightbox = src;
+}
 async function unsave(r) {
 	await request({ t: "save-message", netId: r.netId, bufId: r.bufId, msgid: r.msg.id, on: false });
 	results.value = results.value.filter((x) => x !== r);
@@ -98,7 +132,15 @@ function highlight(text) {
 			<div class="modal-body" style="padding: 0.4em 0">
 				<div v-if="busy" class="muted" style="padding: 1em 1.2em">{{ $t("Searching…") }}</div>
 				<div v-else-if="!results.length && (mode === 'date' ? date : mode !== 'search' || q)" class="muted" style="padding: 1em 1.2em">{{ $t("No results.") }}</div>
-				<div v-for="r in results" :key="r.netId + r.msg.id" class="msg first" style="cursor: pointer" @click="open(r)">
+				<div v-if="mode === 'links' && !busy" ref="gridEl" style="padding: 0 1.2em 1em">
+					<template v-for="day in linkDays" :key="day.key">
+						<div class="section-label" style="margin: 0.9em 0 0.5em">{{ day.label }}</div>
+						<div class="link-grid">
+							<LinkTile v-for="x in day.tiles" :key="x.id" :url="x.url" :nick="x.r.msg.nick || ''" :time="x.r.msg.time" :gate="x.gate" :data-href="x.url" :data-nick="x.r.msg.nick || ''" @zoom="zoom($event, x.r)" @jump="open(x.r)" />
+						</div>
+					</template>
+				</div>
+				<div v-for="r in mode === 'links' ? [] : results" :key="r.netId + r.msg.id" class="msg first" style="cursor: pointer" @click="open(r)">
 					<div class="gutter"><Avatar :nick="r.msg.nick || '?'" :size="36" /></div>
 					<div class="msg-head">
 						<span class="msg-nick" :style="{ color: nickColor(r.msg.nick || '') }">{{ r.msg.nick }}</span>
@@ -116,3 +158,7 @@ function highlight(text) {
 		</div>
 	</div>
 </template>
+
+<style scoped>
+.link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+</style>
