@@ -17,6 +17,37 @@ const sections = computed(() => {
 	return x?.items?.length ? [{ id: "extra-" + x.label.toLowerCase(), label: x.label, items: x.items }, ...list] : list;
 });
 const el = ref(null);
+// Opers get every section, which no longer fits on screen: their role sections become submenus
+// (a › row with a flyout beside the menu). Everyone else keeps the plain list.
+const SUB_IDS = ["chanop", "ircop", "custom"];
+const useSubs = computed(() => !!ctx.value.amOper);
+const isSub = (s) => useSubs.value && SUB_IDS.includes(s.id);
+const sub = ref(null); // { id, items, left, top, maxHeight }
+const subEl = ref(null);
+let subTimer = null;
+function openSub(s, e) {
+	clearTimeout(subTimer);
+	if (sub.value?.id === s.id) return;
+	const row = e.currentTarget.getBoundingClientRect();
+	const menu = el.value.getBoundingClientRect();
+	const w = 250;
+	const left = menu.right + w + 4 <= innerWidth ? menu.right + 2 : Math.max(4, menu.left - w - 2);
+	sub.value = { id: s.id, items: s.items, left, top: row.top - 4, maxHeight: innerHeight - 12 };
+	nextTick(() => {
+		if (!subEl.value || sub.value?.id !== s.id) return;
+		const h = Math.min(subEl.value.offsetHeight, innerHeight - 12);
+		sub.value.top = Math.max(6, Math.min(sub.value.top, innerHeight - h - 6));
+	});
+}
+function toggleSub(s, e) {
+	if (sub.value?.id === s.id) sub.value = null;
+	else openSub(s, e);
+}
+function leaveSub() {
+	clearTimeout(subTimer);
+	subTimer = setTimeout(() => (sub.value = null), 300);
+}
+const keepSub = () => clearTimeout(subTimer);
 const pos = ref({ left: m.value.x, top: m.value.y });
 const prompt = ref(null);
 const collapsed = ref(JSON.parse(localStorage.getItem("orivel.menuCollapsed") || "{}"));
@@ -32,7 +63,7 @@ function close() {
 	state.ui.userMenu = null;
 }
 function outside(e) {
-	if (el.value && !el.value.contains(e.target)) close();
+	if (el.value && !el.value.contains(e.target) && !subEl.value?.contains(e.target)) close();
 }
 // Always fully on screen: open at the pointer, shifted up/left as far as needed; taller than the
 // window → pinned to the top and scrolls. Re-checked whenever a section is expanded/collapsed.
@@ -56,6 +87,7 @@ onBeforeUnmount(() => {
 	window.removeEventListener("mousedown", outside);
 	removeEventListener("resize", place);
 	ro?.disconnect();
+	clearTimeout(subTimer);
 });
 
 function run(lines, action = null) {
@@ -174,6 +206,17 @@ function configure() {
 				<button v-if="mine" type="button" class="swatch reset" :title="$t('Back to the usual colour')" @click="pickColour(null)">×</button>
 			</div>
 			<template v-for="s in sections" :key="s.id">
+				<template v-if="isSub(s)">
+					<div v-if="!isSub(sections[sections.indexOf(s) - 1] || {})" class="menu-sep"></div>
+					<div class="menu-item sub-row" :class="{ on: sub?.id === s.id }" @mouseenter="openSub(s, $event)" @mouseleave="leaveSub" @click.stop="toggleSub(s, $event)">
+						<Icon :name="s.id === 'ircop' ? 'shield' : s.id === 'chanop' ? 'hash' : 'terminal'" :size="15" />
+						<span class="grow">{{ $t(s.label) }}</span>
+						<span v-if="s.id === 'chanop' && !ctx.amChanop" class="faint" style="font-size: 0.8em">{{ $t("not opped") }}</span>
+						<span class="faint" style="font-size: 0.8em">{{ s.items.length }}</span>
+						<Icon name="chevron-down" :size="12" style="transform: rotate(-90deg)" />
+					</div>
+				</template>
+				<template v-else>
 				<div class="menu-sep"></div>
 				<div class="section-label" style="padding: 0.35em 0.65em 0.15em; display: flex; gap: 0.4em; cursor: pointer; align-items: center" :title="collapsed[s.id] ? $t('Expand') : $t('Collapse')" @click="toggleSection(s.id)">
 					<Icon name="chevron-down" :size="11" :style="collapsed[s.id] ? 'transform: rotate(-90deg)' : ''" />
@@ -184,12 +227,19 @@ function configure() {
 				<div v-for="a in collapsed[s.id] ? [] : s.items" :key="a.id" class="menu-item" :class="{ danger: a.danger }" style="padding-top: 0.34em; padding-bottom: 0.34em" @click="choose(a)">
 					<Icon :name="a.icon || 'terminal'" :size="15" /> {{ armed === a.id ? $t(secondClickLabel(a)) : a.run ? $t(a.label) : label(a, ctx) }}
 				</div>
+				</template>
 			</template>
 			<div class="menu-sep"></div>
 			<div class="menu-item faint" style="font-size: 0.8em" @click="configure"><Icon name="settings" :size="14" /> {{ $t("Menu: {profile} — customise…", { profile: $t(profileLabel || "") }) }}</div>
 		</div>
 
-		<div v-else class="backdrop" @mousedown.self="prompt = null; close()">
+		<div v-if="!prompt && sub" ref="subEl" class="popover menu" :style="{ left: sub.left + 'px', top: sub.top + 'px', width: '250px', maxHeight: sub.maxHeight + 'px', overflowY: 'auto', overscrollBehavior: 'contain' }" @mouseenter="keepSub" @mouseleave="leaveSub" @contextmenu.prevent>
+			<div v-for="a in sub.items" :key="a.id" class="menu-item" :class="{ danger: a.danger }" style="padding-top: 0.34em; padding-bottom: 0.34em" @click="choose(a)">
+				<Icon :name="a.icon || 'terminal'" :size="15" /> {{ armed === a.id ? $t(secondClickLabel(a)) : a.run ? $t(a.label) : label(a, ctx) }}
+			</div>
+		</div>
+
+		<div v-if="prompt" class="backdrop" @mousedown.self="prompt = null; close()">
 			<form class="modal" style="width: min(460px, 100%)" @submit.prevent="confirmPrompt">
 				<div class="modal-head">
 					<Icon :name="prompt.action.icon || 'terminal'" />
@@ -221,6 +271,8 @@ function configure() {
 </template>
 
 <style scoped>
+.sub-row { gap: 0.5em; }
+.sub-row.on { background: var(--hover, rgba(127, 127, 127, 0.15)); }
 .nick-swatches { display: flex; flex-wrap: nowrap; gap: 5px; padding: 0 0.6em 0.5em; align-items: center; }
 .swatch { box-sizing: border-box; width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
 .swatch.on { border-color: var(--text); }
