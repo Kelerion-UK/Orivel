@@ -60,6 +60,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - message requests (off by default, Settings → Privacy): a first DM from someone new waits in its own list with no notification or previews until you accept, delete or ignore it. Replying accepts. People on your notify or call list, services, and anyone you've written to before are never held
   - `inline code` and ```code blocks``` are shown as code
   - pasting a long block of text offers to upload it as a text file and send the link instead
+  - lines you send in a quick row are spaced out after the first 5 (one every 2 seconds, like irssi), so a paste doesn't get you disconnected for flooding or kicked by a channel's flood protection; the window says how many are still waiting
   - unsent text follows you between devices (never lines that carry passwords)
   - irc:// and ircs:// links open in the app: it asks before joining a channel, or fills in a network form for you to save
   - save a message to find it again (its ⋯ menu), list the links and files shared in a conversation, and jump to a date (all in the Search window; the last two also on a conversation's right-click menu)

@@ -1,7 +1,7 @@
 // Stateful IRC network: channels, users, buffers and the IRCv3 feature layer
 // (metadata avatars, chathistory, read markers, typing, reactions, replies,
 // redaction, multiline, channel rename, monitor, standard replies, ...).
-import { IrcConnection, splitText, randomId } from "./irc/connection.js";
+import { IrcConnection, splitText, randomId, SEND_BURST, SEND_GAP_MS } from "./irc/connection.js";
 import { compileHider, compileHighlighter, rulesFromWords } from "./highlight.js";
 import { handleCommand } from "./commands.js";
 import { globToRegExp, sameNetworkHost } from "./util.js";
@@ -2625,14 +2625,19 @@ export class Network {
 			return;
 		}
 		let first = true;
+		let waiting = 0;
 		for (const line of lines) {
 			for (const part of splitText(line, maxBytes)) {
 				if (!part && lines.length > 1) continue;
 				const t = first ? { ...tags, ...label() } : label();
-				this.conn.raw(command, [target, wrap(part)], Object.keys(t).length ? t : null);
+				waiting = this.conn.paced(command, [target, wrap(part)], Object.keys(t).length ? t : null);
 				sendLocal(part);
 				first = false;
 			}
+		}
+		if (waiting >= 3) {
+			const s = Math.round((waiting * (this.conn.opts.sendGapMs ?? SEND_GAP_MS)) / 1000);
+			this.info(`Sending ${waiting} more lines over the next ${s} seconds: one every ${(this.conn.opts.sendGapMs ?? SEND_GAP_MS) / 1000} s after the first ${this.conn.opts.sendBurst ?? SEND_BURST}, so the server doesn't disconnect you for flooding.`, "info", buf);
 		}
 	}
 
