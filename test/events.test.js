@@ -27,3 +27,14 @@ test("empty quit reasons aren't shown", () => {
 	assert.equal(leaveReason("Quit: gone to bed"), "Quit: gone to bed");
 	assert.equal(leaveReason("Ping timeout: 240 seconds"), "Ping timeout: 240 seconds");
 });
+
+test("the collapsed line names everyone the expanded list shows", () => {
+	// mike_42 quit, louise30 joined and left, Gloriana joined: louise30 used to vanish from the summary
+	const segs = summaryParts([ev("quit", "mike_42"), ev("join", "louise30"), ev("part", "louise30"), ev("join", "Gloriana")]);
+	assert.deepEqual(segs.map((s) => [s.kind, s.nicks, s.verb]), [
+		["join", ["Gloriana"], "joined"],
+		["left", ["mike_42"], "left"],
+		["other", ["louise30"], "joined and left again"],
+	]);
+	assert.deepEqual(summaryParts([ev("part", "amy"), ev("join", "amy")]).map((s) => [s.nicks, s.verb]), [[["amy"], "left and came back"]]);
+});

@@ -312,6 +312,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .reaction.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .reaction b { font-size: 0.85em; color: var(--text-muted); }
 .event-line { padding: 0.08em 1.2em 0.08em calc(1.2em + 40px + 0.85em); color: var(--event-text); font-size: 0.86em; display: flex; gap: 0.5em; align-items: baseline; }
+/* A join/leave line straight after a message gets a little room, so it does not read as part of that message */
+.msg + .event-line { margin-top: 0.4em; }
+.event-line + .msg { margin-top: 0.25em; }
 .event-line .ev-icon { margin-left: -1.5em; width: 1em; text-align: center; opacity: 0.8; }
 .event-line .msg-time { margin-left: auto; opacity: 0; }
 .event-line:hover .msg-time { opacity: 1; }
