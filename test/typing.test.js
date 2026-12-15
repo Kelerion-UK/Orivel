@@ -118,6 +118,11 @@ test("edit for Orivel users: the author's edit reaches the other Orivel user's c
 		assert.equal(after.edits[0].text, "helo everyone", "the original is kept");
 		assert.ok(b.inbox.some((m) => m.t === "msg-update" && m.msg.text === "hello everyone"), "sarah's browser updated live");
 		assert.ok(!ircd.received.some((m) => m.command === "PRIVMSG" && /hello everyone/.test(m.params[1] || "")), "nothing extra sent to IRC");
+		// A multi-line edit keeps its line breaks (CRLF from the browser becomes "\n")
+		a.send({ t: "edit", reqId: 9, netId: "n1", msgid: mine.id, text: "line one\r\nline two\n" });
+		await wait(300);
+		assert.equal(a.inbox.find((m) => m.reqId === 9).ok, true);
+		assert.equal(server.store.get("sarah", "n1", mine.id).msg.text, "line one\nline two");
 		a.ws.close();
 		b.ws.close();
 	} finally {

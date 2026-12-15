@@ -959,7 +959,8 @@ export class UserSession {
 				// Edit one of your own messages: for you and other Orivel users on this IRC network.
 				const net = this.networks.get(m.netId);
 				if (!net) return reply({ ok: false, error: "No such network" });
-				const text = String(m.text ?? "").replace(/[\r\n]+/g, " ").trim();
+				// Line breaks stay: a multi-line message (draft/multiline) is stored with "\n" between its lines
+				const text = String(m.text ?? "").replace(/\r\n?/g, "\n").replace(/[\0\r]/g, "").trim();
 				if (!text) return reply({ ok: false, error: "A message can't be edited to nothing — use Delete instead" });
 				if (Buffer.byteLength(text) > 2000) return reply({ ok: false, error: "That's too long" });
 				return reply(net.editOwn(m.msgid, text));
