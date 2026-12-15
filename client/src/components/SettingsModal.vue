@@ -900,8 +900,8 @@ async function forgetFolder() {
 						<div class="row" style="margin-bottom: 1em">
 							<img src="/icon.svg" width="48" height="48" alt="" />
 							<div>
-								<!-- The software's own name (the installation's name is for titles and menus), no version: it isn't anyone else's business -->
-								<b style="font-size: 1.2em">Orivel</b>
+								<!-- The software's own name (the installation's name is for titles and menus) and the server's version -->
+								<b style="font-size: 1.2em">Orivel</b> <span class="muted" style="font-size: 1.05em">{{ state.server.version }}</span>
 								<span v-if="CLIENT_VERSION !== state.server.version" class="chip" style="margin-left: 0.5em; color: var(--warning)">{{ $t("this page is running {version} — reload", { version: CLIENT_VERSION }) }}</span>
 								<div class="muted">{{ $t("A modern, self-hosted IRCv3 web client. Signed in as {user}.", { user: state.user }) }}</div>
 								<div v-if="state.server.sourceUrl" class="muted"><a :href="state.server.sourceUrl" target="_blank" rel="noopener noreferrer">{{ $t("Source code") }}</a> · AGPL-3.0</div>
