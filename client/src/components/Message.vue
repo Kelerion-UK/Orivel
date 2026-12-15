@@ -143,6 +143,10 @@ function copy() {
 	toast(t("Copied"));
 	menuOpen.value = false;
 }
+function selectText() {
+	state.ui.selectText = { text: stripFormatting(props.msg.text) };
+	menuOpen.value = false;
+}
 function copyId() {
 	navigator.clipboard?.writeText(props.msg.id);
 	toast(t("Message ID copied"));
@@ -246,6 +250,7 @@ function openUser(e) {
 			<EmojiPicker v-if="pickerOpen" :style="popStyle" @pick="react" />
 			<div v-if="menuOpen" class="popover menu" :style="popStyle">
 				<div class="menu-item" @click="copy"><Icon name="copy" :size="16" /> {{ $t("Copy text") }}</div>
+				<div class="menu-item" :title="$t('Open the text where you can select part of it')" @click="selectText"><Icon name="list" :size="16" /> {{ $t("Select text") }}</div>
 				<div class="menu-item" @click="quote"><Icon name="reply" :size="16" /> {{ $t("Quote") }}</div>
 				<div v-if="!state.guest && !msg.redacted && !msg.pending" class="menu-item" @click="saveIt"><Icon name="pin" :size="16" /> {{ $t("Save message") }}</div>
 				<div v-if="canEdit" class="menu-item" :title="$t('Orivel users on this network see the change; other IRC clients keep the original')" @click="startEdit"><Icon name="edit" :size="16" /> {{ $t("Edit (for Orivel users)") }}</div>

@@ -40,6 +40,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - IRC operators: IP addresses in notices and messages link to ipinfo.io (or AbuseIPDB, Shodan, or any site — per network, in Network settings)
   - clicking a #channel in a message asks before joining (channels you're already in just open)
   - copying messages gives log-style lines with their time: `[13:27] <nick> text` (selecting part of one message copies just that text)
+  - on a phone, pressing and holding a message opens its menu; **Select text** there opens the message where you can press and drag to select part of it, then copy
   - ↑/↓ typing history per window (what you typed in that channel or DM), kept on the server like .bash_history so it follows you between devices (`users/<name>.history`, last 3000 lines in all; lines with passwords are never saved)
   - Download button on images (in chat and full size); optionally save straight into a folder you choose (Chrome/Edge/Brave/Opera on HTTPS)
   - highlight rules: words or phrases matched as whole words, anywhere, or by regex; case-sensitive or not; limited to a network or channels; "never highlight from" bots and services; and a "Try it" box (Settings → Notifications)
