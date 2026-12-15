@@ -89,7 +89,7 @@ export function loungeSource(o) {
 	// Networks: from the config, plus folders and database ids that don't match one
 	const nets = (config.networks || []).map((n) => ({ name: n.name || n.host || "network", uuid: n.uuid, cfg: n, folder: null, ids: new Set() }));
 	for (const folder of folders) {
-		let n = nets.find((x) => loungeFolderName(x.cfg) === folder) || nets.find((x) => x.uuid && folder.length > 13 && x.uuid.endsWith(folder.slice(folder.lastIndexOf("-") + 1)));
+		let n = nets.find((x) => x.cfg && loungeFolderName(x.cfg) === folder) || nets.find((x) => x.uuid && folder.length > 13 && x.uuid.endsWith(folder.slice(folder.lastIndexOf("-") + 1)));
 		if (!n) {
 			n = { name: folder.replace(/-[0-9a-f-]{4,}$/i, ""), uuid: null, folder: null, ids: new Set() };
 			nets.push(n);

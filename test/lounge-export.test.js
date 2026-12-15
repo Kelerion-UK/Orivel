@@ -47,3 +47,18 @@ test("export of a The Lounge user: text logs + sqlite + linked uploads, one zip"
 	assert.ok(!py.stdout.includes("secret"));
 	assert.ok(fs.existsSync(out) && !fs.existsSync(out + ".part"));
 });
+
+test("log folders that match no configured network are each exported (no crash on the second)", async () => {
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-lx2-"));
+	fs.mkdirSync(path.join(home, "users"));
+	fs.writeFileSync(path.join(home, "users", "az.json"), JSON.stringify({ networks: [{ name: "Current", uuid: "11111111-2222-3333-4444-555555555555", host: "irc.example.net" }] }));
+	const logs = path.join(home, "logs", "az");
+	for (const f of ["oldnet-aaaa1111-2222-3333-4444-666666666666", "another-bbbb1111-2222-3333-4444-777777777777"]) {
+		fs.mkdirSync(path.join(logs, f), { recursive: true });
+		fs.writeFileSync(path.join(logs, f, "#room.log"), "[2026-12-01T10:00:00.000Z] <bob> hello from " + f + "\n");
+	}
+	const out = path.join(home, "az.zip");
+	const r = await exportLoungeZip({ logsDir: logs, sqliteFile: path.join(home, "logs", "az.sqlite3"), configFile: path.join(home, "users", "az.json"), out, who: "az" });
+	assert.equal(r.messages, 2);
+	assert.equal(r.chats, 2);
+});
