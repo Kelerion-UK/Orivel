@@ -10,6 +10,9 @@ import { detectIrcd } from "../lib/actions.js";
 import Icon from "./Icon.vue";
 import Avatar from "./Avatar.vue";
 import EmojiPicker from "./EmojiPicker.vue";
+import FormatPicker from "./FormatPicker.vue";
+import RichText from "./RichText.vue";
+import { applyFormat, hasFormatting } from "../lib/compose-format.js";
 
 const props = defineProps({ buffer: { type: Object, required: true } });
 const ta = ref(null);
@@ -30,9 +33,22 @@ watch(showEmoji, (open) => {
 	document[fn]("pointerdown", emojiOutside, true);
 	document[fn]("keydown", emojiOutside, true);
 });
+// The colour panel closes the same way
+const showFormat = ref(false);
+const formatWrap = ref(null);
+function formatOutside(e) {
+	if (e.type === "keydown" ? e.key === "Escape" : !formatWrap.value?.contains(e.target)) showFormat.value = false;
+}
+watch(showFormat, (open) => {
+	const fn = open ? "addEventListener" : "removeEventListener";
+	document[fn]("pointerdown", formatOutside, true);
+	document[fn]("keydown", formatOutside, true);
+});
 onBeforeUnmount(() => {
 	document.removeEventListener("pointerdown", emojiOutside, true);
 	document.removeEventListener("keydown", emojiOutside, true);
+	document.removeEventListener("pointerdown", formatOutside, true);
+	document.removeEventListener("keydown", formatOutside, true);
 });
 const uploading = ref(0);
 
@@ -621,6 +637,20 @@ watch(
 	},
 );
 
+function insertFormat({ open, close }) {
+	const el = ta.value;
+	const s = el?.selectionStart ?? text.value.length;
+	const e = el?.selectionEnd ?? s;
+	const r = applyFormat(text.value, s, e, open, close);
+	text.value = r.text;
+	showFormat.value = false;
+	nextTick(() => {
+		el?.focus();
+		el?.setSelectionRange(r.start, r.end);
+	});
+}
+const preview = computed(() => hasFormatting(text.value));
+
 function insertEmoji(em) {
 	const el = ta.value;
 	const s = el?.selectionStart ?? text.value.length;
@@ -711,6 +741,10 @@ onMounted(() => {
 					{{ p.word }}
 				</button>
 			</div>
+			<div v-if="preview" class="replying format-preview" :title="$t('How your message will look')">
+				<span class="faint">{{ $t("Preview") }}</span>
+				<span class="snippet"><RichText :text="text" :net-id="buffer.netId" /></span>
+			</div>
 			<div class="composer-row">
 				<button v-if="state.server.uploads" class="icon-btn" :title="$t('Upload a file')" @click="fileInput.click()"><Icon name="paperclip" /></button>
 				<button v-if="voiceOK && !recording" class="icon-btn" :title="state.prefs.voiceMode === 'text' && state.server.speechToText ? $t('Record a voice note: it becomes text') : $t('Record a voice note')" @click="toggleRecording"><Icon name="mic" /></button>
@@ -736,6 +770,10 @@ onMounted(() => {
 					@keyup="onCaretMove"
 					@blur="onBlur"
 				></textarea>
+				</div>
+				<div ref="formatWrap" style="position: relative">
+					<button class="icon-btn" :title="$t('Colours and styles')" @click="showFormat = !showFormat"><Icon name="palette" /></button>
+					<FormatPicker v-if="showFormat" style="position: absolute; bottom: 42px; right: 0" @format="insertFormat" />
 				</div>
 				<div ref="emojiWrap" style="position: relative">
 					<button class="icon-btn" :title="$t('Emoji')" @click="showEmoji = !showEmoji"><Icon name="smile" /></button>
