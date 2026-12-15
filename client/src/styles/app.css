@@ -267,6 +267,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 .load-more { text-align: center; padding: 0.6em; color: var(--text-faint); font-size: 0.85em; }
 .day-sep { display: flex; align-items: center; gap: 0.8em; color: var(--text-faint); font-size: 0.76em; font-weight: 700; margin: 1em 1.2em 0.4em; text-transform: uppercase; letter-spacing: 0.06em; }
 .day-sep::before, .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.menu-btn.alert-new { color: var(--accent); }
+.menu-btn.alert-hl { color: var(--highlight-badge); }
+.menu-btn.alert-new::after, .menu-btn.alert-hl::after { content: ""; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.menu-btn { position: relative; }
 .unread-sep { display: flex; align-items: center; gap: 0.6em; color: var(--highlight-badge); font-size: 0.72em; font-weight: 800; margin: 0.4em 1.2em; text-transform: uppercase; letter-spacing: 0.08em; }
 .unread-sep::after { content: ""; flex: 1; height: 1px; background: var(--highlight-badge); opacity: 0.6; }
 

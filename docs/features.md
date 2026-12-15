@@ -75,7 +75,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - a channel browser
   - role-aware right-click menus for regular users, channel ops and IRC operators (see below)
   - a per-network **capabilities, ISUPPORT and raw IRC log** inspector, for IRC operators (no ISUPPORT tab in guest chat)
-  - an installable PWA, and a mobile layout
+  - an installable PWA, and a mobile layout; on a phone the ☰ button turns red with a dot when a DM or mention waits in another conversation, and the theme's accent colour for other new channel messages (muted conversations and message requests don't count)
 - **Encrypted history** (off unless the server's admin turns it on, with trade-offs): stored messages encrypted with a server key, or with a key only each user can open ([details](advanced-configuration.md#encrypted-message-history))
 - **Voice** (each is off until the server's admin turns it on; see [Advanced configuration](advanced-configuration.md#voice-notes-and-speech-to-text)):
   - voice notes: tap the microphone, speak (up to 5 minutes), tap again to send; it plays inline
