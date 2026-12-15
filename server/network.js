@@ -638,7 +638,9 @@ export class Network {
 			modes: "",
 			members: new Map(), // folded nick -> prefix modes string
 			joined: false,
-			lastRead: saved.lastRead || 0,
+			// No read position saved (closed by an older version, which dropped it): treat what's already
+			// stored as read, or a reopened conversation shows hundreds of unread for one new message.
+			lastRead: saved.lastRead || (key !== "*server*" && this.store && this.uid ? (this.store.newestTime?.(this.uid, this.id, key) || 0) : 0),
 			muted: !!saved.muted,
 			notifyAll: !!saved.notifyAll,
 			request: !!saved.request, // a DM from a stranger, waiting for you to accept it
@@ -744,7 +746,11 @@ export class Network {
 			this.config.queries = this.config.queries.filter((c) => this.fold(c) !== b.key);
 			if (this.conn?.registered && this.conn.isupport.has("MONITOR") && !this.isOnNotify(b.name)) this.conn.raw("MONITOR", ["-", b.name]); // the notify list keeps watching
 		}
-		delete this.config.buffers[b.key];
+		// Keep only the read position: reopening it (they write again, you rejoin) mustn't count its whole
+		// stored history as unread.
+		const lastRead = this.config.buffers[b.key]?.lastRead || b.lastRead;
+		if (lastRead) this.config.buffers[b.key] = { lastRead };
+		else delete this.config.buffers[b.key];
 		this.session.save();
 		this.session.broadcast({ t: "buffer-remove", netId: this.id, bufId: b.id });
 		// The browser's copy of the network (Settings → network → "Channels to join") must lose it too: saving that

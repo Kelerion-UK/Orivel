@@ -19,6 +19,8 @@ function session(dir) {
 		saveSoon() {},
 		raw() {},
 		hasClients: () => true,
+		notifyHighlight() {},
+		pushRead() {},
 		events,
 	};
 }
@@ -71,4 +73,28 @@ test("offline close-dms uses the network's own CASEMAPPING, so a pinned DM is ke
 	execFileSync(process.execPath, ["bin/orivel.js", "close-dms", "alice"], { env: { ...process.env, ORIVEL_HOME: home }, encoding: "utf8" });
 	assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).networks[0].queries, ["K[1]"]);
 	assert.ok(!fs.existsSync(file + ".tmp"), "written through a temporary file, none left behind");
+});
+
+test("a closed DM that reopens counts only the new message as unread", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-cdm-reopen-"));
+	const s = session(dir);
+	const net = new Network(s, { id: "n", host: "x", nick: "me", queries: ["amara"], buffers: {} });
+	const t0 = Date.now() - 3600_000;
+	for (let i = 0; i < 300; i++) s.store.insert("alice", "n", "amara", { id: "h" + i, time: t0 + i, type: "message", nick: "amara", text: "old " + i });
+	const b = net.getBuffer("amara");
+	assert.equal(b.unread, 0, "history with no saved read position counts as read");
+	net.setRead(b, t0 + 299);
+	net.removeBuffer(b);
+	assert.equal(net.config.buffers.amara?.lastRead, t0 + 299, "the × keeps the read position");
+	const again = net.ensureBuffer("amara", "query");
+	net.addMessage(again, { type: "message", nick: "amara", text: "hello again" });
+	assert.equal(again.unread, 1);
+
+	// Closed by an older version, which dropped the read position altogether (and that one was read)
+	net.setRead(again, Date.now() + 1);
+	delete net.config.buffers.amara;
+	net.buffers.delete("amara");
+	const old = net.ensureBuffer("amara", "query");
+	net.addMessage(old, { type: "message", nick: "amara", text: "one more" });
+	assert.equal(old.unread, 1);
 });

@@ -103,6 +103,7 @@ export class MessageStore {
 				`SELECT data, enc, mid FROM messages WHERE uid=? AND net=? AND buf=? AND time < ? AND type != 'hidden' ORDER BY time DESC, id DESC LIMIT ?`,
 			),
 			latestTime: this.db.prepare(`SELECT MAX(time) AS t FROM messages WHERE uid=? AND net=? AND buf=? AND ${CHAT} AND mid NOT LIKE 'l-%'`),
+			newestTime: this.db.prepare(`SELECT MAX(time) AS t FROM messages WHERE uid=? AND net=? AND buf=?`),
 			oldestTime: this.db.prepare(`SELECT MIN(time) AS t FROM messages WHERE uid=? AND net=? AND buf=?`),
 			get: this.db.prepare(`SELECT data, enc, buf, nick FROM messages WHERE uid=? AND net=? AND mid=?`),
 			update: this.db.prepare(`UPDATE messages SET data=?, text=?, enc=?, flags=? WHERE uid=? AND net=? AND mid=?`),
@@ -287,6 +288,11 @@ export class MessageStore {
 
 	before(uid, net, buf, time, limit = 100) {
 		return this.decodeMsgs(uid, net, this.stmt.before.all(uid, net, buf, time, limit)).reverse();
+	}
+
+	/** The newest stored message of any kind (latestTime only counts ones with a server msgid). */
+	newestTime(uid, net, buf) {
+		return this.stmt.newestTime.get(uid, net, buf)?.t ?? null;
 	}
 
 	latestTime(uid, net, buf) {
