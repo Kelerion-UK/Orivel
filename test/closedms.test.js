@@ -75,7 +75,7 @@ test("offline close-dms uses the network's own CASEMAPPING, so a pinned DM is ke
 	assert.ok(!fs.existsSync(file + ".tmp"), "written through a temporary file, none left behind");
 });
 
-test("a closed DM that reopens counts only the new message as unread", () => {
+test("a closed DM that reopens counts only the new message as unread", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "orivel-cdm-reopen-"));
 	const s = session(dir);
 	const net = new Network(s, { id: "n", host: "x", nick: "me", queries: ["amara"], buffers: {} });
@@ -91,7 +91,8 @@ test("a closed DM that reopens counts only the new message as unread", () => {
 	assert.equal(again.unread, 1);
 
 	// Closed by an older version, which dropped the read position altogether (and that one was read)
-	net.setRead(again, Date.now() + 1);
+	net.setRead(again, s.store.newestTime("alice", "n", "amara"));
+	await new Promise((r) => setTimeout(r, 5)); // the next message is newer than the read mark
 	delete net.config.buffers.amara;
 	net.buffers.delete("amara");
 	const old = net.ensureBuffer("amara", "query");

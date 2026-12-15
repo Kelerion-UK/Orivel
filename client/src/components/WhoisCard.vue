@@ -59,7 +59,12 @@ const userMenu = (e) => {
 		</div>
 		<dl class="wc-rows">
 			<template v-if="w.realname"><dt>{{ $t("Real name") }}</dt><dd><RichText :text="w.realname" :net-id="netId" /></dd></template>
-			<template v-if="w.account || w.registered">
+			<template v-if="w.whowas">
+				<dt>{{ $t("Status") }}</dt>
+				<dd>{{ $t("Not online") }}</dd>
+				<template v-if="w.account"><dt>{{ $t("Was logged in as") }}</dt><dd>{{ w.account }}</dd></template>
+			</template>
+			<template v-else-if="w.account || w.registered">
 				<dt>{{ $t("Account") }}</dt>
 				<dd>{{ w.account ? $t("Logged in as {account}", { account: w.account }) : "" }}{{ w.account && w.registered ? " · " : "" }}{{ w.registered ? $t("Registered nick") : "" }}</dd>
 			</template>

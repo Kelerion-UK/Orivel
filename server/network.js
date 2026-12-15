@@ -2281,6 +2281,24 @@ export class Network {
 				}
 				emit(this.currentOrServer(), { type: "error", text: `Nickname ${p[1]} is already in use` });
 				return;
+			case "402": {
+				// "WHOIS nick nick" asks the server they're on: for someone who has gone, that's ERR_NOSUCHSERVER
+				// naming the nick. Say what it means, where you asked.
+				const key = this.fold(p[1] || "");
+				const open = this.whoisOpen?.get(key);
+				const from = this.whoisFrom?.get(key);
+				if (open || from || this.whoisPending.has(key)) {
+					this.whoisOpen?.delete(key);
+					this.whoisFrom?.delete(key);
+					this.whoisPending.delete(key);
+					if (this.silentWhois.delete(key)) return;
+					const where = this.getBuffer(p[1]) || (from && this.buffers.get(from.key) === from ? from : open?.from && this.buffers.get(open.from.key) === open.from ? open.from : server);
+					emit(where, { type: "info", text: `${p[1]} isn't online. /whowas ${p[1]} shows who last used that nick.` });
+					return;
+				}
+				emit(opts.replyBuf || server, { type: "error", text: `${p[1]}: ${p[p.length - 1]}` });
+				return;
+			}
 			case "401": {
 				// ERR_NOSUCHNICK: show it in their conversation window if one is open
 				const qb = p[1] && !this.conn.isChannel(p[1]) ? this.getBuffer(p[1]) : null;
@@ -2342,6 +2360,7 @@ export class Network {
 	// "<server> :<sign-off time>"; 406 when there's none; 369 ends the reply.
 
 	whowasStart(p) {
+		this.collected = true; // part of the card, not a reply line of its own
 		const key = this.fold(p[1]);
 		const list = (this.whowasPending ||= new Map()).get(key) || [];
 		list.push({ whowas: true, nick: p[1], user: p[2], host: p[3], realname: p[5] ?? p[p.length - 1], meta: {} });
@@ -2354,6 +2373,7 @@ export class Network {
 		const w = this.whowasPending?.get(this.fold(p[1] || ""))?.at(-1);
 		if (!w) return false;
 		const text = p[p.length - 1];
+		this.collected = true;
 		switch (msg.command) {
 			case "312":
 				w.server = p[2];
@@ -2375,6 +2395,7 @@ export class Network {
 				w.actually = p.slice(2).join(" ");
 				return true;
 		}
+		this.collected = false;
 		return false;
 	}
 

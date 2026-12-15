@@ -174,3 +174,38 @@ test("replies to a command typed in a channel appear in that channel", async () 
 		await ircd.close();
 	}
 });
+
+test("/whowas answered in a labeled batch shows only the card; WHOIS of someone gone says so", async () => {
+	const { net, ircd, events, shown, run } = await setup();
+	try {
+		const N = "{vivid}TSP";
+		const sent = await run("/whowas " + N);
+		assert.equal(sent.command, "WHOWAS");
+		const L = sent.tags.label;
+		ircd.send(`@label=${L} :srv BATCH +w labeled-response`);
+		for (const line of [
+			`314 Kestrel ${N} uid462638 20DD5AB1:DCF96115:E1B65E93:IP * :heavenly dreams`,
+			`378 Kestrel ${N} :was connecting from uid462638@id-462638.hampstead.irccloud.com 2001:db8::7`,
+			`344 Kestrel ${N} RO :was connecting from Romania`,
+			`569 Kestrel ${N} 3223 :was connecting from AS3223 [Voxility LLP]`,
+			`330 Kestrel ${N} ${N} :was logged in as`,
+			`312 Kestrel ${N} irc2.example.net :Mon Dec 14 23:42:53 2026`,
+			`369 Kestrel ${N} :End of WHOWAS`,
+		])
+			ircd.send("@batch=w :srv " + line);
+		ircd.send(`:srv BATCH -w`);
+		await wait(600);
+		const msgs = events.filter((e) => e.t === "msg");
+		assert.deepEqual(msgs.map((e) => e.msg.type + ": " + e.msg.text).filter((x) => !x.startsWith("whois")), [], "the card and nothing else");
+		assert.equal(msgs[0].msg.extra.account, N);
+
+		const w = await run(`/whois ${N} ${N}`);
+		assert.equal(w.command, "WHOIS");
+		ircd.send(`${w.tags.label ? `@label=${w.tags.label} ` : ""}:srv 402 Kestrel ${N} :No such server`);
+		await wait(600);
+		assert.deepEqual(shown(), [`${N} isn't online. /whowas ${N} shows who last used that nick.`]);
+	} finally {
+		net.disconnect();
+		await ircd.close();
+	}
+});
