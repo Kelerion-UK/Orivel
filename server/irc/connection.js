@@ -72,13 +72,13 @@ function decodeLine(buf) {
 	}
 }
 
-/** ERROR texts that mean "you're not allowed in (right now)", as opposed to a dropped link. */
 // Chat lines you send in a row: the first SEND_BURST go at once, then one every SEND_GAP_MS (irssi's
 // defaults are 5 and 2.2 s). Servers disconnect a client that sends too much at once ("Excess Flood"),
 // and channel flood protection (UnrealIRCd's +f, InspIRCd's +f) kicks for it.
 export const SEND_BURST = 5;
 export const SEND_GAP_MS = 2000;
 
+/** ERROR texts that mean "you're not allowed in (right now)", as opposed to a dropped link. */
 export const REFUSAL_RE = /no access|cgi:irc|k-?lined|g-?lined|z-?lined|banned|throttl|too many (?:connections|host|user)|reconnecting too fast|not authori[sz]ed|access denied|you are not welcome/i;
 
 export class IrcConnection extends EventEmitter {
