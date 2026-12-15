@@ -4,6 +4,7 @@ const STATUS = { connected: /* i18n */ "connected", connecting: /* i18n */ "conn
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { state, openModal, getUser, savePrefs, send, openUserMenu, openChatMenu } from "../store.js";
 import { call, callsSupported, canCallFrom, videoSupported, startCall } from "../lib/calls.js";
+import { menuAlert } from "../lib/menu-alert.js";
 import Icon from "./Icon.vue";
 import Avatar from "./Avatar.vue";
 import RichText from "./RichText.vue";
@@ -13,6 +14,11 @@ import MemberList from "./MemberList.vue";
 
 // frame: "tile" (header drags the pane to another spot) or "float" (header moves the window)
 const props = defineProps({ buffer: { type: Object, required: true }, frame: { type: String, default: "" } });
+// The ☰ button changes colour when something new waits in another conversation (the list is hidden on a phone)
+const menuAlertClass = computed(() => {
+	const a = menuAlert(Object.values(state.buffers), state.active);
+	return a ? "alert-" + a : null;
+});
 const emit = defineEmits(["head-pointerdown"]);
 function onHeadDragStart(e) {
 	if (props.frame !== "tile") return;
@@ -155,7 +161,7 @@ function moreMenu(e) {
 			</div>
 		</div>
 		<header class="chat-head" :class="{ 'frame-grip': frame }" :draggable="frame === 'tile'" @dragstart="onHeadDragStart" @pointerdown="onHeadPointerDown" @contextmenu="openChatMenu($event, buffer.id)" @touchstart.passive="headTouchStart" @touchmove.passive="headTouchEnd" @touchend="headTouchEnd" @touchcancel="headTouchEnd">
-			<button class="icon-btn mobile-only" :title="$t('Menu')" @click="state.ui.sidebarOpen = true"><Icon name="menu" /></button>
+			<button class="icon-btn mobile-only menu-btn" :class="menuAlertClass" :title="menuAlertClass === 'alert-hl' ? $t('Menu: new direct messages or mentions') : menuAlertClass === 'alert-new' ? $t('Menu: new messages') : $t('Menu')" @click="state.ui.sidebarOpen = true"><Icon name="menu" /></button>
 			<Avatar v-if="buffer.type === 'query'" :nick="buffer.name" :user="peer" :size="32" presence style="cursor: pointer" @click="openPeer" @contextmenu="openUserMenu($event, buffer.netId, buffer.name, buffer.id)" />
 			<span v-else-if="buffer.type === 'channel' && buffer.avatar" class="avatar" style="width: 32px; height: 32px"><img class="face" :src="buffer.avatar" alt="" style="border-radius: 9px" /></span>
 			<div class="title">
