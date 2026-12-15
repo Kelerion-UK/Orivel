@@ -85,7 +85,7 @@ export function historyIsSecret(line) {
 /** How long a message must stay unread, while you're using Orivel elsewhere, before other devices get a silent push. */
 const quietDelay = () => Number((process.env.ORIVEL_QUIET_PUSH_MS || process.env.LUMEN_QUIET_PUSH_MS)) || 8000;
 
-const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-test", "push-sound", "sessions", "session-signout", "uploads", "upload-delete", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal", "account", "save-message", "saved"]);
+const GUEST_BLOCKED = new Set(["network-add", "network-edit", "network-remove", "network-order", "push-subscribe", "push-diag", "push-test", "push-sound", "sessions", "session-signout", "uploads", "upload-delete", "theme-save", "theme-delete", "metadata-set-all", "call-ice", "call-signal", "account", "save-message", "saved"]);
 
 /** The old built-in default; treated as "not set" so the configured default applies. */
 const OLD_QUIT = "Lumen — a modern IRC client"; // the default quit text before the rename (and before config quitMessage)
@@ -993,6 +993,13 @@ export class UserSession {
 				if (m.on) delete sub.noSound;
 				else sub.noSound = true;
 				this.save();
+				return reply({ ok: true });
+			}
+			case "push-diag": {
+				// What a device found on connecting (its permission, its subscription, what it did): no secrets,
+				// only the endpoint's last 8 characters.
+				const s = (v) => String(v ?? "").replace(/[^\w :.@/+-]/g, "").slice(0, 80);
+				if (m.action !== "none" || !m.known) console.log(`[push] ${this.username}: ${s(m.device)} on connect: permission ${s(m.perm)}, wanted ${!!m.wanted}, local …${s(m.local) || "none"}, known ${!!m.known} → ${s(m.action)}`);
 				return reply({ ok: true });
 			}
 			case "push-unsubscribe":

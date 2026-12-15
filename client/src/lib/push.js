@@ -30,7 +30,14 @@ function deviceName() {
 	return `${br} on ${os}`;
 }
 
-export async function enablePush() {
+// One subscribe at a time: the Settings switch and the reconnect check could otherwise race, each
+// seeing the other's brand-new subscription as unknown and ending it (seen as an instant HTTP 410).
+let enabling = null;
+export function enablePush() {
+	return (enabling ||= doEnablePush().finally(() => (enabling = null)));
+}
+
+async function doEnablePush() {
 	const perm = await Notification.requestPermission();
 	if (perm !== "granted") throw new Error(t("Notifications are blocked for this site in the browser's settings."));
 	const reg = await navigator.serviceWorker.ready;
@@ -106,11 +113,24 @@ export async function resyncPush() {
 	try {
 		wanted = localStorage.getItem(WANT) === "1";
 	} catch {}
-	if (!pushSupport().ok || globalThis.Notification?.permission !== "granted") return;
-	const sub = await currentSubscription();
-	// Subscribed and the server knows it (also marks devices subscribed before this setting existed).
-	if (sub && (state.pushDevices || []).some((d) => d.endpoint === sub.endpoint)) return setWanted(true);
-	if (!wanted) return;
-	if (sub && (state.pushRemoved || []).includes(sub.endpoint)) return setWanted(false);
-	await enablePush().catch((e) => console.warn("push: couldn't subscribe again", e));
+	const perm = globalThis.Notification?.permission || "unsupported";
+	const sup = pushSupport();
+	const sub = sup.ok ? await currentSubscription() : null;
+	const known = !!sub && (state.pushDevices || []).some((d) => d.endpoint === sub.endpoint);
+	let action = "none";
+	if (!sup.ok || perm !== "granted") action = "unavailable";
+	else if (known) setWanted(true); // also marks devices subscribed before this setting existed
+	else if (!wanted) action = "not wanted";
+	else if (sub && (state.pushRemoved || []).includes(sub.endpoint)) (setWanted(false), (action = "removed elsewhere"));
+	else {
+		try {
+			const s = await enablePush();
+			state.pushEndpoint = s.endpoint;
+			action = "resubscribed";
+		} catch (e) {
+			action = "failed: " + String(e?.message || e).slice(0, 80);
+		}
+	}
+	// One line in the server log per connect when something is off, to find out why a phone loses push.
+	if (wanted || sub) request({ t: "push-diag", perm, wanted, local: sub ? sub.endpoint.slice(-8) : null, known, action, device: deviceName() }).catch(() => {});
 }

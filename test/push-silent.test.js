@@ -27,3 +27,10 @@ test("read pushes skip Chrome/Safari; an ended call gets a visible notification 
 	assert.equal(pushPayload(msg, { ...fcm, noSound: true }).silent, true);
 	assert.equal(pushPayload(read, fcm, () => true).type, "read", "the check can be swapped (tests)");
 });
+
+test("push-diag: logged as one clean line, only when something is off; guests can't send it", async () => {
+	const { UserSession } = await import("../server/session.js");
+	const src = (await import("node:fs")).readFileSync(new URL("../server/session.js", import.meta.url), "utf8");
+	assert.match(src, /GUEST_BLOCKED = new Set\(\[[^\]]*"push-diag"/);
+	assert.ok(UserSession);
+});

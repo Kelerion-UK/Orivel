@@ -372,6 +372,7 @@ const LAYOUT_CHOICES = [
 // Web Push for this device
 const push = reactive({ support: pushSupport(), busy: false, endpoint: null, mobile: /Android|iPhone|iPad/.test(navigator.userAgent) });
 // On only while the server still has this device's subscription; it drops dead ones and tells every window.
+watch(() => state.pushEndpoint, (e) => e && (push.endpoint = e));
 const pushOn = computed(() => !!push.endpoint && (state.pushDevices || []).some((d) => d.endpoint === push.endpoint));
 if (push.support.ok) currentSubscription().then((sub) => (push.endpoint = sub?.endpoint || null));
 const otherDevices = computed(() => (state.pushDevices || []).filter((d) => d.endpoint !== push.endpoint));
