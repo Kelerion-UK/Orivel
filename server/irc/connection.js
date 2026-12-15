@@ -73,6 +73,12 @@ function decodeLine(buf) {
 }
 
 /** ERROR texts that mean "you're not allowed in (right now)", as opposed to a dropped link. */
+// Chat lines you send in a row: the first SEND_BURST go at once, then one every SEND_GAP_MS (irssi's
+// defaults are 5 and 2.2 s). Servers disconnect a client that sends too much at once ("Excess Flood"),
+// and channel flood protection (UnrealIRCd's +f, InspIRCd's +f) kicks for it.
+export const SEND_BURST = 5;
+export const SEND_GAP_MS = 2000;
+
 export const REFUSAL_RE = /no access|cgi:irc|k-?lined|g-?lined|z-?lined|banned|throttl|too many (?:connections|host|user)|reconnecting too fast|not authori[sz]ed|access denied|you are not welcome/i;
 
 export class IrcConnection extends EventEmitter {
@@ -311,6 +317,7 @@ export class IrcConnection extends EventEmitter {
 
 	onClose() {
 		clearInterval(this.pingTimer);
+		this.dropPaced(); // lines still waiting belonged to that connection
 		const wasRegistered = this.registered;
 		this.registered = false;
 		this.emit("close", { wasRegistered });
@@ -381,6 +388,50 @@ export class IrcConnection extends EventEmitter {
 		this.socket.write(line + "\r\n");
 		this.emit("raw-out", line);
 		return true;
+	}
+
+	/** Send a chat line, spaced out after a burst (see SEND_BURST). Returns how many lines are waiting. */
+	paced(command, params, tags = null) {
+		const p = this.refillPace();
+		if (!p.queue.length && p.tokens >= 1) {
+			p.tokens -= 1;
+			this.raw(command, params, tags);
+			return 0;
+		}
+		p.queue.push([command, params, tags]);
+		this.drainPaced();
+		return p.queue.length;
+	}
+
+	refillPace() {
+		const now = Date.now();
+		const burst = this.opts.sendBurst ?? SEND_BURST;
+		const p = (this.pace ||= { tokens: burst, at: now, queue: [], timer: null });
+		p.tokens = Math.min(burst, p.tokens + (now - p.at) / (this.opts.sendGapMs ?? SEND_GAP_MS));
+		p.at = now;
+		return p;
+	}
+
+	drainPaced() {
+		const p = this.pace;
+		if (!p || p.timer || !p.queue.length) return;
+		const wait = Math.max(0, (1 - p.tokens) * (this.opts.sendGapMs ?? SEND_GAP_MS));
+		p.timer = setTimeout(() => {
+			p.timer = null;
+			this.refillPace();
+			while (p.queue.length && p.tokens >= 1) {
+				p.tokens -= 1;
+				this.raw(...p.queue.shift());
+			}
+			this.drainPaced();
+		}, Math.ceil(wait));
+		p.timer.unref?.();
+	}
+
+	dropPaced() {
+		if (!this.pace) return;
+		clearTimeout(this.pace.timer);
+		this.pace = null;
 	}
 
 	/** Send with a label (labeled-response). Returns the label or null. */

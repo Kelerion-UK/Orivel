@@ -58,6 +58,7 @@ export class MockIrcd {
 				buf = buf.slice(i + 1);
 				const m = parse(line);
 				m.raw = line;
+				m.at = Date.now();
 				this.received.push(m);
 				this.handlers = this.handlers.filter((h) => !h(m));
 				this.auto(sock, m, state);
