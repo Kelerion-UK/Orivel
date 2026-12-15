@@ -53,7 +53,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - link previews: images, video and audio (with seeking), file cards, click-to-play YouTube/Vimeo, and a lightbox
   - each user picks the largest file that loads automatically (bigger ones get a “Show image · 23 MB” button) and the preview size (small/medium/large)
   - drag-and-drop or paste to upload; Settings → Account lists your uploads, to delete any of them
-  - mIRC formatting rendered, plus <kbd>Ctrl</kbd>+<kbd>B</kbd>/<kbd>I</kbd>/<kbd>U</kbd> shortcuts
+  - mIRC formatting rendered, plus <kbd>Ctrl</kbd>+<kbd>B</kbd>/<kbd>I</kbd>/<kbd>U</kbd> shortcuts, and a colour button by the message box (works on phones): text and background colours, bold, italic, underline and Plain, for the selected text or for what you type next, with a preview of how the message will look
   - joins and parts condensed into one line
   - pin and mute conversations; set a channel to notify for every message rather than just mentions
   - sign-in security (Settings → Account & security): change your password, two-factor codes from an authenticator app with recovery codes, and passkeys (fingerprint, face or device PIN; needs HTTPS on a host name). Locked out? The admin runs `orivel 2fa-off <user>`
