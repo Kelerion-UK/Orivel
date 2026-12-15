@@ -311,6 +311,8 @@ defineExpose({ jumpTo });
 function openUser(e, nick) {
 	state.ui.userCard = { netId: props.buffer.netId, nick, x: e.clientX, y: e.clientY };
 }
+// Selecting text on a join/leave line (to copy it) shouldn't also open or close it.
+const textSelected = () => !!window.getSelection?.()?.toString();
 </script>
 
 <template>
@@ -324,16 +326,16 @@ function openUser(e, nick) {
 				<div v-if="it.kind === 'day'" class="day-sep">{{ it.label }}</div>
 				<div v-else-if="it.kind === 'unread'" class="unread-sep">{{ $t("New messages") }}</div>
 				<Message v-else-if="it.kind === 'msg'" :msg="it.msg" :first="it.first" :buffer="buffer" :data-id="it.msg.id" @jump="jumpTo" />
-				<div v-else-if="it.kind === 'events'" class="event-line joinpart" :class="it.msgs.length === 1 ? 'ev-' + evKind(it.msgs[0]) : 'ev-group'" :data-time="it.msgs[0].time">
+				<div v-else-if="it.kind === 'events'" class="event-line joinpart" :class="it.msgs.length === 1 ? 'ev-' + evKind(it.msgs[0]) : ['ev-group', 'ev-toggle']" :data-time="it.msgs[0].time" :title="it.msgs.length > 1 ? (expanded[it.key] ? $t('Click to collapse') : $t('Show each one with its time')) : null" @click="it.msgs.length > 1 && !textSelected() && (expanded[it.key] = !expanded[it.key])">
 					<span class="ev-icon">{{ it.msgs.length === 1 ? ICONS[it.msgs[0].type] : "" }}</span>
 					<span v-if="it.msgs.length === 1">
 						<template v-for="(p, i) in eventParts(it.msgs[0])" :key="i"><span v-if="p.n" class="msg-nick" :style="nickStyle(p.n)" @click="openUser($event, p.n)" @contextmenu="openUserMenu($event, buffer.netId, p.n, buffer.id)">{{ p.n }}</span><template v-else>{{ p.t }}</template></template>
 					</span>
 					<!-- Several joins/leaves in a row: one coloured segment each (→ joined, ← left, ✎ renamed); click to list them with times -->
-					<span v-else-if="!expanded[it.key]" class="ev-summary" :title="$t('Show each one with its time')" @click="expanded[it.key] = true">
+					<span v-else-if="!expanded[it.key]" class="ev-summary">
 						<span v-for="seg in summaryParts(it.msgs)" :key="seg.kind" class="ev-seg" :class="'ev-' + seg.kind">
 							<b class="ev-arrow">{{ seg.icon }}</b>
-							<template v-for="(n, i) in seg.nicks" :key="n"><template v-if="i">{{ i === seg.nicks.length - 1 && !seg.more ? $t(" and ") : ", " }}</template><span class="msg-nick" :style="nickStyle(n)" @click.stop="openUser($event, n)" @contextmenu.stop="openUserMenu($event, buffer.netId, n, buffer.id)">{{ n }}</span></template>
+							<template v-for="(n, i) in seg.nicks" :key="n"><template v-if="i">{{ i === seg.nicks.length - 1 && !seg.more ? $t(" and ") : ", " }}</template><span class="msg-nick" :style="nickStyle(n)" @contextmenu.stop="openUserMenu($event, buffer.netId, n, buffer.id)">{{ n }}</span></template>
 							<template v-if="seg.more"> {{ $t("and {n} more", { n: seg.more }) }}</template>
 							{{ seg.verb }}
 						</span>
@@ -341,7 +343,7 @@ function openUser(e, nick) {
 					<span v-else>
 						<div v-for="m in it.msgs" :key="m.id" class="ev-row ev-seg" :class="'ev-' + evKind(m)">
 							<b class="ev-arrow">{{ ICONS[m.type] }}</b>
-							<span><template v-for="(p, i) in eventParts(m)" :key="i"><span v-if="p.n" class="msg-nick" :style="nickStyle(p.n)" @click="openUser($event, p.n)" @contextmenu="openUserMenu($event, buffer.netId, p.n, buffer.id)">{{ p.n }}</span><template v-else>{{ p.t }}</template></template></span>
+							<span><template v-for="(p, i) in eventParts(m)" :key="i"><span v-if="p.n" class="msg-nick" :style="nickStyle(p.n)" @click.stop="openUser($event, p.n)" @contextmenu="openUserMenu($event, buffer.netId, p.n, buffer.id)">{{ p.n }}</span><template v-else>{{ p.t }}</template></template></span>
 							<span class="ev-row-time">{{ formatTime(m.time) }}</span>
 						</div>
 					</span>
@@ -361,3 +363,7 @@ function openUser(e, nick) {
 	</div>
 	<button v-if="!stick" class="btn sm" style="position: absolute; right: 1.5em; bottom: 7.5em; z-index: 5; box-shadow: var(--shadow)" @click="jumpToLatest">{{ $t("↓ Jump to latest") }}</button>
 </template>
+
+<style>
+.ev-toggle { cursor: pointer; }
+</style>
