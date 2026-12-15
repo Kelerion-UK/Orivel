@@ -49,6 +49,7 @@ const userMenu = (e) => {
 				<span v-if="w.user" class="wc-mask">{{ w.user }}@{{ w.host }}</span>
 			</div>
 			<div class="wc-badges">
+				<span v-if="w.whowas" class="wc-badge away" :title="$t('WHOWAS: how they were when they last used this nick')">{{ $t("Gone") }}</span>
 				<span v-if="w.operator" class="wc-badge oper" :title="w.operator">{{ $t("IRC operator") }}</span>
 				<span v-if="w.bot" class="wc-badge" :title="w.bot">{{ $t("Bot") }}</span>
 				<span v-if="w.away" class="wc-badge away">{{ $t("Away") }}</span>
@@ -71,12 +72,13 @@ const userMenu = (e) => {
 				</dd>
 			</template>
 			<template v-if="w.server"><dt>{{ $t("Server") }}</dt><dd>{{ w.server }}<span v-if="w.serverInfo" class="faint"> — {{ w.serverInfo }}</span></dd></template>
+			<template v-if="w.signoff"><dt>{{ $t("Left") }}</dt><dd>{{ w.signoff }}</dd></template>
 			<template v-if="w.signon"><dt>{{ $t("Connected") }}</dt><dd>{{ formatFull(w.signon) }} <span class="faint">({{ $t("{duration} ago", { duration: signonAgo }) }})</span></dd></template>
 			<template v-if="w.idle != null"><dt>{{ $t("Idle") }}</dt><dd>{{ formatDuration(w.idle) }}</dd></template>
 			<template v-if="w.operator"><dt>{{ $t("Operator") }}</dt><dd>{{ w.operator }}</dd></template>
 			<template v-for="(x, i) in w.extra || []" :key="'x' + i"><dt>{{ i === 0 ? $t("Also") : "" }}</dt><dd><RichText :text="x" :net-id="netId" /></dd></template>
 			<!-- What IRC operators see -->
-			<template v-if="w.connectingFrom"><dt>{{ $t("Real host") }}</dt><dd class="mono"><RichText :text="w.connectingFrom" :net-id="netId" /></dd></template>
+			<template v-if="w.connectingFrom"><dt>{{ w.whowas ? $t("Was connecting from") : $t("Real host") }}</dt><dd class="mono"><RichText :text="w.connectingFrom" :net-id="netId" /></dd></template>
 			<template v-if="w.actually"><dt>{{ $t("Actually") }}</dt><dd class="mono"><RichText :text="w.actually" :net-id="netId" /></dd></template>
 			<template v-if="w.country"><dt>{{ $t("Country") }}</dt><dd>{{ w.country }}</dd></template>
 			<template v-if="w.asn"><dt>{{ $t("Network") }}</dt><dd>{{ w.asn }}</dd></template>

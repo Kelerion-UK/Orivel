@@ -521,3 +521,54 @@ test("closing or leaving a channel updates the browser's copy of the lists; chan
 	}
 });
 
+
+test("/whowas shows a card, with what IRC operators see (UnrealIRCd 6 format)", async () => {
+	const { net, ircd, events } = await setup();
+	try {
+		ircd.send(":Kestrel!k@h JOIN #chat");
+		await wait();
+		const chan = net.getBuffer("#chat");
+		const N = "{vivid}TSP";
+		events.length = 0;
+		handleCommand(net, chan, "/whowas " + N, {});
+		await ircd.waitFor((m) => m.command === "WHOWAS" && m.params[0] === N);
+		for (const line of [
+			`314 Kestrel ${N} uid462638 20DD5AB1:DCF96115:E1B65E93:IP * :heavenly dreams`,
+			`378 Kestrel ${N} :was connecting from uid462638@2001:db8::5 2001:db8::5`,
+			`344 Kestrel ${N} GB :was connecting from United Kingdom`,
+			`569 Kestrel ${N} 5089 :was connecting from AS5089 [Virgin Media]`,
+			`330 Kestrel ${N} vivid :was logged in as`,
+			`312 Kestrel ${N} irc1.example.net :Mon Dec 14 21:03:11 2026`,
+			`369 Kestrel ${N} :End of WHOWAS`,
+		])
+			ircd.send(":irc1.example.net " + line);
+		await wait(300);
+		const cards = events.filter((e) => e.t === "msg" && e.msg.type === "whois");
+		assert.equal(cards.length, 1);
+		assert.equal(cards[0].bufId, chan.id, "shown where it was asked");
+		const w = cards[0].msg.extra;
+		assert.equal(w.whowas, true);
+		assert.equal(w.user, "uid462638");
+		assert.equal(w.realname, "heavenly dreams");
+		assert.equal(w.connectingFrom, "uid462638@2001:db8::5 2001:db8::5");
+		assert.equal(w.country, "United Kingdom (GB)");
+		assert.equal(w.asn, "AS5089 [Virgin Media]");
+		assert.equal(w.account, "vivid");
+		assert.equal(w.server, "irc1.example.net");
+		assert.equal(w.signoff, "Mon Dec 14 21:03:11 2026");
+		assert.ok(!net.whoisPending.has(net.fold(N)), "nothing left half-collected as a WHOIS");
+
+		events.length = 0;
+		handleCommand(net, chan, "/whowas nobody", {});
+		await ircd.waitFor((m) => m.command === "WHOWAS" && m.params[0] === "nobody");
+		ircd.send(":irc1.example.net 406 Kestrel nobody :There was no such nickname");
+		ircd.send(":irc1.example.net 369 Kestrel nobody :End of WHOWAS");
+		await wait(200);
+		const err = events.find((e) => e.t === "msg" && e.msg.type === "error");
+		assert.equal(err?.bufId, chan.id);
+		assert.ok(!events.some((e) => e.t === "msg" && e.msg.type === "whois"));
+	} finally {
+		net.disconnect?.();
+		await ircd.close();
+	}
+});

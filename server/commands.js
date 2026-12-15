@@ -236,6 +236,12 @@ export function handleCommand(net, buf, input, opts = {}) {
 			raw("WHOIS", [target, target]);
 			return true;
 		}
+		case "whowas":
+			// The card goes where you typed it (or their DM window), like /whois
+			if (!args[0]) return net.info("Usage: /whowas <nick> [count]", "error", buf), true;
+			if (buf && buf.type !== "server") (net.whowasFrom ||= new Map()).set(net.fold(args[0]), buf);
+			raw("WHOWAS", args.slice(0, 2));
+			return true;
 		case "away":
 			raw("AWAY", [rest || "Away"]);
 			return true;

@@ -2149,6 +2149,21 @@ export class Network {
 			case "306":
 				// RPL_UNAWAY / RPL_NOWAWAY: no "You have been marked as being away" lines either.
 				return;
+			case "314":
+				// RPL_WHOWASUSER <me> <nick> <user> <host> * :<realname>: one record starts (there can be several)
+				this.whowasStart(p);
+				return;
+			case "406": {
+				// ERR_WASNOSUCHNICK: where you asked, not the server window
+				const from = this.whowasFrom?.get(this.fold(p[1] || ""));
+				emit(from && this.buffers.get(from.key) === from ? from : server, { type: "error", text: `No record of ${p[1]}: the server doesn't remember anyone recently using that nick` });
+				return;
+			}
+			case "369": {
+				// RPL_ENDOFWHOWAS: show each record as a card, like WHOIS
+				this.whowasEnd(p[1], emit, server);
+				return;
+			}
 			case "311":
 			case "312":
 			case "313":
@@ -2167,6 +2182,7 @@ export class Network {
 			case "310":
 			case "344":
 			case "569":
+				if (this.whowasLine(msg)) return;
 				this.collectWhois(msg);
 				return;
 			case "318": {
@@ -2318,6 +2334,66 @@ export class Network {
 		const text = ["329", "333", "367", "346", "348", "352", "324"].includes(n) ? replyText(msg, this.nick) : rest.join(" ");
 		if (!text) return;
 		emit(opts.replyBuf || server, { type: n3 >= 400 && n3 < 600 ? "error" : "info", text });
+	}
+
+	// ---------------- WHOWAS ----------------
+	// Replies (modern.ircdocs.horse WHOWAS; UnrealIRCd 6 src/modules/whowas.c): per record 314, then for
+	// operators 378 "was connecting from user@realhost ip", 344 country, 569 ASN, 330 account, then 312
+	// "<server> :<sign-off time>"; 406 when there's none; 369 ends the reply.
+
+	whowasStart(p) {
+		const key = this.fold(p[1]);
+		const list = (this.whowasPending ||= new Map()).get(key) || [];
+		list.push({ whowas: true, nick: p[1], user: p[2], host: p[3], realname: p[5] ?? p[p.length - 1], meta: {} });
+		this.whowasPending.set(key, list.slice(-20));
+	}
+
+	/** A line belonging to the WHOWAS record being collected for this nick. */
+	whowasLine(msg) {
+		const p = msg.params;
+		const w = this.whowasPending?.get(this.fold(p[1] || ""))?.at(-1);
+		if (!w) return false;
+		const text = p[p.length - 1];
+		switch (msg.command) {
+			case "312":
+				w.server = p[2];
+				w.signoff = p[3]; // the time they left, as the server wrote it
+				return true;
+			case "330":
+				w.account = p[2];
+				return true;
+			case "378":
+				w.connectingFrom = text.replace(/^(?:is|was) connecting from\s*/i, "");
+				return true;
+			case "344":
+				w.country = text.replace(/^(?:is|was) connecting from\s*/i, "") + (p.length > 3 ? ` (${p[2]})` : "");
+				return true;
+			case "569":
+				w.asn = text.replace(/^(?:is|was) connecting from\s*/i, "");
+				return true;
+			case "338":
+				w.actually = p.slice(2).join(" ");
+				return true;
+		}
+		return false;
+	}
+
+	whowasEnd(asked, emit, server) {
+		const key = this.fold(asked || "");
+		const records = this.whowasPending?.get(key) || [];
+		this.whowasPending?.delete(key);
+		const from = this.whowasFrom?.get(key);
+		this.whowasFrom?.delete(key);
+		const where = this.buffers.get(key) || (from && this.buffers.get(from.key) === from ? from : null) || server;
+		for (const w of records) {
+			const parts = [`${w.nick} was ${w.user}@${w.host}`];
+			if (w.realname) parts.push(`"${w.realname}"`);
+			if (w.account) parts.push(`logged in as ${w.account}`);
+			if (w.connectingFrom) parts.push(`from ${w.connectingFrom}`);
+			if (w.server) parts.push(`on ${w.server}`);
+			if (w.signoff) parts.push(`left ${w.signoff}`);
+			emit(where, { type: "whois", text: parts.join(" · "), extra: w });
+		}
 	}
 
 	collectWhois(msg) {
