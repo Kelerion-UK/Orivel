@@ -142,6 +142,7 @@ export const state = reactive({
 		modal: null, // null | 'settings' | 'network' | 'switcher' | 'search' | 'chanlist' | 'netinfo' | 'notifylist' | 'profile'
 		modalArg: null,
 		sidebarOpen: false,
+		selectText: null, // { text }: a message opened to select part of it (Message menu → Select text)
 		userCard: null, // {netId, nick, x, y}
 		userMenu: null, // {netId, nick, bufId, x, y}
 		chatMenu: null, // {bufId, x, y}: the conversation's own menu (lib/chatMenu.js)

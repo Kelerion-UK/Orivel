@@ -25,6 +25,7 @@ import { call } from "./lib/calls.js";
 import ChannelPrompt from "./components/ChannelPrompt.vue";
 import CloseDMs from "./components/CloseDMs.vue";
 import NotifyPopups from "./components/NotifyPopups.vue";
+import SelectText from "./components/SelectText.vue";
 import NotifyList from "./components/NotifyList.vue";
 
 const modal = computed(() => state.ui.modal);
@@ -172,6 +173,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 				</div>
 			</div>
 		</div>
+		<SelectText v-if="state.ui.selectText" />
 		<NotifyPopups />
 		<div v-if="state.ui.toast" class="toast" :class="state.ui.toast.kind">{{ state.ui.toast.text }}</div>
 	</template>
