@@ -11,6 +11,22 @@ import { isPrivateAddress } from "./util.js";
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const fromB64u = (s) => Buffer.from(String(s), "base64url");
 
+/** Whether this push service accepts pushes that show no notification (only Mozilla's does). */
+export function silentOk(endpoint) {
+	try {
+		return /(^|\.)push\.services\.mozilla\.com$/.test(new URL(endpoint).hostname);
+	} catch {
+		return false;
+	}
+}
+
+/** What one subscription gets for `data`, or null for nothing (see OrivelServer.push). */
+export function pushPayload(data, sub, okSilent = silentOk) {
+	if (!data.type) return sub.noSound ? { ...data, silent: true } : data;
+	if (okSilent(sub.endpoint)) return { ...data, visible: undefined };
+	return data.visible || null;
+}
+
 /** Load (or create once) the server's VAPID key pair. */
 export function loadVapid(home) {
 	const file = path.join(home, "vapid.json");

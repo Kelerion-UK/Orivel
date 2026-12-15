@@ -47,6 +47,14 @@ self.addEventListener("push", (e) => {
 	);
 });
 
+// The browser replaced or ended the subscription (key rotation, expiry). Subscribe again with the same
+// server key; the app sends the new one to the server the next time it connects.
+self.addEventListener("pushsubscriptionchange", (e) => {
+	const key = e.oldSubscription && e.oldSubscription.options && e.oldSubscription.options.applicationServerKey;
+	if (!key || e.newSubscription) return;
+	e.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => {}));
+});
+
 self.addEventListener("notificationclick", (e) => {
 	e.notification.close();
 	const target = e.notification.data && e.notification.data.bufId;

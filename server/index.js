@@ -22,7 +22,7 @@ import { HistoryCrypto, historyMode, loadServerKey, deviceKey } from "./history-
 import { GuestSession, guestConfig, ipBucket, ipSite, makeGuestNick } from "./guest.js";
 import { Transcriber, sttReady } from "./transcribe.js";
 import { callsConfig, callsReady } from "./calls.js";
-import { loadVapid, sendPush, checkEndpoint } from "./push.js";
+import { loadVapid, sendPush, checkEndpoint, pushPayload } from "./push.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC_DIR = path.join(ROOT, "client", "dist");
@@ -1522,9 +1522,14 @@ export class OrivelServer {
 		if (session.prunePush?.()) session.save();
 		const subs = (session.data.push || []).filter((x) => !only || x.endpoint === only);
 		const subject = /^https:/.test(this.config.publicUrl || "") ? this.config.publicUrl : "mailto:orivel@" + (this.config.publicUrl ? new URL(this.config.publicUrl).hostname : "localhost");
+		// Pushes that show nothing ("read": take a notification down) only go to Firefox's push service.
+		// Chrome (FCM), Safari and Edge subscribe with userVisibleOnly and treat a push that shows no
+		// notification as a violation; Chrome Android ended subscriptions over it (HTTP 410). Those
+		// devices get `data.visible` instead when there is one (a call that has ended), otherwise nothing.
+		const payload = (sub) => pushPayload(data, sub, this.pushSilentOk);
 		const results = await Promise.all(
 			// A device with its sound off gets its notifications silently (still shown, still badged).
-			subs.map((sub) => sendPush(sub, sub.noSound && !data.type ? { ...data, silent: true } : data, { vapid: this.vapidKeys(), subject, ...(urgency ? { urgency } : {}), ...(ttl ? { ttl } : {}), allowPrivate: !!this.config.push?.allowPrivate, ca: this.pushCA }).then((r) => ({ ...r, endpoint: sub.endpoint }))),
+			subs.filter((sub) => payload(sub)).map((sub) => sendPush(sub, payload(sub), { vapid: this.vapidKeys(), subject, ...(urgency ? { urgency } : {}), ...(ttl ? { ttl } : {}), allowPrivate: !!this.config.push?.allowPrivate, ca: this.pushCA }).then((r) => ({ ...r, endpoint: sub.endpoint }))),
 		);
 		const gone = new Set(results.filter((r) => r.gone).map((r) => r.endpoint));
 		if (gone.size) {

@@ -495,7 +495,7 @@ export class UserSession {
 	/** The call with this id is answered, declined or over: nothing left to ring, and take the notification down. */
 	callSettled(id) {
 		if (this.pendingCall?.msg.signal.id === id) this.pendingCall = null;
-		if (this.callPushed?.delete(id) && (this.data.push || []).length) this.server.push?.(this, { type: "read", tag: "orivel-call", badge: this.badgeCount() }, { urgency: "normal", ttl: 60 });
+		if (this.callPushed?.delete(id) && (this.data.push || []).length) this.server.push?.(this, { type: "read", tag: "orivel-call", badge: this.badgeCount(), visible: { title: "Call ended", body: "", tag: "orivel-call", silent: true, badge: this.badgeCount() } }, { urgency: "normal", ttl: 60 });
 	}
 
 	detach(ws) {
@@ -856,6 +856,7 @@ export class UserSession {
 			inputHistory: this.inputHistory,
 			drafts: Object.fromEntries(Object.entries(this.data.drafts || {})),
 			pushDevices: this.pushDeviceList(),
+			pushRemoved: this.data.pushRemoved || [],
 			server: { ...this.server.publicInfo(), layouts: (this.layoutsSent = this.layoutsAllowed()), ...this.releaseNotice() },
 			historyLock: this.guest ? null : this.historyLockState(),
 		};
@@ -995,6 +996,8 @@ export class UserSession {
 				return reply({ ok: true });
 			}
 			case "push-unsubscribe":
+				// Removed from another device's list: remember it, so that device doesn't quietly sign itself up again.
+				if (m.remote && typeof m.endpoint === "string" && m.endpoint.length <= 2000) this.data.pushRemoved = [...(this.data.pushRemoved || []).filter((e) => e !== m.endpoint), m.endpoint].slice(-20);
 				this.data.push = (this.data.push || []).filter((x) => x.endpoint !== m.endpoint);
 				this.save();
 				console.log(`[push] ${this.username}: unsubscribed a device`);

@@ -1,7 +1,7 @@
 // What signing out removes from this browser. On a shared computer the next person shouldn't see
 // which conversation was open, this account's layout, settings or theme, or a guest's nickname.
 // Device settings (orivel.devicePrefs: scale, sounds…) stay: they belong to the device.
-export const ACCOUNT_KEYS = ["orivel.prefs", "orivel.prefsOwner", "orivel.active", "orivel.reactionsDropped", "orivel.menuCollapsed", "orivel.layout", "orivel.themeCSS", "orivel.guestNick"];
+export const ACCOUNT_KEYS = ["orivel.prefs", "orivel.prefsOwner", "orivel.active", "orivel.reactionsDropped", "orivel.menuCollapsed", "orivel.layout", "orivel.themeCSS", "orivel.guestNick", "orivel.pushWanted"];
 
 export function forgetAccount(storage = globalThis.localStorage) {
 	for (const k of ACCOUNT_KEYS) {

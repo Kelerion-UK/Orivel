@@ -56,6 +56,7 @@ test("DMs are pushed (encrypted) only when no tab is visible", async () => {
 	fs.writeFileSync(file, JSON.stringify(data));
 	const server = new OrivelServer({ ...loadConfig(home), port: 0, host: "127.0.0.1", securityCheck: false, push: { allowPrivate: true }, publicUrl: "https://irc.example.org" });
 	server.pushCA = tls.cert;
+	server.pushSilentOk = () => true; // the local test service stands in for Firefox's (pushes that show nothing are allowed)
 	const { port } = await server.listen();
 	try {
 		await ircd.waitFor((m) => m.command === "CAP" && m.params[0] === "END", 4000);

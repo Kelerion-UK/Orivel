@@ -120,6 +120,7 @@ export const state = reactive({
 	historyLock: null, // encrypted history: "locked" or "enrol" when this browser has no key yet
 	inputHistory: [], // lines you've typed, {b: window id, t: text}, kept on the server like .bash_history; ↑/↓ per window
 	pushDevices: [], // devices getting Web Push (Settings → Notifications)
+	pushRemoved: [], // endpoints removed from another device's list: those don't re-subscribe on their own
 	user: null,
 	socket: "offline", // offline | connecting | online
 	server: {},
@@ -379,6 +380,8 @@ const handlers = {
 			state.hasMore[bufId] = true;
 		}
 		state.pushDevices = m.pushDevices || [];
+		state.pushRemoved = m.pushRemoved || [];
+		import("./lib/push.js").then((p) => p.resyncPush()).catch(() => {});
 		state.drafts = m.drafts || {};
 		state.historyLock = m.historyLock || null; // "locked" / "enrol": encrypted history (account mode)
 		const saved = localStorage.getItem("orivel.active");

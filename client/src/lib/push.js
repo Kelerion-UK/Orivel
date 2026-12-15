@@ -57,6 +57,7 @@ export async function enablePush() {
 	const r = await request({ t: "push-subscribe", sub: sub.toJSON(), device: deviceName(), sound: state.prefs.notifySound !== false });
 	if (!r.ok) throw new Error(r.error || t("The server refused the subscription"));
 	state.pushDevices = [...(state.pushDevices || []).filter((d) => d.endpoint !== sub.endpoint), { endpoint: sub.endpoint, device: deviceName(), added: Date.now() }];
+	setWanted(true);
 	return sub;
 }
 
@@ -67,6 +68,7 @@ export async function setPushSound(on) {
 }
 
 export async function disablePush() {
+	setWanted(false);
 	const sub = await currentSubscription();
 	if (sub) {
 		await request({ t: "push-unsubscribe", endpoint: sub.endpoint });
@@ -81,6 +83,34 @@ export async function testPush() {
 }
 
 export async function forgetDevice(endpoint) {
-	await request({ t: "push-unsubscribe", endpoint });
+	await request({ t: "push-unsubscribe", endpoint, remote: true });
 	state.pushDevices = (state.pushDevices || []).filter((d) => d.endpoint !== endpoint);
+}
+
+// This device has push turned on. Kept apart from the subscription itself, which the browser or the
+// push service can end on its own (Chrome does after a push that shows nothing, or when it rotates keys).
+const WANT = "orivel.pushWanted";
+function setWanted(on) {
+	try {
+		on ? localStorage.setItem(WANT, "1") : localStorage.removeItem(WANT);
+	} catch {}
+}
+
+/**
+ * On connecting: if push is on for this device but the browser or the server has lost the subscription,
+ * subscribe again without asking. Not if it was removed from another device's list (that was a choice),
+ * nor if notification permission has been taken away.
+ */
+export async function resyncPush() {
+	let wanted = false;
+	try {
+		wanted = localStorage.getItem(WANT) === "1";
+	} catch {}
+	if (!pushSupport().ok || globalThis.Notification?.permission !== "granted") return;
+	const sub = await currentSubscription();
+	// Subscribed and the server knows it (also marks devices subscribed before this setting existed).
+	if (sub && (state.pushDevices || []).some((d) => d.endpoint === sub.endpoint)) return setWanted(true);
+	if (!wanted) return;
+	if (sub && (state.pushRemoved || []).includes(sub.endpoint)) return setWanted(false);
+	await enablePush().catch((e) => console.warn("push: couldn't subscribe again", e));
 }
