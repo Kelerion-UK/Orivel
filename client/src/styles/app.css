@@ -751,3 +751,6 @@ h3.settings-h:first-child { margin-top: 0; }
 :root[data-pulse="off"] .sec-head.attention .count { animation: none; }
 :root[data-counts="subtle"] :is(.buf-item, .net-head, .sec-head, .win-chip) .count, :root[data-counts="subtle"] .badge { background: transparent; color: var(--text-muted); box-shadow: none; font-weight: 600; min-width: 0; padding: 0 0.2em; }
 :root[data-counts="subtle"] :is(.buf-item, .net-head, .sec-head, .win-chip) .count.hl, :root[data-counts="subtle"] .badge.hl { color: var(--highlight-badge); }
+
+.theme-editor-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr); gap: 1.4em; }
+@media (max-width: 760px) { .theme-editor-cols { grid-template-columns: minmax(0, 1fr); } }

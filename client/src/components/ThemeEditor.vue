@@ -148,7 +148,7 @@ function askDelete() {
 			<button class="btn sm" style="width: fit-content" @click="applyPasted">{{ $t("Apply") }}</button>
 		</div>
 
-		<div style="display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr); gap: 1.4em">
+		<div class="theme-editor-cols">
 			<div>
 				<div class="row" style="background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.7em; margin-bottom: 1em; flex-wrap: wrap">
 					<Icon name="sparkles" />
@@ -159,7 +159,7 @@ function askDelete() {
 				</div>
 				<template v-for="(vars, g) in groups" :key="g">
 					<h3 class="settings-h">{{ g }}</h3>
-					<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.4em 1em">
+					<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 0.4em 1em">
 						<div v-for="v in vars" :key="v.key" class="row" style="gap: 0.45em">
 							<input type="color" :value="base(shown(v.key))" :title="v.label" style="width: 34px; height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0; background: none; cursor: pointer; flex: none" @input="setColor(v.key, $event.target.value)" />
 							<div class="grow">
