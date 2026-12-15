@@ -27,6 +27,8 @@ self.addEventListener("push", (e) => {
 		self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
 			// A visible tab already shows its own notification.
 			if (d.tag !== "orivel-test" && !d.call && list.some((c) => c.visibilityState === "visible")) return;
+			// The Settings Test button waits for this to say where a push got lost.
+			const told = (shown, error) => d.tag === "orivel-test" && list.forEach((c) => c.postMessage({ type: "push-test-result", shown, error, permission: self.Notification ? self.Notification.permission : "unknown" }));
 			return self.registration.showNotification(d.title || "Orivel", {
 				body: d.body || "",
 				tag: d.tag || undefined,
@@ -42,7 +44,7 @@ self.addEventListener("push", (e) => {
 				badge: "/icon-monochrome-512.png",
 				timestamp: d.time || Date.now(),
 				data: { bufId: d.bufId || null },
-			});
+			}).then(() => told(true), (e) => told(false, String((e && e.message) || e)));
 		}),
 	);
 });

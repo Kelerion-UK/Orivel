@@ -410,10 +410,10 @@ function setSound(on) {
 }
 async function pushTest() {
 	push.busy = true;
-	const r = await testPush().catch((e) => ({ ok: false, error: e.message }));
+	toast(tr("Sent — checking it arrives…"));
+	const r = await testPush().catch((e) => ({ ok: false, text: e.message }));
 	push.busy = false;
-	if (r.ok) toast(tr("Sent — it should pop up in a moment (it shows even with this tab open)"));
-	else toast(r.error || tr("The push service refused it ({codes})", { codes: r.results?.map((x) => x.status || x.error).join(", ") }), "error");
+	toast(r.text, r.ok ? undefined : "error");
 }
 
 const CAPS_SUPPORTED = [

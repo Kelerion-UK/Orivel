@@ -1,6 +1,7 @@
 import { t } from "./i18n.js";
 // Web Push subscription for "notify me when Orivel isn't open".
 import { state, request } from "../store.js";
+import { diagnosePush } from "./push-test.js";
 
 export function pushSupport() {
 	if (state.guest) return { ok: false, why: "Not available in guest chat — ask for an account to get notifications on your phone." };
@@ -84,9 +85,8 @@ export async function disablePush() {
 	}
 }
 
-export async function testPush() {
-	const sub = await currentSubscription();
-	return request({ t: "push-test", endpoint: sub?.endpoint });
+export function testPush(opts = {}) {
+	return diagnosePush({ state, req: request, currentSubscription, ...opts });
 }
 
 export async function forgetDevice(endpoint) {
