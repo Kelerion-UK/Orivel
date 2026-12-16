@@ -37,3 +37,8 @@ test("Portuguese: Portugal gets pt-PT, Brazil and plain pt get pt-BR", () => {
 test("Welsh browsers get Welsh", () => {
 	assert.equal(resolveLanguage("auto", ["cy-GB"]), "cy");
 });
+
+test("Dutch and Belgian-Dutch browsers get Dutch", () => {
+	assert.equal(resolveLanguage("auto", ["nl-NL"]), "nl");
+	assert.equal(resolveLanguage("auto", ["nl-BE"]), "nl");
+});

@@ -23,6 +23,7 @@ export const LANGUAGES = [
 	{ code: "id", name: "Bahasa Indonesia", english: "Indonesian", flag: "🇮🇩" },
 	{ code: "fr", name: "Français", english: "French", flag: "🇫🇷" },
 	{ code: "it", name: "Italiano", english: "Italian", flag: "🇮🇹" },
+	{ code: "nl", name: "Nederlands", english: "Dutch", flag: "🇳🇱" },
 	{ code: "ja", name: "日本語", english: "Japanese", flag: "🇯🇵" },
 	{ code: "ru", name: "Русский", english: "Russian", flag: "🇷🇺" },
 	{ code: "de", name: "Deutsch", english: "German", flag: "🇩🇪" },
