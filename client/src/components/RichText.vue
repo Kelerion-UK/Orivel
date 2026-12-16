@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { renderModel, styleFor, findIPs, fold, stripFormatting } from "../lib/format.js";
 import { hasEmoji, splitEmoji } from "../lib/emoji.js";
-import { addons, addonNicks, addonChannelExtra, withAddonNicks } from "../lib/addons.js";
+import { addons, addonNicks, addonChannelExtra, addonPromptExtra, withAddonNicks } from "../lib/addons.js";
 import { state, setActive, openMedia, isImageUrl, openUserMenu, openIrcLink } from "../store.js";
 
 // sender/bufferName: who sent this line and where (for optional add-ons, lib/addons.js)
@@ -38,7 +38,8 @@ function withIPs(segs) {
 function clickChannel(e, name) {
 	const open = Object.values(state.buffers).find((b) => b.netId === props.netId && b.type === "channel" && b.joined && fold(b.name) === fold(name));
 	if (open) return setActive(open.id);
-	state.ui.chanPrompt = { netId: props.netId, name, x: e.clientX, y: e.clientY };
+	const extra = addons.length ? addonPromptExtra() : null; // add-on buttons, if any (none in a plain install)
+	state.ui.chanPrompt = { netId: props.netId, name, x: e.clientX, y: e.clientY, ...(extra ? { extra } : {}) };
 }
 
 // Right-click on a #channel: only where an add-on has options for the line (none in a plain install)

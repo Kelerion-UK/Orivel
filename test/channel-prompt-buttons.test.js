@@ -13,3 +13,10 @@ test("add-on buttons sit between Cancel and Join", () => {
 	assert.ok(cancel > 0 && cancel < extra && extra < join);
 	assert.equal(src.match(/class="row"/g).length, 2, "no separate row for them");
 });
+
+test("add-ons can put buttons in the left-click join prompt", async () => {
+	const { addonPromptExtra } = await import("../client/src/lib/addons.js");
+	assert.equal(addonPromptExtra([]), null, "none in a plain install");
+	const item = { id: "x", label: "Info", template: "/info {channel}" };
+	assert.deepEqual(addonPromptExtra([{}, { channelPromptExtra: { items: [item] } }]), { items: [item] });
+});

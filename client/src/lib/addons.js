@@ -6,6 +6,8 @@
 //     (text is the line without IRC formatting; sender is who sent the line)
 //   channelMenuExtra -> { label, items: [{ id, label, template }] }: what right-clicking a #channel in such a line offers
 //     (template is a command with {channel}, e.g. "/topic {channel}"); applies to the lines nicksInText accepts
+//   channelPromptExtra -> { label, items: [{ id, label, template }] }: buttons in the prompt that left-clicking any
+//     #channel you're not in opens (between Cancel and Join, which stays the default)
 //   menuExtra -> { label, items: [{ id, label, icon, template }] }: a section shown at the top of that menu
 //     (templates are commands, as in Settings -> Right-click menus, e.g. "/whois {nick}")
 
@@ -36,6 +38,12 @@ export function addonNicks(ctx, list = addons) {
 		}
 	}
 	return out;
+}
+
+/** The add-ons' buttons for the left-click join prompt: { items } or null. */
+export function addonPromptExtra(list = addons) {
+	const items = list.flatMap((a) => (Array.isArray(a.channelPromptExtra?.items) ? a.channelPromptExtra.items : []));
+	return items.length ? { items } : null;
 }
 
 /** What right-clicking a #channel in this line offers: { label, items } from the add-ons that recognise the line, or null. */
