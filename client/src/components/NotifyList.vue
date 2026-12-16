@@ -71,7 +71,7 @@ onMounted(() => input.value?.focus());
 					<p class="hint" style="margin-top: 0">{{ $t("You're told when someone on this list comes online (with a notification) or goes offline.") }}</p>
 					<p v-if="net && !net.features?.monitor" class="hint" style="color: var(--warning)">{{ $t("This server doesn't support MONITOR, so Orivel can't watch for anyone here.") }}</p>
 					<form class="row" style="gap: 0.5em; margin: 0.8em 0 0.4em" @submit.prevent="add">
-						<input ref="input" v-model="nick" class="input" style="flex: 1" :placeholder="$t('Nickname')" spellcheck="false" autocomplete="off" maxlength="64" @input="error = ''" />
+						<input ref="input" v-model="nick" class="input" style="flex: 1" :placeholder="$t('Nickname')" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="64" @input="error = ''" />
 						<button class="btn primary" :disabled="busy || !nick.trim()">{{ $t("Add") }}</button>
 					</form>
 					<p v-if="error" class="hint" style="color: var(--danger); margin: 0 0 0.6em">{{ error }}</p>

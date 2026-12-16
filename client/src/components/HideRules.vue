@@ -31,7 +31,7 @@ const MATCH_LABELS = { word: /* i18n */ "Whole word", anywhere: /* i18n */ "Anyw
 			<div v-for="(r, i) in cfg.hideRules" :key="r.id" class="hl-rule" :class="{ off: !r.enabled }">
 				<div class="hl-line">
 					<input v-model="r.enabled" type="checkbox" class="switch sm" :title="r.enabled ? $t('On') : $t('Off')" />
-					<input v-model="r.pattern" class="input hl-pattern" spellcheck="false" :class="{ bad: errorFor(r) }" />
+					<input v-model="r.pattern" class="input hl-pattern" autocapitalize="none" autocorrect="off" spellcheck="false" :class="{ bad: errorFor(r) }" />
 					<div class="seg sm">
 						<button v-for="(label, k) in MATCH_LABELS" :key="k" :class="{ on: r.match === k }" @click="r.match = k">{{ $t(label) }}</button>
 					</div>
@@ -44,12 +44,12 @@ const MATCH_LABELS = { word: /* i18n */ "Whole word", anywhere: /* i18n */ "Anyw
 						<option :value="null">{{ $t("all networks") }}</option>
 						<option v-for="n in nets" :key="n.id" :value="n.id">{{ n.name }}</option>
 					</select>
-					<input v-model="r.channels" class="input sm grow" :placeholder="$t('every channel and DM — or e.g. #ops, #help-*')" spellcheck="false" />
+					<input v-model="r.channels" class="input sm grow" :placeholder="$t('every channel and DM — or e.g. #ops, #help-*')" autocapitalize="none" autocorrect="off" spellcheck="false" />
 				</div>
 				<div v-if="errorFor(r)" class="hl-error">{{ errorFor(r) }}</div>
 			</div>
 			<form class="row hl-add" @submit.prevent="addRule">
-				<input v-model="newWord" class="input grow" :placeholder="$t('Add a word or sentence to hide…')" spellcheck="false" />
+				<input v-model="newWord" class="input grow" :placeholder="$t('Add a word or sentence to hide…')" autocapitalize="none" autocorrect="off" spellcheck="false" />
 				<button class="btn sm primary" :disabled="!newWord.trim()">{{ $t("Add") }}</button>
 			</form>
 		</div>

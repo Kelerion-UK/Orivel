@@ -118,7 +118,7 @@ onMounted(load);
 						</div>
 						<p v-if="!list.entries.length" class="muted">{{ $t("None.") }}</p>
 						<form v-if="canEdit" class="row mode-row" @submit.prevent="change(m, '+', mask[m])">
-							<input v-model="mask[m]" class="input grow" placeholder="nick!user@host" spellcheck="false" />
+							<input v-model="mask[m]" class="input grow" placeholder="nick!user@host" autocapitalize="none" autocorrect="off" spellcheck="false" />
 							<button class="btn sm">{{ $t("Add") }}</button>
 						</form>
 					</template>
