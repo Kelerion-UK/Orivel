@@ -1,8 +1,9 @@
 <script setup>
 // Settings → Notifications → Highlights. Edits `cfg` (highlightNick, highlightRules, highlightExceptions);
 // the "Try it" box uses the very same matcher as the server.
-import { computed, ref } from "vue";
-import { state } from "../store.js";
+import { computed, onMounted, ref } from "vue";
+import { state, request, openModal } from "../store.js";
+import { countByRule } from "../lib/rule-mentions.js";
 import { compileHighlighter, ruleRegex } from "../../../server/highlight.js";
 import Icon from "./Icon.vue";
 
@@ -19,6 +20,16 @@ function addRule() {
 }
 function removeRule(i) {
 	props.cfg.highlightRules.splice(i, 1);
+}
+// How many of your recent mentions each rule matches; the number opens Mentions showing just those
+const mentions = ref(null);
+onMounted(async () => {
+	const r = await request({ t: "mentions" });
+	mentions.value = r?.results || [];
+});
+const counts = computed(() => (mentions.value ? countByRule(props.cfg.highlightRules, mentions.value, props.cfg.highlightExceptions) : {}));
+function showMentions(r) {
+	openModal("search", { mode: "mentions", rule: JSON.parse(JSON.stringify(r)), exceptions: [...props.cfg.highlightExceptions] });
 }
 const errorFor = (r) => (r.pattern.trim() ? ruleRegex(r).error : null);
 
@@ -79,6 +90,7 @@ const MATCH_HINTS = {
 						<button v-for="(label, k) in MATCH_LABELS" :key="k" :class="{ on: r.match === k }" @click="r.match = k">{{ $t(label) }}</button>
 					</div>
 					<button class="btn sm hl-case" :class="{ primary: r.caseSensitive }" :title="r.caseSensitive ? $t('Case-sensitive') : $t('Any case')" @click="r.caseSensitive = !r.caseSensitive">{{ $t("Aa") }}</button>
+					<button v-if="counts[r.id] != null" class="btn sm hl-count" :class="{ ghost: !counts[r.id] }" :disabled="!counts[r.id]" :title="$t('Your recent mentions this matches — click to see them')" @click="showMentions(r)">{{ counts[r.id] }}</button>
 					<button class="btn sm ghost icon" :title="$t('Remove')" @click="removeRule(i)"><Icon name="trash" :size="15" /></button>
 				</div>
 				<div class="hl-line hl-where">

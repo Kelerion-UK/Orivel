@@ -7,6 +7,7 @@ import { stripFormatting, nickColor, extractUrls } from "../lib/format.js";
 import { formatFull } from "../lib/time.js";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
+import { mentionMatches } from "../lib/rule-mentions.js";
 
 const arg = state.ui.modalArg || {};
 // "search" | "mentions" | "saved" | "links" | "date"
@@ -14,6 +15,8 @@ const mode = ref(arg.mode || (arg.mentions ? "mentions" : "search"));
 const date = ref("");
 const scopeBuf = ref(arg.bufId || null);
 const q = ref("");
+// Mentions opened from a highlight rule's count (Settings → Notifications): only what that rule matches
+const rule = ref(arg.rule || null);
 const results = ref([]);
 const busy = ref(false);
 const more = ref(false); // Links: older pages to load as you scroll
@@ -49,7 +52,7 @@ async function run() {
 		if (date.value && here) r = await request({ t: "history-from", netId: here.netId, bufId: here.id, time: new Date(date.value + "T00:00").getTime() });
 	} else if (q.value.trim()) r = await request({ t: "search", query: q.value, netId: b?.netId, bufId: b?.id });
 	if (asked !== mode.value) return; // you've moved to another tab meanwhile
-	results.value = r?.results || [];
+	results.value = asked === "mentions" && rule.value ? (r?.results || []).filter((x) => mentionMatches(rule.value, x, arg.exceptions)) : r?.results || [];
 	more.value = asked === "links" && !!r?.more;
 	busy.value = false;
 }
@@ -142,6 +145,9 @@ function highlight(text) {
 				</div>
 				<input v-if="mode === 'search'" v-model="q" class="input grow" :placeholder="$t('Search messages…  (from:nick supported)')" autofocus @input="onInput" @keydown.enter="run" />
 				<input v-else-if="mode === 'date'" v-model="date" type="date" class="input grow" :aria-label="$t('Date')" @change="run" />
+				<div v-else-if="mode === 'mentions' && rule" class="grow muted row" style="gap: 0.4em">
+					{{ $t("Mentions matching") }} <span class="chip">{{ rule.pattern }}<button :title="$t('Show all mentions')" @click="rule = null; run()">×</button></span>
+				</div>
 				<div v-else class="grow muted">{{ mode === "mentions" ? $t("Messages that highlighted you") : mode === "saved" ? $t("Messages you saved") : $t("Links and files, newest first") }}</div>
 				<button class="icon-btn" @click="closeModal"><Icon name="x" /></button>
 			</div>

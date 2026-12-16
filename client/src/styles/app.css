@@ -613,6 +613,7 @@ h3.settings-h:first-child { margin-top: 0; }
 .hl-pattern { flex: 1 1 10em; min-width: 8em; font-family: var(--font-mono); }
 .hl-pattern.bad { border-color: var(--danger); }
 .hl-case { font-weight: 700; min-width: 2.4em; }
+.hl-count { min-width: 2.4em; font-variant-numeric: tabular-nums; }
 .hl-where { font-size: 0.9em; }
 .hl-where { flex-wrap: nowrap; }
 .hl-where .select.sm { width: auto; flex: 0 0 auto; max-width: 45%; padding-top: 0.25em; padding-bottom: 0.25em; }
