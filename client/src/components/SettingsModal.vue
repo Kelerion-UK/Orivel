@@ -748,7 +748,7 @@ async function forgetFolder() {
 							<div class="s-text">
 								<b>{{ $t("Push Notifications") }}</b>
 								<span v-if="notifPerm === 'denied'">{{ $t("Blocked for this site in the browser's settings. Allow notifications for this site there, then turn this on.") }}</span>
-								<span v-else-if="notifPerm === 'unsupported'">{{ $t("This browser can't show notifications.") }}</span>
+								<span v-else-if="notifPerm === 'unsupported'">{{ push.support.ok ? $t("This browser can't show notifications.") : $t(push.support.why) }}</span>
 								<span v-else-if="!push.support.ok">{{ $t(push.support.why) }} {{ $t("Until then, notifications only show while Orivel is open.") }}</span>
 								<span v-else>{{ push.mobile ? $t("Highlights and direct messages on this phone, even when Orivel is closed (end-to-end encrypted)") : $t("Highlights and direct messages on this computer, even when Orivel is closed (end-to-end encrypted)") }}</span>
 							</div>
