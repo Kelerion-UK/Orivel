@@ -10,6 +10,7 @@ import { reactive } from "vue";
 
 // flag: an emoji flag for the picker (a language isn't a country; this is just the usual shorthand).
 // english: the name in English, shown under the native one.
+// base: another language whose file is loaded first, so this one's file holds only what differs (pt-PT on pt-BR).
 export const LANGUAGES = [
 	{ code: "en-GB", name: "English (UK)", english: "English (UK)", flag: "🇬🇧" }, // the source text: no file
 	{ code: "en-US", name: "English (US)", english: "English (US)", flag: "🇺🇸" },
@@ -19,6 +20,7 @@ export const LANGUAGES = [
 	{ code: "pt-BR", name: "Português (Brasil)", english: "Portuguese (Brazil)", flag: "🇧🇷" },
 	{ code: "id", name: "Bahasa Indonesia", english: "Indonesian", flag: "🇮🇩" },
 	{ code: "fr", name: "Français", english: "French", flag: "🇫🇷" },
+	{ code: "it", name: "Italiano", english: "Italian", flag: "🇮🇹" },
 	{ code: "ja", name: "日本語", english: "Japanese", flag: "🇯🇵" },
 	{ code: "ru", name: "Русский", english: "Russian", flag: "🇷🇺" },
 	{ code: "de", name: "Deutsch", english: "German", flag: "🇩🇪" },
@@ -62,11 +64,12 @@ export async function setLanguage(pref) {
 	const code = resolveLanguage(pref);
 	let messages = {};
 	if (code !== "en-GB") {
-		const load = loaders[`../locales/${code}.json`];
-		try {
-			messages = load ? await load() : {};
-		} catch {
-			messages = {};
+		const base = LANGUAGES.find((l) => l.code === code)?.base;
+		for (const c of base ? [base, code] : [code]) {
+			const load = loaders[`../locales/${c}.json`];
+			try {
+				messages = { ...messages, ...(load ? await load() : {}) };
+			} catch {}
 		}
 	}
 	i18n.messages = messages;
