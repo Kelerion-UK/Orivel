@@ -26,7 +26,7 @@ function add(net) {
 		</div>
 		<p v-if="!list(net).length" class="muted">{{ $t("Nobody.") }}</p>
 		<form class="ignore-row" @submit.prevent="add(net)">
-			<input v-model="entry[net.id]" class="input grow" :placeholder="$t('Nick or mask to ignore')" spellcheck="false" autocomplete="off" />
+			<input v-model="entry[net.id]" class="input grow" :placeholder="$t('Nick or mask to ignore')" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" />
 			<button class="btn sm">{{ $t("Ignore") }}</button>
 		</form>
 	</div>

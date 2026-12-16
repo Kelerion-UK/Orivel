@@ -126,7 +126,7 @@ const IP_SITES = [
 				</div>
 				<template v-if="!locked">
 					<div class="row">
-						<div class="field grow"><label>{{ $t("Server") }}</label><input v-model="form.host" class="input" :placeholder="$t('irc.example.net')" required /></div>
+						<div class="field grow"><label>{{ $t("Server") }}</label><input v-model="form.host" class="input" autocapitalize="none" autocorrect="off" spellcheck="false" :placeholder="$t('irc.example.net')" required /></div>
 						<div class="field" style="width: 100px"><label>{{ $t("Port") }}</label><input v-model="form.port" class="input" type="number" min="1" max="65535" /></div>
 					</div>
 					<label class="row" style="margin-bottom: 0.9em"><input v-model="form.tls" type="checkbox" class="switch" /> {{ $t("Use TLS (recommended)") }}</label>
@@ -134,10 +134,10 @@ const IP_SITES = [
 				<label class="row" style="margin-bottom: 0.6em"><input v-model="form.autoconnect" type="checkbox" class="switch" /> {{ $t("Connect automatically") }}</label>
 				<h3 class="settings-h">{{ $t("You") }}</h3>
 				<div class="row">
-					<div class="field grow"><label>{{ $t("Nickname") }}</label><input v-model="form.nick" class="input" :placeholder="'orivel' + 123" autocomplete="off" /></div>
+					<div class="field grow"><label>{{ $t("Nickname") }}</label><input v-model="form.nick" class="input" autocapitalize="none" autocorrect="off" spellcheck="false" :placeholder="'orivel' + 123" autocomplete="off" /></div>
 					<div class="field grow"><label>{{ $t("Real name") }}</label><input v-model="form.realname" class="input" :placeholder="$t('Orivel IRC user')" /></div>
 				</div>
-				<div class="field"><label>{{ $t("Channels to join") }}</label><input v-model="form.autojoin" class="input" :placeholder="$t('#orivel, #ircv3')" /></div>
+				<div class="field"><label>{{ $t("Channels to join") }}</label><input v-model="form.autojoin" class="input" autocapitalize="none" autocorrect="off" spellcheck="false" :placeholder="$t('#orivel, #ircv3')" /></div>
 
 				<h3 class="settings-h">{{ $t("Sign-in") }}</h3>
 				<div class="row">
@@ -168,12 +168,12 @@ const IP_SITES = [
 					<template v-if="!locked">
 					<div class="field">
 						<label>{{ $t("Fallback servers") }}</label>
-						<input v-model="form.servers" class="input" :placeholder="$t('irc2.example.net, irc3.example.net:6697')" spellcheck="false" />
+						<input v-model="form.servers" class="input" :placeholder="$t('irc2.example.net, irc3.example.net:6697')" autocapitalize="none" autocorrect="off" spellcheck="false" />
 						<div class="hint">{{ $t("If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add") }} <code>:port</code>.</div>
 					</div>
 					</template>
 					<div class="row">
-						<div class="field grow"><label>{{ $t("Username (ident)") }}</label><input v-model="form.username" class="input" /></div>
+						<div class="field grow"><label>{{ $t("Username (ident)") }}</label><input v-model="form.username" class="input" autocapitalize="none" autocorrect="off" spellcheck="false" /></div>
 						<div class="field grow"><label>{{ $t("Server password") }} {{ c.hasPassword ? $t("(saved)") : "" }}</label><input v-model="form.password" class="input" type="password" autocomplete="new-password" /></div>
 					</div>
 					<div class="field">
@@ -183,7 +183,7 @@ const IP_SITES = [
 					</div>
 					<div class="field">
 						<label>{{ $t("IP address lookups (when you're an IRC operator)") }}</label>
-						<input v-model="form.ipLookupUrl" class="input" :placeholder="$t('off')" spellcheck="false" />
+						<input v-model="form.ipLookupUrl" class="input" :placeholder="$t('off')" autocapitalize="none" autocorrect="off" spellcheck="false" />
 						<div class="row" style="gap: 0.4em; margin-top: 0.35em; flex-wrap: wrap">
 							<button v-for="site in IP_SITES" :key="site.label" type="button" class="btn sm" @click="form.ipLookupUrl = site.url">{{ site.label }}</button>
 							<button type="button" class="btn sm ghost" @click="form.ipLookupUrl = ''">{{ $t("Off") }}</button>

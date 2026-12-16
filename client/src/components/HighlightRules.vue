@@ -85,7 +85,7 @@ const MATCH_HINTS = {
 			<div v-for="(r, i) in cfg.highlightRules" :key="r.id" class="hl-rule" :class="{ off: !r.enabled }">
 				<div class="hl-line">
 					<input v-model="r.enabled" type="checkbox" class="switch sm" :title="r.enabled ? $t('On') : $t('Off')" />
-					<input v-model="r.pattern" class="input hl-pattern" spellcheck="false" :class="{ bad: errorFor(r) }" />
+					<input v-model="r.pattern" class="input hl-pattern" autocapitalize="none" autocorrect="off" spellcheck="false" :class="{ bad: errorFor(r) }" />
 					<div class="seg sm" :title="$t(MATCH_HINTS[r.match])">
 						<button v-for="(label, k) in MATCH_LABELS" :key="k" :class="{ on: r.match === k }" @click="r.match = k">{{ $t(label) }}</button>
 					</div>
@@ -99,12 +99,12 @@ const MATCH_HINTS = {
 						<option :value="null">{{ $t("all networks") }}</option>
 						<option v-for="n in nets" :key="n.id" :value="n.id">{{ n.name }}</option>
 					</select>
-					<input v-model="r.channels" class="input sm grow" :placeholder="$t('every channel and DM — or e.g. #ops, #help-*')" spellcheck="false" />
+					<input v-model="r.channels" class="input sm grow" :placeholder="$t('every channel and DM — or e.g. #ops, #help-*')" autocapitalize="none" autocorrect="off" spellcheck="false" />
 				</div>
 				<div v-if="errorFor(r)" class="hl-error">{{ errorFor(r) }}</div>
 			</div>
 			<form class="row hl-add" @submit.prevent="addRule">
-				<input v-model="newWord" class="input grow" :placeholder="$t('Add a word or phrase to highlight…')" spellcheck="false" />
+				<input v-model="newWord" class="input grow" :placeholder="$t('Add a word or phrase to highlight…')" autocapitalize="none" autocorrect="off" spellcheck="false" />
 				<button class="btn sm primary" :disabled="!newWord.trim()">{{ $t("Add") }}</button>
 			</form>
 		</div>
@@ -113,7 +113,7 @@ const MATCH_HINTS = {
 			<label>{{ $t("Never highlight messages from") }}</label>
 			<div class="chips">
 				<span v-for="(x, i) in cfg.highlightExceptions" :key="x" class="chip">{{ x }}<button title="Remove" @click="cfg.highlightExceptions.splice(i, 1)">×</button></span>
-				<form @submit.prevent="addException"><input v-model="newException" class="input sm" :placeholder="$t('e.g. *Serv, *bot, Nick')" spellcheck="false" /></form>
+				<form @submit.prevent="addException"><input v-model="newException" class="input sm" :placeholder="$t('e.g. *Serv, *bot, Nick')" autocapitalize="none" autocorrect="off" spellcheck="false" /></form>
 			</div>
 			<span class="hint">{{ $t("Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.") }}</span>
 		</div>

@@ -55,11 +55,11 @@ async function submit() {
 			<p class="muted" style="margin-top: 0">{{ $t("Pick a nickname and you're in.") }}</p>
 			<div class="field">
 				<label for="n">{{ $t("Nickname") }}</label>
-				<input id="n" v-model="nick" class="input" autocomplete="nickname" maxlength="30" autofocus required spellcheck="false" />
+				<input id="n" v-model="nick" class="input" autocomplete="nickname" maxlength="30" autofocus required autocapitalize="none" autocorrect="off" spellcheck="false" />
 			</div>
 			<div class="field">
 				<label for="c">{{ $t("Channels") }}</label>
-				<input id="c" v-model="channels" class="input" spellcheck="false" :placeholder="$t('#chat')" />
+				<input id="c" v-model="channels" class="input" autocapitalize="none" autocorrect="off" spellcheck="false" :placeholder="$t('#chat')" />
 			</div>
 			<label class="row" style="gap: 0.5em; margin: 0.2em 0 0.8em; font-size: 0.92em"><input v-model="registered" type="checkbox" /> {{ $t("My nickname is registered") }}</label>
 			<div v-if="registered" class="field">
@@ -76,7 +76,7 @@ async function submit() {
 			<p class="muted" style="margin-top: 0">{{ $t("Sign in to your always-on IRC.") }}</p>
 			<div class="field">
 				<label for="u">{{ $t("Username") }}</label>
-				<input id="u" v-model="username" class="input" autocomplete="username" autofocus required />
+				<input id="u" v-model="username" class="input" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus required />
 			</div>
 			<div class="field">
 				<label for="p">{{ $t("Password") }}</label>
@@ -84,7 +84,7 @@ async function submit() {
 			</div>
 			<div v-if="needCode" class="field">
 				<label for="o">{{ $t("Code from your authenticator app (or a recovery code)") }}</label>
-				<input id="o" v-model="code" class="input" autocomplete="one-time-code" inputmode="text" autofocus required spellcheck="false" />
+				<input id="o" v-model="code" class="input" autocomplete="one-time-code" inputmode="text" autofocus required autocapitalize="none" autocorrect="off" spellcheck="false" />
 			</div>
 			<div v-if="error" class="error-text">{{ error }}</div>
 			<button class="btn primary" style="width: 100%" :disabled="busy">{{ busy ? $t("Signing in…") : $t("Sign in") }}</button>
