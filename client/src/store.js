@@ -48,6 +48,7 @@ export const DEFAULT_PREFS = {
 	callsFrom: "known", // who may ring you (voice calls): "known" (people you allowed from their right-click menu), "everyone" or "nobody"
 	voiceMode: "link", // what a voice note becomes: "link" (the recording, as an audio link) or "text" (speech to text, where the server offers it)
 	enterSends: true,
+	phoneCaps: true, // the phone keyboard's own capital letters and autocorrect in the message box
 	autocorrect: true, // "Did you mean …?" before sending a likely typo (commands, services, nicks, channels)
 	predictive: "off", // word suggestions: "strip" (3 above the box), "inline" or "off". Per device: see DEVICE_PREFS
 	emojiShortcodes: true,

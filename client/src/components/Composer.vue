@@ -762,6 +762,8 @@ onMounted(() => {
 					rows="1"
 					:placeholder="transcribing ? $t('Turning your voice into text…') : uploading ? $t('Uploading…') : placeholder"
 					spellcheck="true"
+					:autocapitalize="state.prefs.phoneCaps === false ? 'none' : 'sentences'"
+					:autocorrect="state.prefs.phoneCaps === false ? 'off' : 'on'"
 					enterkeyhint="send"
 					@input="onInput"
 					@keydown="onKeydown"
