@@ -27,3 +27,13 @@ test("translations use only the English placeholders", () => {
 test("Italian browsers get Italian", () => {
 	assert.equal(resolveLanguage("auto", ["it-IT"]), "it");
 });
+
+test("Portuguese: Portugal gets pt-PT, Brazil and plain pt get pt-BR", () => {
+	assert.equal(resolveLanguage("auto", ["pt-PT"]), "pt-PT");
+	assert.equal(resolveLanguage("auto", ["pt-BR"]), "pt-BR");
+	assert.equal(resolveLanguage("auto", ["pt"]), "pt-BR");
+});
+
+test("Welsh browsers get Welsh", () => {
+	assert.equal(resolveLanguage("auto", ["cy-GB"]), "cy");
+});

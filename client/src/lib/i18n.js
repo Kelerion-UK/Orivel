@@ -14,10 +14,12 @@ import { reactive } from "vue";
 export const LANGUAGES = [
 	{ code: "en-GB", name: "English (UK)", english: "English (UK)", flag: "🇬🇧" }, // the source text: no file
 	{ code: "en-US", name: "English (US)", english: "English (US)", flag: "🇺🇸" },
+	{ code: "cy", name: "Cymraeg", english: "Welsh", flag: "🏴󠁧󠁢󠁷󠁬󠁳󠁿" },
 	{ code: "es", name: "Español", english: "Spanish", flag: "🇪🇸" },
 	{ code: "zh-CN", name: "简体中文", english: "Chinese (Simplified)", flag: "🇨🇳" },
 	{ code: "ar", name: "العربية", english: "Arabic", flag: "🇸🇦", rtl: true },
 	{ code: "pt-BR", name: "Português (Brasil)", english: "Portuguese (Brazil)", flag: "🇧🇷" },
+	{ code: "pt-PT", name: "Português (Portugal)", english: "Portuguese (Portugal)", flag: "🇵🇹", base: "pt-BR" },
 	{ code: "id", name: "Bahasa Indonesia", english: "Indonesian", flag: "🇮🇩" },
 	{ code: "fr", name: "Français", english: "French", flag: "🇫🇷" },
 	{ code: "it", name: "Italiano", english: "Italian", flag: "🇮🇹" },
