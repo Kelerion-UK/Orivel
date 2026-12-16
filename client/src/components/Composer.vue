@@ -671,7 +671,12 @@ function onBlur() {
 /** The caret moved without typing (arrows, Home/End, a click): suggestions follow it. */
 function onCaretMove(e) {
 	if (predSel.value >= 0 && (e?.key === "ArrowLeft" || e?.key === "ArrowRight")) return; // stepping through the strip
-	if (!e || ["ArrowLeft", "ArrowRight", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) updatePredictions();
+	if (!e || ["ArrowLeft", "ArrowRight", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) {
+		// The completion list belongs to the word under the cursor: moving off it (→ to the end of the line,
+		// a click elsewhere) closes it, so Enter sends instead of putting the old suggestion back.
+		if (ac.value && e?.key !== "ArrowUp" && e?.key !== "ArrowDown") updateAutocomplete();
+		updatePredictions();
+	}
 }
 
 watch(replyTo, (r) => r && ta.value?.focus());
