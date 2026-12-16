@@ -66,7 +66,7 @@ test("/query with a nick full of {}` opens it, says online/offline, and has its 
 	}
 });
 
-test("/whois for someone offline opens no window and says they're no longer online", async () => {
+test("/whois for someone offline opens no window and shows WHOWAS instead", async () => {
 	const { ircd, net, events } = await setup();
 	try {
 		events.length = 0;
@@ -79,7 +79,12 @@ test("/whois for someone offline opens no window and says they're no longer onli
 		await wait();
 		assert.ok(!net.getBuffer(NICK), "still no window");
 		assert.ok(!events.some((e) => e.t === "focus"));
-		assert.ok(events.some((e) => e.t === "msg" && e.bufId === server.id && e.msg.text === `${NICK} is no longer online`));
+		const ww = await ircd.waitFor((m) => m.command === "WHOWAS");
+		assert.deepEqual(ww.params, [NICK, "1"], "asks who last used the nick");
+		ircd.send(`:mock.server 406 Kestrel ${NICK} :There was no such nickname`);
+		ircd.send(`:mock.server 369 Kestrel ${NICK} :End of WHOWAS`);
+		await wait();
+		assert.ok(events.some((e) => e.t === "msg" && e.bufId === server.id && e.msg.text.startsWith(`No record of ${NICK}`)));
 	} finally {
 		net.disconnect();
 		await ircd.close();

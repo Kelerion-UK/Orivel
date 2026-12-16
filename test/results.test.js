@@ -203,7 +203,13 @@ test("/whowas answered in a labeled batch shows only the card; WHOIS of someone 
 		assert.equal(w.command, "WHOIS");
 		ircd.send(`${w.tags.label ? `@label=${w.tags.label} ` : ""}:srv 402 Kestrel ${N} :No such server`);
 		await wait(600);
-		assert.deepEqual(shown(), [`${N} isn't online. /whowas ${N} shows who last used that nick.`]);
+		assert.deepEqual(shown(), [], "no hint: a WHOWAS goes out instead");
+		const ww = ircd.received.findLast((m) => m.command === "WHOWAS");
+		assert.deepEqual(ww?.params, [N, "1"]);
+		ircd.send(`:srv 314 Kestrel ${N} uid462638 host.example * :heavenly dreams`);
+		ircd.send(`:srv 369 Kestrel ${N} :End of WHOWAS`);
+		await wait(600);
+		assert.ok(events.some((e) => e.t === "msg" && e.msg.type === "whois" && e.msg.extra?.whowas && e.msg.text.startsWith(`${N} was uid462638@host.example`)), "the WHOWAS card is shown");
 	} finally {
 		net.disconnect();
 		await ircd.close();

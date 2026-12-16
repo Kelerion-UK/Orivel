@@ -227,7 +227,7 @@ export function handleCommand(net, buf, input, opts = {}) {
 				const existing = net.getBuffer(target);
 				if (existing) net.session.focus?.(existing, opts.ws);
 				// A new window only once the server says they're online: someone who has gone (say, a
-				// nick from an old message) just gets "<nick> is no longer online" where you asked.
+				// nick from an old message) gets their WHOWAS record where you asked instead.
 				else (net.whoisOpen ||= new Map()).set(net.fold(target), { from: buf, ws: opts.ws });
 			}
 			// The card goes to their DM window if there is one, else where you typed /whois (your own

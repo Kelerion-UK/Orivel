@@ -1360,7 +1360,13 @@ export class Network {
 		const before = this.shownCount || 0;
 		const replyBuf = this.buffers.get(req.buf?.key);
 		this.collected = false;
+		this.answered = false;
 		this.handleInner(msg, replyBuf ? { ...opts, replyBuf } : opts);
+		if (this.answered) {
+			this.answered = false;
+			req.shown = true;
+			return;
+		}
 		// Gathered into something shown later (the whois card): not a reply of its own.
 		if (this.collected) {
 			this.collected = false;
@@ -2293,7 +2299,12 @@ export class Network {
 					this.whoisPending.delete(key);
 					if (this.silentWhois.delete(key)) return;
 					const where = this.getBuffer(p[1]) || (from && this.buffers.get(from.key) === from ? from : open?.from && this.buffers.get(open.from.key) === open.from ? open.from : server);
-					emit(where, { type: "info", text: `${p[1]} isn't online. /whowas ${p[1]} shows who last used that nick.` });
+					// They've gone: ask WHOWAS for the last record straight away (RFC 2812 3.6.3, WHOWAS <nick> <count>;
+					// UnrealIRCd answers 314… 369, or 406 then 369). Its card, or "No record", appears where you asked.
+					if (where !== server) (this.whowasFrom ||= new Map()).set(key, where);
+					else this.whowasFrom?.delete(key);
+					this.conn.raw("WHOWAS", [p[1], "1"]);
+					this.answered = true; // the WHOWAS card answers it: no generic reply line for this labeled response
 					return;
 				}
 				emit(opts.replyBuf || server, { type: "error", text: `${p[1]}: ${p[p.length - 1]}` });
@@ -2304,9 +2315,14 @@ export class Network {
 				const qb = p[1] && !this.conn.isChannel(p[1]) ? this.getBuffer(p[1]) : null;
 				const open = p[1] && this.whoisOpen?.get(this.fold(p[1]));
 				if (open) {
-					// /whois for someone who isn't online: no window, just say so where they asked.
-					this.whoisOpen.delete(this.fold(p[1]));
-					emit(qb || (open.from && this.buffers.get(open.from.key) === open.from ? open.from : server), { type: "info", text: `${p[1]} is no longer online` });
+					// /whois for someone who isn't online: show who last used the nick instead (as for 402 below)
+					const key = this.fold(p[1]);
+					this.whoisOpen.delete(key);
+					const where = qb || (open.from && this.buffers.get(open.from.key) === open.from ? open.from : server);
+					if (where !== server) (this.whowasFrom ||= new Map()).set(key, where);
+					else this.whowasFrom?.delete(key);
+					this.conn.raw("WHOWAS", [p[1], "1"]);
+					this.answered = true; // the WHOWAS card answers it: no generic reply line for this labeled response
 					return;
 				}
 				emit(qb || server, { type: "error", text: `${p[1]}: ${p[p.length - 1]}` });
