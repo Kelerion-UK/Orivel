@@ -42,9 +42,10 @@ function clickChannel(e, name) {
 	state.ui.chanPrompt = { netId: props.netId, name, x: e.clientX, y: e.clientY, ...(extra ? { extra } : {}) };
 }
 
-// Right-click on a #channel: only where an add-on has options for the line (none in a plain install)
+// Right-click on a #channel: the same prompt as a left-click, wherever an add-on has buttons for it (the line's own
+// options first, else the prompt's), so it doesn't depend on who posted the line. None in a plain install.
 function channelMenu(e, name) {
-	const extra = addons.length && props.sender ? addonChannelExtra({ text: stripFormatting(props.text), sender: props.sender, bufferName: props.bufferName }) : null;
+	const extra = !addons.length ? null : (props.sender && addonChannelExtra({ text: stripFormatting(props.text), sender: props.sender, bufferName: props.bufferName })) || addonPromptExtra();
 	if (!extra) return;
 	e.preventDefault();
 	e.stopPropagation();
