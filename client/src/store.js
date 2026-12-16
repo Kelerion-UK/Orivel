@@ -1,7 +1,7 @@
 import { onCallSignal } from "./lib/calls.js";
 import { clampSidebar, SIDEBAR_MIN, SIDEBAR_MAX } from "./lib/sidebar-width.js";
 import { t, setAppName, appName } from "./lib/i18n.js";
-import { reactive, computed, watch, ref } from "vue";
+import { reactive, computed, watch, ref, markRaw } from "vue";
 import { fold, textColors, setTextBackground, bindNickPrefs } from "./lib/format.js";
 import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
 import { forgetAccount, dropPushSubscription } from "./lib/forget.js";
@@ -275,8 +275,13 @@ export function getUser(netId, nick) {
 	return withSelfProfile(u, nick, net.config?.metadata, location.origin);
 }
 
+// When each known person was last mentioned by the server (not reactive): the sweep below forgets people
+// who left every shared channel and haven't been seen for a day, so a tab open for months doesn't keep
+// every nick it ever saw.
+const userSeen = new Map(); // netId + "/" + folded nick -> time
 function upsertUser(netId, u) {
 	if (!u?.nick) return;
+	userSeen.set(netId + "/" + fold(u.nick), Date.now());
 	if (!state.users[netId]) state.users[netId] = {};
 	state.users[netId][fold(u.nick)] = { ...(state.users[netId][fold(u.nick)] || {}), ...u };
 }
@@ -285,7 +290,9 @@ function insertMessages(bufId, msgs, { prepend = false } = {}) {
 	if (!state.messages[bufId]) state.messages[bufId] = [];
 	const list = state.messages[bufId];
 	const ids = new Set(list.map((m) => m.id));
-	const fresh = msgs.filter((m) => !ids.has(m.id));
+	// Messages are never changed in place (an edit or reaction replaces the object), so Vue needn't track
+	// inside them: up to 1,500 per window, kept for months, that tracking cost memory and time on every line.
+	const fresh = msgs.filter((m) => !ids.has(m.id)).map((m) => markRaw(m));
 	if (!fresh.length) return;
 	learnFrom(fresh);
 	if (prepend) list.unshift(...fresh);
@@ -630,6 +637,31 @@ export function lightboxStep(dir) {
 	state.ui.lightbox = list[i].src;
 }
 
+// Long-lived tabs: forget what's no longer needed (every 10 minutes)
+const USER_KEEP_MS = 24 * 3600_000;
+const WHOIS_KEEP_MS = 3600_000;
+export function sweepStale(now = Date.now()) {
+	for (const [netId, users] of Object.entries(state.users)) {
+		const keep = new Set();
+		for (const b of Object.values(state.buffers)) {
+			if (b.netId !== netId) continue;
+			if (b.type === "query") keep.add(fold(b.name));
+			for (const k of Object.keys(state.members[b.id] || {})) keep.add(k);
+		}
+		const me = state.networks[netId]?.nick;
+		if (me) keep.add(fold(me));
+		for (const k of Object.keys(users)) {
+			const key = netId + "/" + k;
+			if (keep.has(k) || now - (userSeen.get(key) || 0) < USER_KEEP_MS) continue;
+			delete users[k];
+			userSeen.delete(key);
+		}
+	}
+	const open = state.ui.userCard ? state.ui.userCard.netId + "/" + fold(state.ui.userCard.nick) : null;
+	for (const [k, w] of Object.entries(state.whois)) if (k !== open && now - (w.fetchedAt || 0) > WHOIS_KEEP_MS) delete state.whois[k];
+}
+setInterval(sweepStale, 600_000);
+
 // typing expiry
 setInterval(() => {
 	const now = Date.now();
@@ -721,7 +753,7 @@ export function markActiveRead() {
 
 // ---------- layouts: single, tiled, floating ----------
 
-const narrowScreen = ref(typeof matchMedia === "function" && matchMedia("(max-width: 760px)").matches);
+export const narrowScreen = ref(typeof matchMedia === "function" && matchMedia("(max-width: 760px)").matches);
 if (typeof matchMedia === "function") matchMedia("(max-width: 760px)").addEventListener?.("change", (e) => (narrowScreen.value = e.matches));
 
 /** The layout in use: phones and servers without "layouts": true always get one conversation at a time. */
@@ -1225,6 +1257,7 @@ const learnedIds = new Set();
 function learnFrom(msgs) {
 	for (const m of msgs) {
 		if ((m.type !== "message" && m.type !== "action") || !m.text || m.redacted || learnedIds.has(m.id)) continue;
+		if (learnedIds.size >= 100_000) learnedIds.clear(); // only stops double-counting re-sent history; a tab open for months mustn't keep every id
 		learnedIds.add(m.id);
 		predictor.learn(m.text, m.self ? 2 : 1);
 	}

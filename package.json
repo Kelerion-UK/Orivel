@@ -1,6 +1,6 @@
 {
 	"name": "orivel-irc",
-	"version": "1.5.98",
+	"version": "1.5.99",
 	"private": true,
 	"description": "A modern, self-hosted IRCv3 web client with avatars, reactions, replies, typing indicators and a full theme engine.",
 	"type": "module",
@@ -23,7 +23,7 @@
 	"scripts": {
 		"start": "node bin/orivel.js start",
 		"dev": "vite --config client/vite.config.js",
-		"build": "vite build --config client/vite.config.js",
+		"build": "vite build --config client/vite.config.js && node scripts/precompress.js",
 		"test": "node scripts/run-tests.js",
 		"demo": "npm run build --silent && node scripts/demo.js"
 	},

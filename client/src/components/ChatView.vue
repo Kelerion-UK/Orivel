@@ -2,7 +2,7 @@
 import { t } from "../lib/i18n.js";
 const STATUS = { connected: /* i18n */ "connected", connecting: /* i18n */ "connecting", disconnected: /* i18n */ "disconnected", registering: /* i18n */ "registering" };
 import { computed, ref, onMounted, onUnmounted } from "vue";
-import { state, openModal, getUser, savePrefs, send, openUserMenu, openChatMenu } from "../store.js";
+import { state, narrowScreen, openModal, getUser, savePrefs, send, openUserMenu, openChatMenu } from "../store.js";
 import { call, callsSupported, canCallFrom, videoSupported, startCall } from "../lib/calls.js";
 import { menuAlert } from "../lib/menu-alert.js";
 import Icon from "./Icon.vue";
@@ -34,8 +34,8 @@ const net = computed(() => state.networks[props.buffer.netId]);
 const peer = computed(() => (props.buffer.type === "query" ? getUser(props.buffer.netId, props.buffer.name) : null));
 // On a phone the member list covers the chat, so it's only shown when asked for (and not
 // remembered); the desktop preference is left alone.
-const narrow = ref(matchMedia("(max-width: 760px)").matches);
-matchMedia("(max-width: 760px)").addEventListener?.("change", (e) => (narrow.value = e.matches));
+// One app-wide listener (store.js): a listener per window, never removed, leaked in a tab open for months.
+const narrow = narrowScreen;
 // A narrow pane or window (Layout: tiled, floating) opens the member list over the chat, like a phone
 const wrap = ref(null);
 const compact = ref(false);

@@ -1453,6 +1453,15 @@ export class OrivelServer {
 				return res.end(JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), name: label, short_name: label }));
 			} catch {}
 		}
+		// A precompressed copy (scripts/precompress.js) when the browser takes it
+		res.setHeader("Vary", "Accept-Encoding");
+		const accept = String(req.headers["accept-encoding"] || "");
+		const takes = (enc) => accept.split(",").some((part) => { const [name, ...params] = part.trim().toLowerCase().split(";"); const q = params.map((x) => x.trim()).find((x) => x.startsWith("q=")); return name.trim() === enc && !(q && Number(q.slice(2)) === 0); });
+		for (const [enc, suffix] of [["br", ".br"], ["gzip", ".gz"]]) {
+			if (!takes(enc) || !fs.existsSync(file + suffix)) continue;
+			res.setHeader("Content-Encoding", enc);
+			return fs.createReadStream(file + suffix).pipe(res);
+		}
 		fs.createReadStream(file).pipe(res);
 	}
 

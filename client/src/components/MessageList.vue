@@ -56,9 +56,20 @@ const items = computed(() => {
 	let lastDay = null;
 	let unreadPlaced = false;
 	const hideEvents = !state.prefs.showEvents;
+	// This runs on every new line, over up to 1,500 messages: a Date per message only where a day starts
+	let dayStart = Infinity;
+	let dayEnd = -Infinity;
 	for (const m of messages.value) {
 		if (hideEvents && CONDENSE.has(m.type)) continue;
-		const day = new Date(m.time).toDateString();
+		let day = lastDay;
+		if (!(m.time >= dayStart && m.time < dayEnd)) {
+			const d = new Date(m.time);
+			d.setHours(0, 0, 0, 0);
+			dayStart = d.getTime();
+			d.setDate(d.getDate() + 1);
+			dayEnd = d.getTime();
+			day = dayStart;
+		}
 		if (day !== lastDay) {
 			out.push({ kind: "day", key: "d" + m.time, label: formatDay(m.time) });
 			lastDay = day;

@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref, watch } from "vue";
+// Dialogs used now and then load when first opened, so the app starts with a smaller bundle
 import { state, activeBuffer, totalUnread, flatBufferOrder, setActive, openModal, closeModal, downloadMedia, brandName, layoutMode, initLayout, lightboxStep } from "./store.js";
 import { layout } from "./lib/layout.js";
 import Login from "./components/Login.vue";
@@ -7,26 +8,26 @@ import Sidebar from "./components/Sidebar.vue";
 import ChatView from "./components/ChatView.vue";
 import TileNode from "./components/TileNode.vue";
 import FloatingLayout from "./components/FloatingLayout.vue";
-import NetworkForm from "./components/NetworkForm.vue";
-import SettingsModal from "./components/SettingsModal.vue";
+const NetworkForm = defineAsyncComponent(() => import("./components/NetworkForm.vue"));
+const SettingsModal = defineAsyncComponent(() => import("./components/SettingsModal.vue"));
 import QuickSwitcher from "./components/QuickSwitcher.vue";
-import SearchModal from "./components/SearchModal.vue";
-import ChannelBrowser from "./components/ChannelBrowser.vue";
+const SearchModal = defineAsyncComponent(() => import("./components/SearchModal.vue"));
+const ChannelBrowser = defineAsyncComponent(() => import("./components/ChannelBrowser.vue"));
 import ChannelPanel from "./components/ChannelPanel.vue";
-import NetworkInfo from "./components/NetworkInfo.vue";
+const NetworkInfo = defineAsyncComponent(() => import("./components/NetworkInfo.vue"));
 import UserCard from "./components/UserCard.vue";
 import Icon from "./components/Icon.vue";
-import HistoryUnlock from "./components/HistoryUnlock.vue";
+const HistoryUnlock = defineAsyncComponent(() => import("./components/HistoryUnlock.vue"));
 import UserMenu from "./components/UserMenu.vue";
 import ChatMenu from "./components/ChatMenu.vue";
 import CallBar from "./components/CallBar.vue";
-import CallVideo from "./components/CallVideo.vue";
+const CallVideo = defineAsyncComponent(() => import("./components/CallVideo.vue"));
 import { call } from "./lib/calls.js";
 import ChannelPrompt from "./components/ChannelPrompt.vue";
-import CloseDMs from "./components/CloseDMs.vue";
+const CloseDMs = defineAsyncComponent(() => import("./components/CloseDMs.vue"));
 import NotifyPopups from "./components/NotifyPopups.vue";
-import SelectText from "./components/SelectText.vue";
-import NotifyList from "./components/NotifyList.vue";
+const SelectText = defineAsyncComponent(() => import("./components/SelectText.vue"));
+const NotifyList = defineAsyncComponent(() => import("./components/NotifyList.vue"));
 
 const modal = computed(() => state.ui.modal);
 
