@@ -148,9 +148,10 @@ test("two Orivel users in a DM see each other's avatars even when IRC won't shar
 		const upd = sent.filter((m) => m.t === "user" && m.user.nick.toLowerCase().includes("star")).pop();
 		assert.equal(src(upd?.user), "https://orivel.example/uploads/b2/avatar.webp");
 
-		// What IRC says wins: a real metadata value isn't overridden.
+		// Her own current profile beats an older value IRC gave earlier: IRC stops updating it once you share
+		// no channel, and her connection is the one holding that nick (Dec 2026: a stale avatar in a DM).
 		kel.getUser("{bright`star}TK").meta.avatar = "https://irc.example/from-irc.png";
-		assert.equal(src(kel.userView(kel.getUser("{bright`star}TK"))), "https://irc.example/from-irc.png");
+		assert.equal(src(kel.userView(kel.getUser("{bright`star}TK"))), "https://orivel.example/uploads/b2/avatar.webp");
 		// Someone else using a nick no Orivel user has gets nothing extra.
 		assert.equal(kel.userView(kel.getUser("stranger", true)).avatar, null);
 	} finally {

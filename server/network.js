@@ -828,11 +828,15 @@ export class Network {
 		// Your own entry can lose its profile (a record made fresh, a metadata event clearing it) while Settings,
 		// which reads the saved profile, still has it: the chat then showed initials. Saved values fill the gaps.
 		if (this.isMe(u.nick) && this.config.metadata) meta = { ...this.config.metadata, ...u.meta };
-		if (!meta.avatar && !this.isMe(u.nick)) {
+		// That Orivel user's own saved profile is current, while what IRC told us may be old: metadata changes only
+		// reach people who share a channel with them, so an avatar changed while you weren't in one stayed stale here.
+		// (The peer is connected with this nick on the same IRC network right now, so it is them.)
+		if (!this.isMe(u.nick)) {
 			const peer = this.session.server?.peerMetadata?.(this, u.nick);
 			if (peer) {
-				meta = { ...Object.fromEntries(Object.entries(peer).filter(([, v]) => v)), ...u.meta };
-				fromPeer = !!meta.avatar;
+				const mine = Object.fromEntries(Object.entries(peer).filter(([, v]) => v));
+				fromPeer = !!mine.avatar && mine.avatar !== u.meta?.avatar;
+				meta = { ...u.meta, ...mine };
 			}
 		}
 		return {
