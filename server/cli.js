@@ -750,7 +750,9 @@ try {
 				policy = up.setUpdatePolicy(changes);
 				up.applyCheckTimer(policy);
 			}
-			const every = up.parseEvery(policy.checkEvery) ? policy.checkEvery : "24h";
+			const asked = up.parseEvery(policy.checkEvery);
+			const minMs = up.minEvery(policy);
+			const every = !asked ? "24h" : asked < minMs ? `${minMs / 60_000}m (${policy.checkEvery} asked; GitHub is checked at most every ${up.MIN_EVERY_GITHUB / 60_000} minutes, your own feedUrl every minute)` : policy.checkEvery;
 			console.log(`Update check: ${policy.updateCheck || policy.autoUpdate ? "on" : "off"} · automatic updates: ${policy.autoUpdate ? "on (signed releases only)" : "off"} · every ${every} · from github.com/${policy.releaseRepo}`);
 			const st = up.readUpdateStatus();
 			if (st?.lastCheck) console.log(`Last check ${st.lastCheck}: ${st.error ? "failed: " + st.error : st.latest && up.compareVersions(st.latest, st.running) > 0 ? `${st.latest} available (running ${st.running})` : `up to date (${st.running})`}`);

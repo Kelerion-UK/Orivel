@@ -80,7 +80,7 @@ These live in `/etc/orivel/update.json`, not `config.json`: the file is owned by
 |---|---|---|
 | `updateCheck` | `sudo orivel update-check on` / `off` | Look for new releases on GitHub and say so: in the journal, in `orivel status`, and in the web app for the accounts in `admins`. Default on. |
 | `autoUpdate` | `sudo orivel auto-update on` / `off` | Also install them, without disconnecting anyone. Signed releases only. Default off. |
-| `checkEvery` | `sudo orivel auto-update on 6h` | How often to check: `30m`, `6h`, `1d` and so on, at least 15 minutes. Default `24h`. |
+| `checkEvery` | `sudo orivel auto-update on 6h` | How often to check: `1m`, `30m`, `6h`, `1d` and so on: at least 5 minutes from GitHub, 1 minute from your own `feedUrl`. Default `24h`. |
 | `restart` | | When a release can't be loaded into the running server (a Node.js update, say): `"never"` (tell you; the default), `"now"`, or a time such as `"04:00"`. |
 
 `sudo orivel update --latest` installs the newest release by hand at any time.

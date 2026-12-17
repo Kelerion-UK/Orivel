@@ -31,12 +31,44 @@ function github({ version, files = {}, assets = Object.keys(files), urlBase } = 
 }
 const policy = (o = {}) => ({ ...up.DEFAULT_POLICY, ...o });
 
-test("intervals: minutes, hours, days; never under 15 minutes", () => {
+test("intervals: minutes, hours, days; 1 minute at the least", () => {
 	assert.equal(up.parseEvery("30m"), 1_800_000);
 	assert.equal(up.parseEvery("6h"), 21_600_000);
 	assert.equal(up.parseEvery("1d"), 86_400_000);
 	assert.equal(up.parseEvery("90"), 5_400_000);
-	for (const bad of ["5m", "0", "-1h", "soon", "1w", ""]) assert.equal(up.parseEvery(bad), null, bad);
+	assert.equal(up.parseEvery("1m"), 60_000);
+	assert.equal(up.parseEvery("5m"), 300_000);
+	for (const bad of ["0", "0.5m", "-1h", "soon", "1w", ""]) assert.equal(up.parseEvery(bad), null, bad);
+});
+
+test("GitHub is checked at most every 5 minutes; your own feed every minute", () => {
+	assert.equal(up.minEvery(policy()), 300_000);
+	assert.equal(up.minEvery(policy({ feedUrl: "https://example.org/feed.json" })), 60_000);
+});
+
+test("a 1-minute timer from GitHub only asks every 5 minutes", async () => {
+	fs.rmSync(statusFile, { force: true });
+	const gh = github({ version: running });
+	const t0 = Date.parse("2026-12-17T10:00:00Z");
+	const p = policy({ checkEvery: "1m" });
+	for (let i = 0; i <= 5; i++) await up.checkGithub({ policy: p, statusFile, fetchImpl: gh.fetchImpl, timer: true, now: t0 + i * 60_000 });
+	assert.equal(gh.calls.filter((u) => String(u).includes("api.github.com")).length, 2); // at 0 and 5 minutes
+});
+
+test("rate limited by GitHub: waits until GitHub's reset time", async () => {
+	fs.rmSync(statusFile, { force: true });
+	const t0 = Date.now();
+	const reset = Math.floor((t0 + 30 * 60_000) / 1000);
+	let calls = 0;
+	const fetchImpl = async () => (calls++, { ok: false, status: 403, headers: new Map([["x-ratelimit-remaining", "0"], ["x-ratelimit-reset", String(reset)]]) });
+	const p = policy({ checkEvery: "5m" });
+	await assert.rejects(up.checkGithub({ policy: p, statusFile, fetchImpl, timer: true, now: t0 }), /HTTP 403/);
+	assert.equal(calls, 1);
+	const r = await up.checkGithub({ policy: p, statusFile, fetchImpl, timer: true, now: t0 + 10 * 60_000 });
+	assert.equal(r.mode, "not-due");
+	assert.equal(calls, 1);
+	await assert.rejects(up.checkGithub({ policy: p, statusFile, fetchImpl, timer: true, now: t0 + 31 * 60_000 }), /HTTP 403/);
+	assert.equal(calls, 2);
 });
 
 test("a newer release is reported, an older or equal one isn't", async () => {
@@ -113,7 +145,7 @@ test("the CLI's on/off writes update.json and keeps what else is in it", () => {
 	assert.equal(p.autoUpdate, true);
 	const saved = JSON.parse(fs.readFileSync(process.env.ORIVEL_UPDATE_POLICY, "utf8"));
 	assert.deepEqual(saved, { restart: "04:00", publicKeys: ["k"], autoUpdate: true, checkEvery: "2h" });
-	assert.throws(() => up.setUpdatePolicy({ checkEvery: "1m" }), /15 minutes/);
+	assert.throws(() => up.setUpdatePolicy({ checkEvery: "30s" }), /at least 1m/);
 	const dir = path.join(tmp, "systemd");
 	fs.mkdirSync(dir);
 	assert.equal(up.applyCheckTimer(p, { dir }), false, "no timer installed: nothing written");

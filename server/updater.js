@@ -470,7 +470,12 @@ export async function checkFeed({ home, serviceUser, policy = loadPolicy() }) {
 
 // ---------------- GitHub releases ----------------
 
-const MIN_EVERY = 15 * 60_000;
+// How often the check may run. GitHub allows 60 unauthenticated API requests an hour per address, so a GitHub
+// check is never more often than every 5 minutes (12 an hour); your own feed ("feedUrl") has no such limit.
+const MIN_EVERY = 60_000;
+export const MIN_EVERY_GITHUB = 5 * 60_000;
+/** The shortest interval this policy allows: 1 minute with your own feed, 5 with GitHub. */
+export const minEvery = (policy) => (policy?.feedUrl ? MIN_EVERY : MIN_EVERY_GITHUB);
 /** "30m", "6h", "1d", "90" (minutes) → milliseconds; null if it isn't a sensible interval. */
 export function parseEvery(s) {
 	const m = /^\s*(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hrs?|hours?|d|days?)?\s*$/i.exec(String(s ?? ""));
@@ -479,7 +484,7 @@ export function parseEvery(s) {
 	const ms = Math.round(+m[1] * { m: 60_000, h: 3_600_000, d: 86_400_000 }[unit]);
 	return ms >= MIN_EVERY && ms <= 90 * 86_400_000 ? ms : null;
 }
-const everyMs = (policy) => parseEvery(policy.checkEvery) ?? 86_400_000;
+const everyMs = (policy) => Math.max(minEvery(policy), parseEvery(policy.checkEvery) ?? 86_400_000);
 const fmtEvery = (ms) => (ms % 86_400_000 === 0 ? `${ms / 86_400_000}d` : ms % 3_600_000 === 0 ? `${ms / 3_600_000}h` : `${Math.round(ms / 60_000)}m`);
 
 export function readUpdateStatus(file = STATUS_FILE) {
@@ -511,7 +516,15 @@ export async function latestRelease(repo, { fetchImpl = fetch } = {}) {
 		headers: { Accept: "application/vnd.github+json", "User-Agent": "Orivel-update-check" },
 		signal: AbortSignal.timeout(20_000),
 	});
-	if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status} for ${repo}'s latest release`);
+	if (!res.ok) {
+		const err = new Error(`GitHub answered HTTP ${res.status} for ${repo}'s latest release`);
+		// Rate limited: wait for GitHub's reset time (or an hour) before asking again
+		if ((res.status === 403 || res.status === 429) && (res.headers?.get?.("x-ratelimit-remaining") === "0" || res.status === 429)) {
+			const reset = Number(res.headers?.get?.("x-ratelimit-reset")) * 1000;
+			err.retryAt = reset > Date.now() ? reset : Date.now() + 3_600_000;
+		}
+		throw err;
+	}
 	const r = await res.json();
 	const version = String(r?.tag_name || "").replace(/^v/, "");
 	if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`the latest release's tag "${r?.tag_name}" isn't a version`);
@@ -566,7 +579,8 @@ export async function checkGithub({ home, serviceUser, policy = loadPolicy(), ti
 	if (!policy.updateCheck && !policy.autoUpdate) return { mode: "off", note: `Update checks are off (updateCheck in ${POLICY_FILE})` };
 	const every = everyMs(policy);
 	const prev = readUpdateStatus(statusFile) || {};
-	if (timer && prev.lastCheck && now - Date.parse(prev.lastCheck) < every - 60_000) return { mode: "not-due", note: "" };
+	if (timer && prev.lastCheck && now - Date.parse(prev.lastCheck) < every - Math.min(60_000, every / 2)) return { mode: "not-due", note: "" };
+	if (timer && prev.retryAt && now < Date.parse(prev.retryAt)) return { mode: "not-due", note: "" }; // GitHub's rate limit
 	const running = runningVersion();
 	const st = { lastCheck: new Date(now).toISOString(), running, every: fmtEvery(every), autoUpdate: !!policy.autoUpdate };
 	try {
@@ -586,6 +600,7 @@ export async function checkGithub({ home, serviceUser, policy = loadPolicy(), ti
 		return { mode: "installed", version: r.version, note: `Installed ${r.version} automatically: ${r.note}` };
 	} catch (e) {
 		st.error = e.message;
+		if (e.retryAt) st.retryAt = new Date(e.retryAt).toISOString();
 		writeUpdateStatus({ ...prev, ...st }, statusFile);
 		throw e;
 	}
@@ -603,7 +618,7 @@ export async function installLatest({ home, serviceUser, policy = loadPolicy(), 
 export function applyCheckTimer(policy, { dir = "/etc/systemd/system" } = {}) {
 	const timer = `${SERVICE}-update-check.timer`;
 	if (!fs.existsSync(path.join(dir, timer))) return false; // not installed with deploy/install.sh
-	const every = Math.max(MIN_EVERY, everyMs(policy));
+	const every = everyMs(policy);
 	fs.mkdirSync(path.join(dir, timer + ".d"), { recursive: true });
 	fs.writeFileSync(path.join(dir, timer + ".d", "every.conf"), `# Written by "${path.basename(CLI)} auto-update / update-check": checkEvery in ${POLICY_FILE}\n[Timer]\nOnCalendar=\nOnBootSec=5min\nOnUnitActiveSec=${Math.round(every / 60_000)}min\nRandomizedDelaySec=${Math.min(10, Math.round(every / 600_000))}min\n`);
 	spawnSync("systemctl", ["daemon-reload"], { stdio: "ignore" });
@@ -620,7 +635,7 @@ export function setUpdatePolicy(changes) {
 	} catch (e) {
 		if (e.code !== "ENOENT") throw new Error(`${POLICY_FILE}: ${e.message}`);
 	}
-	if ("checkEvery" in changes && parseEvery(changes.checkEvery) == null) throw new Error(`"${changes.checkEvery}" isn't an interval: use e.g. 30m, 6h or 1d (15 minutes at least)`);
+	if ("checkEvery" in changes && parseEvery(changes.checkEvery) == null) throw new Error(`"${changes.checkEvery}" isn't an interval: use e.g. 30m, 6h or 1d (at least 1m with your own feedUrl, 5m from GitHub)`);
 	const next = { ...cur, ...changes };
 	fs.mkdirSync(path.dirname(POLICY_FILE), { recursive: true });
 	fs.writeFileSync(POLICY_FILE + ".tmp", JSON.stringify(next, null, "\t") + "\n", { mode: 0o644 });
