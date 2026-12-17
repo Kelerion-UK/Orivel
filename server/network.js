@@ -7,7 +7,7 @@ import { handleCommand } from "./commands.js";
 import { globToRegExp, sameNetworkHost } from "./util.js";
 import { makeCasefold } from "./irc/parser.js";
 import nodeNet from "node:net";
-import { channelMessage } from "./addons.js";
+import { channelMessage, privateNotice } from "./addons.js";
 import { operTimeText } from "./oper-time.js";
 
 const HISTORY_LIMIT = 200;
@@ -1460,6 +1460,7 @@ export class Network {
 					// answering a /ns, /cs… typed in another window: shown there
 				} else if (type === "notice" && !this.getBuffer(msg.nick) && this.session.settings.noticesToServer !== false) buf = this.buffers.get("*server*");
 				else buf = this.openedByThem(msg.nick);
+				if (type === "notice" && !fromMe && !history && !serverNotice && !this.conn.isChannel(target) && buf && privateNotice({ net: this, buffer: buf, nick: msg.nick, user: msg.user, host: msg.host, text, time: msg.tags.time ? Date.parse(msg.tags.time) : Date.now() })) return;
 
 				let tempId;
 				if (fromMe && msg.tags.label && this.labelToTemp.has(msg.tags.label)) {

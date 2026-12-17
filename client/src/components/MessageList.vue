@@ -8,6 +8,7 @@ import { formatTime, formatDay } from "../lib/time.js";
 import Message from "./Message.vue";
 import RichText from "./RichText.vue";
 import WhoisCard from "./WhoisCard.vue";
+import InfoCard from "./InfoCard.vue";
 
 const props = defineProps({ buffer: { type: Object, required: true } });
 
@@ -362,6 +363,10 @@ const textSelected = () => !!window.getSelection?.()?.toString();
 				</div>
 				<div v-else-if="it.msg.type === 'whois' && it.msg.extra?.nick" class="event-line whois-line" :data-id="it.msg.id">
 					<WhoisCard :w="it.msg.extra" :net-id="buffer.netId" :time="it.msg.time" />
+					<span class="msg-time">{{ formatTime(it.msg.time) }}</span>
+				</div>
+				<div v-else-if="it.msg.type === 'card' && it.msg.extra?.rows" class="event-line whois-line" :data-id="it.msg.id">
+					<InfoCard :c="it.msg.extra" :net-id="buffer.netId" />
 					<span class="msg-time">{{ formatTime(it.msg.time) }}</span>
 				</div>
 				<div v-else class="event-line" :class="[it.msg.type, ['join', 'part', 'quit'].includes(it.msg.type) ? 'joinpart ev-' + evKind(it.msg) : '']" :data-id="it.msg.id">
