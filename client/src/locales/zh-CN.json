@@ -1099,5 +1099,7 @@
  "{name} is on another call": "{name} 正在通话中",
  "{name} is video calling": "{name} 视频来电",
  "{name} is video calling…": "{name} 视频来电…",
- "{name} is {size} MB; the limit here is {max} MB": "{name} 大小为 {size} MB；此处上限为 {max} MB"
+ "{name} is {size} MB; the limit here is {max} MB": "{name} 大小为 {size} MB；此处上限为 {max} MB",
+ "Invitation": "邀请",
+ "{nick} invited you to {channel}": "{nick} 邀请你加入 {channel}"
 }

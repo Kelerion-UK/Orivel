@@ -1090,5 +1090,7 @@
  "{name} is on another call": "Mae {name} ar alwad arall",
  "{name} is video calling": "Mae {name} yn gwneud galwad fideo",
  "{name} is video calling…": "Mae {name} yn gwneud galwad fideo…",
- "{name} is {size} MB; the limit here is {max} MB": "Mae {name} yn {size} MB; y terfyn yma yw {max} MB"
+ "{name} is {size} MB; the limit here is {max} MB": "Mae {name} yn {size} MB; y terfyn yma yw {max} MB",
+ "Invitation": "Gwahoddiad",
+ "{nick} invited you to {channel}": "Mae {nick} wedi dy wahodd i {channel}"
 }

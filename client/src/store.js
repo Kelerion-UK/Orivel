@@ -7,7 +7,7 @@ import { BUILTIN_THEMES, applyTheme, normalizeTheme } from "./lib/themes.js";
 import { forgetAccount, dropPushSubscription } from "./lib/forget.js";
 import { usePasskey } from "./lib/passkey.js";
 import { parseIrcUrl } from "./lib/irc-url.js";
-import { notifyMessage } from "./lib/notify.js";
+import { notifyMessage, playPing } from "./lib/notify.js";
 import { sentCopy, resendPlan } from "./lib/pending.js";
 import { withSelfProfile } from "./lib/self-profile.js";
 import { Predictor } from "./lib/predict.js";
@@ -469,6 +469,8 @@ const handlers = {
 			learnFrom([msg]);
 		} else insertMessages(bufId, [msg]);
 		const buf = state.buffers[bufId];
+		// Invited to a channel: a popup with Join, not just a line in a window you may not be looking at
+		if (buf && msg.type === "invite" && msg.highlight && !m.history && msg.extra?.channel) showInvitePopup(buf.netId, msg.nick, msg.extra.channel);
 		if (buf && !msg.self && ["message", "action", "notice"].includes(msg.type)) {
 			const visible = isOnScreen(bufId) && state.focused && !document.hidden;
 			if (!visible && !m.history) {
@@ -835,6 +837,19 @@ export function openQuery(netId, nick) {
 	const existing = Object.values(state.buffers).find((b) => b.netId === netId && fold(b.name) === fold(nick));
 	if (existing) return setActive(existing.id);
 	request({ t: "open", netId, name: nick }).then((r) => r?.bufId && setActive(r.bufId));
+}
+
+export function showInvitePopup(netId, nick, channel) {
+	const list = state.ui.popups;
+	if (list.some((p) => p.invite?.netId === netId && p.invite.channel.toLowerCase() === String(channel).toLowerCase())) return;
+	const id = "inv-" + Date.now() + Math.random();
+	list.push({ id, invite: { netId, channel: String(channel) }, title: String(nick || ""), reason: "Invitation", text: t("{nick} invited you to {channel}", { nick, channel }) });
+	while (list.length > 4) list.shift();
+	if (state.prefs.notifySound) playPing();
+	setTimeout(() => {
+		const i = list.findIndex((p) => p.id === id);
+		if (i !== -1) list.splice(i, 1);
+	}, 60_000); // longer than a message popup: it asks something
 }
 
 export function joinChannel(netId, name) {

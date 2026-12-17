@@ -1176,5 +1176,7 @@
  "{name} is on another call": "{name} في مكالمة أخرى",
  "{name} is video calling": "{name} يتصل بالفيديو",
  "{name} is video calling…": "{name} يتصل بالفيديو…",
- "{name} is {size} MB; the limit here is {max} MB": "حجم {name} هو {size} ميغابايت؛ الحد هنا {max} ميغابايت"
+ "{name} is {size} MB; the limit here is {max} MB": "حجم {name} هو {size} ميغابايت؛ الحد هنا {max} ميغابايت",
+ "Invitation": "دعوة",
+ "{nick} invited you to {channel}": "دعاك {nick} إلى {channel}"
 }

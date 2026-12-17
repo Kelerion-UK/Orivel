@@ -1099,5 +1099,7 @@
  "{name} is on another call": "{name} está em outra chamada",
  "{name} is video calling": "{name} está fazendo uma chamada de vídeo",
  "{name} is video calling…": "{name} está fazendo uma chamada de vídeo…",
- "{name} is {size} MB; the limit here is {max} MB": "{name} tem {size} MB; o limite aqui é {max} MB"
+ "{name} is {size} MB; the limit here is {max} MB": "{name} tem {size} MB; o limite aqui é {max} MB",
+ "Invitation": "Convite",
+ "{nick} invited you to {channel}": "{nick} convidou você para {channel}"
 }

@@ -1090,5 +1090,7 @@
  "{name} is on another call": "{name} is in een ander gesprek",
  "{name} is video calling": "{name} belt met video",
  "{name} is video calling…": "{name} belt met video…",
- "{name} is {size} MB; the limit here is {max} MB": "{name} is {size} MB; de limiet hier is {max} MB"
+ "{name} is {size} MB; the limit here is {max} MB": "{name} is {size} MB; de limiet hier is {max} MB",
+ "Invitation": "Uitnodiging",
+ "{nick} invited you to {channel}": "{nick} heeft je uitgenodigd voor {channel}"
 }

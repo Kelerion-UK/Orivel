@@ -1099,5 +1099,7 @@
  "{name} is on another call": "{name} est déjà en appel",
  "{name} is video calling": "{name} appelle en vidéo",
  "{name} is video calling…": "{name} appelle en vidéo…",
- "{name} is {size} MB; the limit here is {max} MB": "{name} fait {size} Mo ; la limite ici est de {max} Mo"
+ "{name} is {size} MB; the limit here is {max} MB": "{name} fait {size} Mo ; la limite ici est de {max} Mo",
+ "Invitation": "Invitation",
+ "{nick} invited you to {channel}": "{nick} vous a invité sur {channel}"
 }
