@@ -304,6 +304,12 @@ export function themeToCSS(theme, { allowCustomCSS = true } = {}) {
 		.map(([k, v]) => [k, safeColor(v) ?? (fb.colors[k] && safeColor(fb.colors[k]))])
 		.filter(([, v]) => v)
 		.map(([k, v]) => `--${kebab(k)}: ${v};`);
+	// The number on a count badge: white, or black on a light badge (High Contrast's unread badge is white,
+	// so its numbers didn't show at all: just a white dot)
+	for (const [key, name] of [["unread", "--unread-text"], ["highlightBadge", "--highlight-badge-text"]]) {
+		const bg = safeColor(t.colors?.[key]);
+		if (bg && /^#[0-9a-f]{3,8}$/i.test(bg)) vars.push(`${name}: ${contrast(bg, "#ffffff") >= contrast(bg, "#000000") ? "#ffffff" : "#000000"};`);
+	}
 	const radius = num(t.radius, 0, 40, base.radius);
 	vars.push(`--radius: ${radius}px;`);
 	vars.push(`--radius-sm: ${Math.round(radius * 0.6)}px;`);

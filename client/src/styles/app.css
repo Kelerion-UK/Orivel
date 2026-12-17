@@ -100,9 +100,9 @@ input, textarea, select { font: inherit; color: var(--text); }
 .faint { color: var(--text-faint); }
 .badge {
 	display: inline-grid; place-items: center; min-width: 1.45em; height: 1.45em; padding: 0 0.42em;
-	border-radius: 999px; font-size: 0.72em; font-weight: 750; background: var(--unread); color: #fff;
+	border-radius: 999px; font-size: 0.72em; font-weight: 750; background: var(--unread); color: var(--unread-text, #fff);
 }
-.badge.hl { background: var(--highlight-badge); }
+.badge.hl { background: var(--highlight-badge); color: var(--highlight-badge-text, #fff); }
 .chip { display: inline-flex; align-items: center; gap: 0.3em; padding: 0.1em 0.55em; border-radius: 999px; font-size: 0.74em; font-weight: 650; background: var(--bg-hover); color: var(--text-muted); border: 1px solid var(--border); }
 .chip.accent { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .switch { position: relative; width: 38px; height: 22px; flex: none; appearance: none; background: var(--border); border-radius: 999px; cursor: pointer; transition: background 0.2s; margin: 0; }
@@ -188,8 +188,8 @@ body.resizing-col, body.resizing-col * { cursor: row-resize !important; user-sel
 .win-chip .win-name { overflow: hidden; text-overflow: ellipsis; }
 .win-chip.current { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .win-chip.min { opacity: 0.6; }
-.win-chip .count { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.45em; padding: 0 0.4em; border-radius: 999px; font-size: 0.82em; font-weight: 750; background: var(--unread); color: #fff; }
-.win-chip .count.hl { background: var(--highlight-badge); }
+.win-chip .count { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.45em; padding: 0 0.4em; border-radius: 999px; font-size: 0.82em; font-weight: 750; background: var(--unread); color: var(--unread-text, #fff); }
+.win-chip .count.hl { background: var(--highlight-badge); color: var(--highlight-badge-text, #fff); }
 body.dragging-window, body.dragging-window * { user-select: none; }
 .members { width: var(--members-w); border-left: 1px solid var(--border); background: var(--bg-sidebar); overflow-y: auto; flex: none; }
 
@@ -669,8 +669,8 @@ h3.settings-h:first-child { margin-top: 0; }
 .save-state.saved { color: var(--success); }
 
 /* Missed messages: a badge at the right edge — Mention badge colour for mentions and DMs, Unread badge colour otherwise */
-.buf-item .count, .net-head .count, .sec-head .count { flex: none; margin-left: auto; display: inline-grid; place-items: center; min-width: 1.6em; height: 1.5em; padding: 0 0.45em; border-radius: 999px; font-size: 0.74em; font-weight: 750; font-variant-numeric: tabular-nums; background: var(--unread); color: #fff; }
-.buf-item .count.hl, .net-head .count.hl, .sec-head .count.hl { background: var(--highlight-badge); }
+.buf-item .count, .net-head .count, .sec-head .count { flex: none; margin-left: auto; display: inline-grid; place-items: center; min-width: 1.6em; height: 1.5em; padding: 0 0.45em; border-radius: 999px; font-size: 0.74em; font-weight: 750; font-variant-numeric: tabular-nums; background: var(--unread); color: var(--unread-text, #fff); }
+.buf-item .count.hl, .net-head .count.hl, .sec-head .count.hl { background: var(--highlight-badge); color: var(--highlight-badge-text, #fff); }
 .net-head .count { margin-left: 0.4em; }
 
 /* Whatever made the notification sound pulses until you look at it (never when muted) */
