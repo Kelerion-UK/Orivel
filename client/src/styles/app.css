@@ -339,6 +339,13 @@ body.resizing { cursor: col-resize; user-select: none; }
 .event-line.joinpart .msg-nick { font-weight: 600; }
 .event-line.ev-join > .ev-icon, .ev-seg.ev-join .ev-arrow { color: var(--success); opacity: 1; font-weight: 700; }
 .event-line.ev-left > .ev-icon, .ev-seg.ev-left .ev-arrow { color: var(--danger); opacity: 0.85; font-weight: 700; }
+/* Someone arriving must not get lost between messages: a green band with a bar down the left, at message text size.
+   Leaves and modes stay quiet. In a grouped line only the joined part is marked. */
+.event-line.ev-join { color: var(--text); font-size: 1em; margin: 0.35em 0; padding-top: 0.3em; padding-bottom: 0.3em; background: color-mix(in srgb, var(--success) 15%, transparent); box-shadow: inset 4px 0 0 var(--success); }
+.event-line.ev-join .msg-nick, .ev-seg.ev-join .msg-nick { font-weight: 700; }
+.event-line.ev-join > .ev-icon { font-size: 1.15em; line-height: 1; }
+:root[data-timestamps="always"]:not([data-layout="classic"]) .event-line.ev-join > .msg-time { font-size: 0.62em; top: 0.85em; }
+.ev-seg.ev-join { color: var(--text); padding: 0.1em 0.55em; border-radius: 6px; background: color-mix(in srgb, var(--success) 15%, transparent); box-shadow: inset 3px 0 0 var(--success); }
 .ev-row { display: flex; align-items: baseline; gap: 0.45em; }
 .ev-row-time { color: var(--text-faint, var(--text-muted)); font-size: 0.85em; margin-left: 0.4em; font-variant-numeric: tabular-nums; }
 .ev-summary { cursor: pointer; display: inline-flex; flex-wrap: wrap; column-gap: 1.1em; row-gap: 0.1em; }
