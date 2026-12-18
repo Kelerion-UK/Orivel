@@ -1,3 +1,10 @@
+<script>
+import { computed as shared } from "vue";
+import { state as app } from "../store.js";
+import { compileColours } from "../lib/rule-mentions.js";
+// One matcher for every message on screen, rebuilt only when the rules change
+const colourOf = shared(() => compileColours(app.settings?.highlightRules));
+</script>
 <script setup>
 import { t } from "../lib/i18n.js";
 import { computed, ref, watch, onUnmounted } from "vue";
@@ -17,6 +24,8 @@ const emit = defineEmits(["jump"]);
 const net = computed(() => state.networks[props.buffer.netId]);
 const user = computed(() => getUser(props.buffer.netId, props.msg.nick));
 const displayName = computed(() => (state.prefs.showDisplayNames ? user.value?.meta?.["display-name"] : null));
+// A highlight rule can have its own colour (Settings → Notifications); without one, the theme's is used
+const ruleColour = computed(() => (props.msg.highlight ? colourOf.value(props.msg, props.buffer.name, props.buffer.netId) : null));
 const nickStyle = computed(() => nickStyleFor(props.msg.nick, user.value?.meta?.color));
 const features = computed(() => net.value?.features || {});
 // Reactions and replies point at the server's message ID. Messages without one (sent before
@@ -200,7 +209,8 @@ function openUser(e) {
 		@touchmove.passive="touchMove"
 		@touchend="touchEnd"
 		@touchcancel="touchEnd"
-		:class="[msg.type, { first: head, self: msg.self, highlight: msg.highlight && buffer.type !== 'query', pending: msg.pending, failed: msg.failed, redacted: msg.redacted }]"
+		:class="[msg.type, { first: head, self: msg.self, highlight: msg.highlight && (buffer.type !== 'query' || ruleColour), pending: msg.pending, failed: msg.failed, redacted: msg.redacted }]"
+		:style="ruleColour ? { '--mention-border': ruleColour, '--mention-bg': `color-mix(in srgb, ${ruleColour} 20%, transparent)` } : null"
 	>
 		<div class="gutter">
 			<Avatar v-if="head" :nick="msg.nick" :user="user" :size="40" style="cursor: pointer" @click="openUser" @contextmenu="openUserMenu($event, buffer.netId, msg.nick, buffer.id)" />

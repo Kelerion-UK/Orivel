@@ -620,6 +620,10 @@ h3.settings-h:first-child { margin-top: 0; }
 .hl-pattern { flex: 1 1 10em; min-width: 8em; font-family: var(--font-mono); }
 .hl-pattern.bad { border-color: var(--danger); }
 .hl-case { font-weight: 700; min-width: 2.4em; }
+.hl-colour { position: relative; width: 1.9em; height: 1.9em; flex: none; border-radius: 6px; border: 2px solid var(--border); background: var(--c); cursor: pointer; overflow: hidden; }
+.hl-colour:not(.set) { opacity: 0.55; }
+.hl-colour:hover, .hl-colour:focus-within { border-color: var(--text); opacity: 1; }
+.hl-colour input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
 .hl-count { min-width: 2.4em; font-variant-numeric: tabular-nums; }
 .hl-where { font-size: 0.9em; }
 .hl-where { flex-wrap: nowrap; }

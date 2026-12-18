@@ -1,6 +1,6 @@
 // Which highlight rule each mention matches. The server doesn't record that, so the browser re-tests the messages
 // in Mentions (your newest 200) with the very same matcher the server uses (server/highlight.js).
-import { compileHighlighter } from "../../../server/highlight.js";
+import { compileHighlighter, normalizeRules } from "../../../server/highlight.js";
 
 /** True if this mention (a search result: { netId, buffer, msg }) matches the rule. */
 export function mentionMatches(rule, r, exceptions = []) {
@@ -23,4 +23,20 @@ export function countByRule(rules, results, exceptions = []) {
 		out[rule.id] = (results || []).filter((r) => matchOne(match, r)).length;
 	}
 	return out;
+}
+
+/**
+ * The colour chosen for a highlighted message: that of the first rule in the list that has one and matches.
+ * Returns (msg, bufferName, netId) => "#rrggbb" | null. Worked out when a message is shown, not stored with it, so
+ * changing a rule's colour recolours what's already there. Only rules with a colour are compiled.
+ */
+export function compileColours(rules) {
+	const coloured = normalizeRules(rules).filter((r) => r.enabled && r.color);
+	if (!coloured.length) return () => null;
+	const match = compileHighlighter({ rules: coloured, highlightNick: false });
+	return (msg, buffer, netId) => {
+		if (!msg?.highlight) return null; // the server decided, exceptions ("never highlight from") included
+		const hit = new Set(match(msg.text || "", { fromNick: msg.nick, channel: buffer, networkId: netId }).map((h) => h.ruleId));
+		return coloured.find((r) => hit.has(r.id))?.color || null;
+	};
 }

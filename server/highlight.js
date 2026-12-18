@@ -1,12 +1,13 @@
 // Highlight rules — shared by the server (which marks messages) and the settings page (its "Try it" box),
 // so both always agree. Plain JS, no Node or browser APIs.
 //
-// A rule: { id, pattern, match: "word" | "anywhere" | "regex", caseSensitive, network, channels, enabled }
+// A rule: { id, pattern, match: "word" | "anywhere" | "regex", caseSensitive, network, channels, enabled, color }
 //   word      whole words only ("kel" matches "hi kel!" but not "kelp"); * is a wildcard ("kel*")
 //   anywhere  inside other words too ("deploy" also matches "redeploying")
 //   regex     a regular expression, for advanced use
 //   network   a network id, or null for all networks
 //   channels  "" for everywhere, or a list like "#ops, #help-*" (DMs: the person's nick)
+//   color     "#rrggbb" to highlight its messages in, or absent for the theme's colour
 
 import { globTest, globToRegExp } from "./glob.js";
 
@@ -60,6 +61,7 @@ export function normalizeRules(input) {
 			network: typeof r.network === "string" && r.network ? r.network.slice(0, 64) : null,
 			channels: String(r.channels || "").slice(0, 300),
 			enabled: r.enabled !== false,
+			...(/^#[0-9a-f]{6}$/i.test(r.color) ? { color: r.color.toLowerCase() } : {}), // ends up in CSS: nothing but a plain hex colour
 		});
 	}
 	return out;

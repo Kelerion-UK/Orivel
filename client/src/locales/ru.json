@@ -109,6 +109,8 @@
  "Capabilities": "Возможности",
  "Capabilities & raw log": "Возможности и сырой журнал",
  "Case-sensitive": "С учётом регистра",
+ "Highlight colour": "Цвет выделения",
+ "Use the theme's colour": "Использовать цвет темы",
  "Certificate": "Сертификат",
  "ChanServ AKICK…": "ChanServ AKICK…",
  "ChanServ access list": "Список доступа ChanServ",

@@ -234,5 +234,7 @@
  "{name} is calling": "{name} está a ligar",
  "{name} is calling…": "{name} está a ligar…",
  "{name} is video calling": "{name} está a fazer uma videochamada",
- "{name} is video calling…": "{name} está a fazer uma videochamada…"
+ "{name} is video calling…": "{name} está a fazer uma videochamada…",
+ "Highlight colour": "Cor do destaque",
+ "Use the theme's colour": "Usar a cor do tema"
 }

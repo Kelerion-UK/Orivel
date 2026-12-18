@@ -3,7 +3,7 @@
 // the "Try it" box uses the very same matcher as the server.
 import { computed, onMounted, ref } from "vue";
 import { state, request, openModal } from "../store.js";
-import { countByRule } from "../lib/rule-mentions.js";
+import { compileColours, countByRule } from "../lib/rule-mentions.js";
 import { compileHighlighter, ruleRegex } from "../../../server/highlight.js";
 import Icon from "./Icon.vue";
 
@@ -30,6 +30,11 @@ onMounted(async () => {
 const counts = computed(() => (mentions.value ? countByRule(props.cfg.highlightRules, mentions.value, props.cfg.highlightExceptions) : {}));
 function showMentions(r) {
 	openModal("search", { mode: "mentions", rule: JSON.parse(JSON.stringify(r)), exceptions: [...props.cfg.highlightExceptions] });
+}
+// What the colour picker opens on when a rule has no colour of its own (it only takes #rrggbb)
+function themeColour() {
+	const v = getComputedStyle(document.documentElement).getPropertyValue("--mention-border").trim();
+	return /^#[0-9a-f]{6}/i.test(v) ? v.slice(0, 7) : "#8b7cff";
 }
 const errorFor = (r) => (r.pattern.trim() ? ruleRegex(r).error : null);
 
@@ -60,7 +65,8 @@ const tryResult = computed(() => {
 		at = h.index + h.length;
 	}
 	if (at < sample.value.length) parts.push({ text: sample.value.slice(at) });
-	return { hit: hits.length > 0, parts };
+	const colour = hits.length ? compileColours(props.cfg.highlightRules)({ text: sample.value, nick: sampleFrom.value, highlight: true }, sampleWhere.value, sampleNet.value) : null;
+	return { hit: hits.length > 0, parts, colour };
 });
 const MATCH_LABELS = { word: /* i18n */ "Whole word", anywhere: /* i18n */ "Anywhere", regex: /* i18n */ "Regex" };
 const MATCH_HINTS = {
@@ -90,6 +96,10 @@ const MATCH_HINTS = {
 						<button v-for="(label, k) in MATCH_LABELS" :key="k" :class="{ on: r.match === k }" @click="r.match = k">{{ $t(label) }}</button>
 					</div>
 					<button class="btn sm hl-case" :class="{ primary: r.caseSensitive }" :title="r.caseSensitive ? $t('Case-sensitive') : $t('Any case')" @click="r.caseSensitive = !r.caseSensitive">{{ $t("Aa") }}</button>
+					<label class="hl-colour" :class="{ set: r.color }" :style="{ '--c': r.color || 'var(--mention-border)' }" :title="$t('Highlight colour')">
+						<input type="color" :value="r.color || themeColour()" :aria-label="$t('Highlight colour')" @input="r.color = $event.target.value" />
+					</label>
+					<button v-if="r.color" class="btn sm ghost icon" :title="$t('Use the theme\'s colour')" :aria-label="$t('Use the theme\'s colour')" @click="delete r.color"><Icon name="x" :size="13" /></button>
 					<button v-if="counts[r.id] != null" class="btn sm hl-count" :class="{ ghost: !counts[r.id] }" :disabled="!counts[r.id]" :title="$t('Your recent mentions this matches — click to see them')" @click="showMentions(r)">{{ counts[r.id] }}</button>
 					<button class="btn sm ghost icon" :title="$t('Remove')" @click="removeRule(i)"><Icon name="trash" :size="15" /></button>
 				</div>
@@ -128,7 +138,7 @@ const MATCH_HINTS = {
 					<option v-for="n in nets" :key="n.id" :value="n.id">{{ n.name }}</option>
 				</select>
 			</div>
-			<div v-if="tryResult" class="hl-result" :class="{ hit: tryResult.hit }">
+			<div v-if="tryResult" class="hl-result" :class="{ hit: tryResult.hit }" :style="tryResult.colour ? { '--mention-border': tryResult.colour, '--mention-bg': `color-mix(in srgb, ${tryResult.colour} 20%, transparent)` } : null">
 				<b>{{ tryResult.hit ? $t("Highlights") : $t("Doesn't highlight") }}</b>
 				<span class="hl-sample"><template v-for="(p, i) in tryResult.parts" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
 			</div>
