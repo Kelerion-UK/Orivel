@@ -23,7 +23,8 @@ export const COLOR_VARS = [
 	{ group: "Messages", key: "otherBubble", label: "Others' bubble" },
 	// `follows`: not set by any built-in theme; looks like that colour until someone picks one.
 	{ group: "Messages", key: "actionText", label: "/me text", follows: "text" },
-	{ group: "Messages", key: "eventText", label: "Join / part events" },
+	{ group: "Messages", key: "joinHighlight", label: "Join highlight", follows: "success" },
+	{ group: "Messages", key: "eventText", label: "Leaves, modes, other events" },
 	{ group: "Messages", key: "codeBg", label: "Code / quote background" },
 	{ group: "Status", key: "success", label: "Online / success" },
 	{ group: "Status", key: "warning", label: "Away / warning" },

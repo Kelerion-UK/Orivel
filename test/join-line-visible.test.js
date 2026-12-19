@@ -11,7 +11,7 @@ const rule = (sel) => css.split("\n").find((l) => l.startsWith(sel + " {")) || "
 test("a join line has a coloured band and full-strength text", () => {
 	assert.equal(evKind({ type: "join" }), "join");
 	for (const sel of [".event-line.ev-join", ".ev-seg.ev-join"]) {
-		assert.match(rule(sel), /background: color-mix\(in srgb, var\(--success\)/, sel);
+		assert.match(rule(sel), /background: color-mix\(in srgb, var\(--join-highlight, var\(--success\)\)/, sel);
 		assert.match(rule(sel), /[{;] ?color: var\(--text\)/, sel);
 	}
 });

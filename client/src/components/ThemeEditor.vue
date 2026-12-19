@@ -30,6 +30,7 @@ function alpha(hex) {
 }
 // A colour that follows another shows that one until it's given its own.
 const shown = (key) => t.colors[key] ?? t.colors[COLOR_VARS.find((v) => v.key === key)?.follows];
+const sameAs = (v) => tr("Same as {colour}", { colour: tr(COLOR_VARS.find((x) => x.key === v.follows).label) });
 function setColor(key, hex) {
 	const a = alpha(shown(key));
 	t.colors[key] = a < 100 ? hex + Math.round((a / 100) * 255).toString(16).padStart(2, "0") : hex;
@@ -164,7 +165,7 @@ function askDelete() {
 							<input type="color" :value="base(shown(v.key))" :title="v.label" style="width: 34px; height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0; background: none; cursor: pointer; flex: none" @input="setColor(v.key, $event.target.value)" />
 							<div class="grow">
 								<div style="font-size: 0.8em; font-weight: 600">{{ $t(v.label) }}
-									<button v-if="v.follows && t.colors[v.key]" class="btn sm ghost" style="padding: 0 0.3em; font-weight: 400" :title="$t('Same as primary text')" :aria-label="$t('Same as primary text')" @click="delete t.colors[v.key]">↺</button>
+									<button v-if="v.follows && t.colors[v.key]" class="btn sm ghost" style="padding: 0 0.3em; font-weight: 400" :title="sameAs(v)" :aria-label="sameAs(v)" @click="delete t.colors[v.key]">↺</button>
 								</div>
 								<div class="row" style="gap: 0.3em">
 									<input class="input" :value="shown(v.key)" style="padding: 0.15em 0.4em; font-family: var(--font-mono); font-size: 0.75em" @change="setHex(v.key, $event.target.value)" />

@@ -16,7 +16,7 @@ A theme is a small JSON file. See [`themes/`](../themes/) for two example themes
   "colors": { "bg": "#14161f", "bgSidebar": "…", "bgElevated": "…", "bgInput": "…", "bgHover": "…", "bgActive": "…",
               "border": "…", "text": "…", "textMuted": "…", "textFaint": "…", "link": "…",
               "accent": "…", "accentText": "…", "mentionBg": "…", "mentionBorder": "…", "unread": "…", "highlightBadge": "…",
-              "selfBubble": "…", "otherBubble": "…", "actionText": "…", "eventText": "…", "codeBg": "…",
+              "selfBubble": "…", "otherBubble": "…", "actionText": "…", "joinHighlight": "…", "eventText": "…", "codeBg": "…",
               "success": "…", "warning": "…", "danger": "…" },
   "customCSS": ".msg-nick { letter-spacing: .02em }"
 }
