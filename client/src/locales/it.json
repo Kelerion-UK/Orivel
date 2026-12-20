@@ -251,7 +251,7 @@
  "Fetching channel list from the server…": "Recupero dell'elenco canali dal server…",
  "File uploads are disabled on this server": "Il caricamento di file è disattivato su questo server",
  "Filter lines…": "Filtra righe…",
- "Filter the channel list…": "Filtra l'elenco canali…",
+ "Type to filter the list, or name a channel to join": "Scrivi per filtrare l'elenco, o indica un canale in cui entrare",
  "Filter {n} members": "Filtra {n} membri",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "Fisso una volta scelto — rinominare la rete non lo cambia. Cambiarlo qui sposta la cartella esistente.",
  "Floating": "Mobile",

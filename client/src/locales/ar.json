@@ -273,7 +273,7 @@
  "Fetching channel list from the server…": "جارٍ جلب قائمة القنوات من الخادم…",
  "File uploads are disabled on this server": "رفع الملفات معطّل على هذا الخادم",
  "Filter lines…": "تصفية الأسطر…",
- "Filter the channel list…": "تصفية قائمة القنوات…",
+ "Type to filter the list, or name a channel to join": "اكتب لتصفية القائمة، أو أدخل اسم قناة للانضمام إليها",
  "Filter {n} members": "تصفية الأعضاء ({n})",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "ثابت بعد اختياره — إعادة تسمية الشبكة لا تغيّره. تغييره هنا ينقل المجلد الحالي.",
  "Floating": "عائمة",

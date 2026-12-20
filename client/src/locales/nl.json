@@ -251,7 +251,7 @@
  "Fetching channel list from the server…": "Kanaallijst ophalen van de server…",
  "File uploads are disabled on this server": "Bestanden uploaden is uitgeschakeld op deze server",
  "Filter lines…": "Regels filteren…",
- "Filter the channel list…": "De kanaallijst filteren…",
+ "Type to filter the list, or name a channel to join": "Typ om de lijst te filteren, of noem een kanaal om binnen te gaan",
  "Filter {n} members": "{n} leden filteren",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "Vast zodra gekozen — het netwerk hernoemen verandert het niet. Het hier wijzigen verplaatst de bestaande map.",
  "Floating": "Zwevend",

@@ -252,7 +252,7 @@
  "Fetching channel list from the server…": "Mengambil daftar kanal dari server…",
  "File uploads are disabled on this server": "Unggah file dinonaktifkan di server ini",
  "Filter lines…": "Saring baris…",
- "Filter the channel list…": "Saring daftar kanal…",
+ "Type to filter the list, or name a channel to join": "Ketik untuk menyaring daftar, atau sebutkan kanal untuk bergabung",
  "Filter {n} members": "Saring {n} anggota",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "Tetap setelah dipilih — mengganti nama jaringan tidak mengubahnya. Mengubahnya di sini memindahkan folder yang ada.",
  "Floating": "Mengambang",

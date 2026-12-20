@@ -252,7 +252,7 @@
  "Fetching channel list from the server…": "正在从服务器获取频道列表…",
  "File uploads are disabled on this server": "此服务器已禁用文件上传",
  "Filter lines…": "筛选行…",
- "Filter the channel list…": "筛选频道列表…",
+ "Type to filter the list, or name a channel to join": "输入以筛选列表，或输入频道名加入",
  "Filter {n} members": "筛选 {n} 位成员",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "一旦选定就固定 — 重命名网络不会改变它。在这里更改会移动现有文件夹。",
  "Floating": "浮动",

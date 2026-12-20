@@ -267,7 +267,7 @@
  "Fetching channel list from the server…": "Получаем список каналов с сервера…",
  "File uploads are disabled on this server": "Загрузка файлов на этом сервере отключена",
  "Filter lines…": "Фильтр строк…",
- "Filter the channel list…": "Фильтр списка каналов…",
+ "Type to filter the list, or name a channel to join": "Введите текст для фильтра или название канала для входа",
  "Filter {n} members": "Фильтр участников ({n})",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "Фиксируется после выбора — переименование сети её не меняет. Изменение здесь перемещает существующую папку.",
  "Floating": "Плавающие окна",

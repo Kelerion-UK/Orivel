@@ -251,7 +251,7 @@
  "Fetching channel list from the server…": "Yn nôl rhestr sianeli o'r gweinydd…",
  "File uploads are disabled on this server": "Mae uwchlwytho ffeiliau wedi'i analluogi ar y gweinydd hwn",
  "Filter lines…": "Hidlo llinellau…",
- "Filter the channel list…": "Hidlo'r rhestr sianeli…",
+ "Type to filter the list, or name a channel to join": "Teipiwch i hidlo'r rhestr, neu enwi sianel i ymuno â hi",
  "Filter {n} members": "Hidlo {n} aelod",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "Sefydlog unwaith y caiff ei ddewis — nid yw ailenwi'r rhwydwaith yn ei newid. Mae ei newid yma yn symud y ffolder presennol.",
  "Floating": "Arnofiol",

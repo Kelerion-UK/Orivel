@@ -252,7 +252,7 @@
  "Fetching channel list from the server…": "サーバーからチャンネル一覧を取得中…",
  "File uploads are disabled on this server": "このサーバーではファイルのアップロードが無効です",
  "Filter lines…": "行を絞り込み…",
- "Filter the channel list…": "チャンネル一覧を絞り込み…",
+ "Type to filter the list, or name a channel to join": "入力して一覧を絞り込むか、参加するチャンネル名を入力",
  "Filter {n} members": "{n} 人のメンバーを絞り込み",
  "Fixed once chosen — renaming the network doesn't change it. Changing it here moves the existing folder.": "一度選ぶと固定されます。ネットワーク名を変えても変わりません。ここで変更すると既存のフォルダーが移動します。",
  "Floating": "フローティング",
