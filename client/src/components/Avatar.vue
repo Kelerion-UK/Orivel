@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { nickHue, initials } from "../lib/format.js";
+import { t } from "../lib/i18n.js";
 import { state } from "../store.js";
 import { retryUrl } from "../lib/self-profile.js";
 
@@ -10,6 +11,8 @@ const props = defineProps({
 	size: { type: Number, default: 36 },
 	presence: { type: Boolean, default: false },
 	src: { type: String, default: null },
+	/** Click to see the picture full-size (only when there is a real one, not generated initials). */
+	zoom: { type: Boolean, default: false },
 });
 
 const failed = ref(false);
@@ -54,10 +57,17 @@ const presenceClass = computed(() => {
 	return "online";
 });
 const showImg = computed(() => url.value && !failed.value && state.prefs.showAvatars !== false);
+const canZoom = computed(() => props.zoom && !!showImg.value);
+const title = computed(() => (canZoom.value ? t("Click to enlarge") : props.user?.avatarSource === "irccloud" ? t("IRCCloud avatar") : null));
+function enlarge() {
+	if (!canZoom.value) return;
+	state.ui.lightboxAvatar = true;
+	state.ui.lightbox = url.value;
+}
 </script>
 
 <template>
-	<span class="avatar" :style="{ width: `calc(${size}px * var(--ui-scale, 1))`, height: `calc(${size}px * var(--ui-scale, 1))` }" :title="user?.avatarSource === 'irccloud' ? $t('IRCCloud avatar') : null">
+	<span class="avatar" :class="{ zoomable: canZoom }" :style="{ width: `calc(${size}px * var(--ui-scale, 1))`, height: `calc(${size}px * var(--ui-scale, 1))` }" :title="title" @click="enlarge">
 		<img v-if="showImg" class="face" :src="url" :alt="label" loading="lazy" referrerpolicy="no-referrer" @error="onError" />
 		<span v-else class="face" :style="{ background: bg, fontSize: `calc(${size * 0.38}px * var(--ui-scale, 1))` }">{{ initials(label) }}</span>
 		<span v-if="presence && presenceClass" class="presence" :class="presenceClass"></span>

@@ -63,7 +63,6 @@ watch(
 	() => card.value && card.value.netId + "/" + card.value.nick,
 	() => {
 		if (!card.value) return;
-		avatarFailed.value = false;
 		requestWhois();
 		place();
 	},
@@ -78,15 +77,6 @@ function place() {
 		left: Math.max(margin, Math.min(card.value.x, innerWidth - el.value.offsetWidth - margin)),
 		top: Math.max(margin, Math.min(wanted, innerHeight - h - margin)),
 	};
-}
-
-/** Show the avatar full-size (only when there is a real image, not generated initials). */
-const avatarFailed = ref(false);
-function zoomAvatar() {
-	if (avatarUrl.value && !avatarFailed.value && state.prefs.showAvatars !== false) {
-		state.ui.lightboxAvatar = true;
-		state.ui.lightbox = avatarUrl.value;
-	}
 }
 
 function message() {
@@ -130,11 +120,8 @@ const isOp = computed(() => {
 						:user="{ ...user, avatar: avatarUrl }"
 						:size="72"
 						presence
-						:class="{ zoomable: avatarUrl && !avatarFailed }"
-						:title="avatarUrl ? $t('Click to enlarge') : null"
-						@click="zoomAvatar"
+						zoom
 					/>
-					<img v-if="avatarUrl" :src="avatarUrl" alt="" style="display: none" @error="avatarFailed = true" />
 				</div>
 				<div class="grow"></div>
 				<span v-if="user.bot" class="bot-tag" style="margin-bottom: 0.6em">{{ $t("BOT") }}</span>

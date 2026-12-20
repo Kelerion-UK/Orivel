@@ -43,7 +43,7 @@ const userMenu = (e) => {
 <template>
 	<div class="whois-card">
 		<div class="wc-head" :title="$t('Right-click for {nick}\'s options', { nick: w.nick })" @contextmenu.prevent="userMenu">
-			<Avatar :nick="w.nick" :src="w.avatar || null" :user="getUser(netId, w.nick)" :size="40" />
+			<Avatar :nick="w.nick" :src="w.avatar || null" :user="getUser(netId, w.nick)" :size="40" zoom />
 			<div class="wc-title">
 				<b class="wc-nick">{{ w.nick }}</b>
 				<span v-if="w.user" class="wc-mask">{{ w.user }}@{{ w.host }}</span>
