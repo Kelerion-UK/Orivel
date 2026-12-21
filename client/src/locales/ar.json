@@ -1205,7 +1205,6 @@
  "Remove and block {nick}?": "إزالة {nick} وحظره؟",
  "Remove from friends": "إزالة من الأصدقاء",
  "Remove them and stop them asking again. They aren't told": "إزالته ومنعه من الطلب مجددًا. لن يُبلَّغ بذلك",
- "Remove {nick}?": "إزالة {nick}؟",
  "Send me a notice": "أرسل لي notice",
  "Send me a private message": "أرسل لي رسالة خاصة",
  "Show friends": "إظهار الأصدقاء",
@@ -1219,7 +1218,6 @@
  "Waiting for your answer": "بانتظار ردك",
  "When a friend comes online": "عندما يتصل صديق",
  "Yes, block": "نعم، حظر",
- "Yes, remove": "نعم، إزالة",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "بعد الموافقة يرى كل منكما متى يكون الآخر موجودًا. يحتاج كلاكما إلى اسم مستعار مسجّل.",
  "Your friends · {online}/{total} online": "أصدقاؤك · {online}/{total} متصل",
  "away": "بعيد",
@@ -1228,5 +1226,7 @@
  "online": "متصل",
  "online as {nick}": "متصل باسم {nick}",
  "{nick} asked to be friends": "{nick} يطلب صداقتك",
- "{nick} is away — click to message": "{nick} بعيد — انقر لمراسلته"
+ "{nick} is away — click to message": "{nick} بعيد — انقر لمراسلته",
+ "Your friend is online": "صديقك متصل الآن",
+ "Show a brief pop-up when a friend comes online": "إظهار نافذة منبثقة قصيرة عندما يتصل صديق"
 }

@@ -1119,7 +1119,6 @@
  "Remove and block {nick}?": "{nick} verwijderen en blokkeren?",
  "Remove from friends": "Uit vrienden verwijderen",
  "Remove them and stop them asking again. They aren't told": "Verwijderen en nieuwe verzoeken tegenhouden. Diegene krijgt geen bericht",
- "Remove {nick}?": "{nick} verwijderen?",
  "Send me a notice": "Stuur me een notice",
  "Send me a private message": "Stuur me een privébericht",
  "Show friends": "Vrienden tonen",
@@ -1133,7 +1132,6 @@
  "Waiting for your answer": "Wacht op je antwoord",
  "When a friend comes online": "Als een vriend online komt",
  "Yes, block": "Ja, blokkeren",
- "Yes, remove": "Ja, verwijderen",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "Zodra de ander akkoord is, zien jullie van elkaar wanneer je er bent. Jullie hebben allebei een geregistreerde nickname nodig.",
  "Your friends · {online}/{total} online": "Je vrienden · {online}/{total} online",
  "away": "afwezig",
@@ -1142,5 +1140,7 @@
  "online": "online",
  "online as {nick}": "online als {nick}",
  "{nick} asked to be friends": "{nick} wil vrienden worden",
- "{nick} is away — click to message": "{nick} is afwezig — klik om een bericht te sturen"
+ "{nick} is away — click to message": "{nick} is afwezig — klik om een bericht te sturen",
+ "Your friend is online": "Je vriend is online",
+ "Show a brief pop-up when a friend comes online": "Toon een korte pop-up als een vriend online komt"
 }

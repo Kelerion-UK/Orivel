@@ -486,7 +486,7 @@ img.preview-media.thumb:hover { filter: brightness(1.08); }
 .menu-item.danger { color: var(--danger); }
 .menu-sep { height: 1px; background: var(--border); margin: 0.3em 0.2em; }
 .toast { position: fixed; bottom: 1.2em; left: 50%; transform: translateX(-50%); background: var(--bg-elevated); border: 1px solid var(--border); box-shadow: var(--shadow); padding: 0.6em 1em; border-radius: var(--radius); z-index: 200; animation: pop 0.2s var(--ease); font-size: 0.9em; }
-.popups { position: fixed; right: 1.2em; bottom: 1.2em; z-index: 190; display: flex; flex-direction: column; gap: 0.5em; width: min(22em, calc(100vw - 2.4em)); }
+.popups { position: fixed; right: 1.2em; bottom: 5.4em; z-index: 190; display: flex; flex-direction: column; gap: 0.5em; width: min(22em, calc(100vw - 2.4em)); } /* above the message box: never over Send */
 .popup { display: flex; gap: 0.7em; align-items: center; background: var(--bg-elevated); border: 1px solid var(--border); border-left: 3px solid var(--accent); box-shadow: var(--shadow); border-radius: var(--radius); padding: 0.6em 0.8em; cursor: pointer; animation: pop 0.2s var(--ease); font-size: 0.9em; }
 .popup-av { width: 2.4em; height: 2.4em; border-radius: 50%; object-fit: cover; flex: none; }
 .popup-body { display: flex; flex-direction: column; min-width: 0; }

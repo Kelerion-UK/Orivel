@@ -1183,7 +1183,6 @@
  "Remove and block {nick}?": "Убрать и заблокировать {nick}?",
  "Remove from friends": "Убрать из друзей",
  "Remove them and stop them asking again. They aren't told": "Убрать и запретить новые запросы. Человек об этом не узнает",
- "Remove {nick}?": "Убрать {nick}?",
  "Send me a notice": "Присылать мне notice",
  "Send me a private message": "Присылать мне личное сообщение",
  "Show friends": "Показать друзей",
@@ -1197,7 +1196,6 @@
  "Waiting for your answer": "Ждут вашего ответа",
  "When a friend comes online": "Когда друг появляется в сети",
  "Yes, block": "Да, заблокировать",
- "Yes, remove": "Да, убрать",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "После согласия вы оба видите, когда другой в сети. Обоим нужен зарегистрированный ник.",
  "Your friends · {online}/{total} online": "Ваши друзья · {online}/{total} в сети",
  "away": "отошёл",
@@ -1206,5 +1204,7 @@
  "online": "в сети",
  "online as {nick}": "в сети, ник {nick}",
  "{nick} asked to be friends": "{nick} предлагает дружбу",
- "{nick} is away — click to message": "{nick} отошёл — нажмите, чтобы написать"
+ "{nick} is away — click to message": "{nick} отошёл — нажмите, чтобы написать",
+ "Your friend is online": "Ваш друг в сети",
+ "Show a brief pop-up when a friend comes online": "Показывать короткое уведомление, когда друг появляется в сети"
 }

@@ -58,6 +58,7 @@ export const DEFAULT_PREFS = {
 	sidebarWidth: 0, // the left panel's width in px (drag its edge); 0 = the default. Per device: see DEVICE_PREFS
 	notifyPopup: false, // a small card bottom right for 3 s (who, where, why). Per device: see DEVICE_PREFS
 	notifyDMs: true,
+	friendPopup: true, // a brief card when a friend comes online (lib/friends.js)
 	// right-click menus
 	menuProfile: "auto", // auto | regular | chanop | ircop | custom
 	menuItems: {}, // actionId -> bool overrides
@@ -419,7 +420,10 @@ const handlers = {
 	},
 	"addon-data"(m) {
 		const net = state.networks[m.netId];
-		if (net) net.addons = { ...net.addons, [m.name]: m.data ?? undefined };
+		if (!net) return;
+		const before = net.addons?.[m.name];
+		net.addons = { ...net.addons, [m.name]: m.data ?? undefined };
+		addonWatchers[m.name]?.(net, m.data, before);
 	},
 	"network-order"(m) {
 		state.networkOrder = m.ids;
@@ -841,6 +845,12 @@ export function openQuery(netId, nick) {
 	const existing = Object.values(state.buffers).find((b) => b.netId === netId && fold(b.name) === fold(nick));
 	if (existing) return setActive(existing.id);
 	request({ t: "open", netId, name: nick }).then((r) => r?.bufId && setActive(r.bufId));
+}
+
+// Add-ons that act on their own data changing (they import this file, so they sign up here): fn(net, data, before)
+const addonWatchers = {};
+export function onAddonData(name, fn) {
+	addonWatchers[name] = fn;
 }
 
 export function showInvitePopup(netId, nick, channel) {

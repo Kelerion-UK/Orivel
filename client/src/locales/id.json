@@ -1128,7 +1128,6 @@
  "Remove and block {nick}?": "Hapus dan blokir {nick}?",
  "Remove from friends": "Hapus dari teman",
  "Remove them and stop them asking again. They aren't told": "Hapus dan cegah permintaan lagi. Dia tidak diberi tahu",
- "Remove {nick}?": "Hapus {nick}?",
  "Send me a notice": "Kirimi saya notice",
  "Send me a private message": "Kirimi saya pesan pribadi",
  "Show friends": "Tampilkan teman",
@@ -1142,7 +1141,6 @@
  "Waiting for your answer": "Menunggu jawabanmu",
  "When a friend comes online": "Saat teman online",
  "Yes, block": "Ya, blokir",
- "Yes, remove": "Ya, hapus",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "Setelah disetujui, kalian berdua bisa melihat kapan yang lain ada. Keduanya perlu nickname terdaftar.",
  "Your friends · {online}/{total} online": "Temanmu · {online}/{total} online",
  "away": "pergi",
@@ -1151,5 +1149,7 @@
  "online": "online",
  "online as {nick}": "online sebagai {nick}",
  "{nick} asked to be friends": "{nick} ingin berteman",
- "{nick} is away — click to message": "{nick} sedang pergi — klik untuk mengirim pesan"
+ "{nick} is away — click to message": "{nick} sedang pergi — klik untuk mengirim pesan",
+ "Your friend is online": "Temanmu sedang online",
+ "Show a brief pop-up when a friend comes online": "Tampilkan pop-up singkat saat teman online"
 }

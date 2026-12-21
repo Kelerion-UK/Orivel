@@ -1128,7 +1128,6 @@
  "Remove and block {nick}?": "Retirer et bloquer {nick} ?",
  "Remove from friends": "Retirer des amis",
  "Remove them and stop them asking again. They aren't told": "Retirer cette personne et l'empêcher de redemander. Elle n'est pas prévenue",
- "Remove {nick}?": "Retirer {nick} ?",
  "Send me a notice": "M'envoyer une notice",
  "Send me a private message": "M'envoyer un message privé",
  "Show friends": "Afficher les amis",
@@ -1142,7 +1141,6 @@
  "Waiting for your answer": "En attente de votre réponse",
  "When a friend comes online": "Quand un ami se connecte",
  "Yes, block": "Oui, bloquer",
- "Yes, remove": "Oui, retirer",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "Une fois la demande acceptée, chacun voit quand l'autre est là. Il faut tous les deux un pseudo enregistré.",
  "Your friends · {online}/{total} online": "Vos amis · {online}/{total} en ligne",
  "away": "absent",
@@ -1151,5 +1149,7 @@
  "online": "en ligne",
  "online as {nick}": "en ligne sous le pseudo {nick}",
  "{nick} asked to be friends": "{nick} vous demande en ami",
- "{nick} is away — click to message": "{nick} est absent — cliquez pour écrire"
+ "{nick} is away — click to message": "{nick} est absent — cliquez pour écrire",
+ "Your friend is online": "Votre ami est en ligne",
+ "Show a brief pop-up when a friend comes online": "Afficher une brève notification quand un ami se connecte"
 }

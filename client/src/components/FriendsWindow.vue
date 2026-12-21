@@ -2,7 +2,7 @@
 // Manage friends on one network: ask, answer, remove, block, and the two settings.
 // Everything goes through the network's services (server/friends.js); what they say is shown as it is.
 import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { state, closeModal, getUser, isTouchDevice, openQuery } from "../store.js";
+import { state, closeModal, getUser, isTouchDevice, openQuery, savePrefs } from "../store.js";
 import { t } from "../lib/i18n.js";
 import { change } from "../lib/friends.js";
 import Avatar from "./Avatar.vue";
@@ -44,8 +44,8 @@ async function add() {
 	if (/^(Request sent|You and .* are now friends)/.test(r?.text || "")) nick.value = "";
 	nextTick(() => input.value?.focus());
 }
-// Removing and blocking can't be undone by yourself (they'd have to agree again), so the row asks first
-const asks = (who, ...cmds) => asking.value?.who === who && cmds.includes(asking.value.cmd);
+// Blocking someone asks first; removing doesn't (you can ask them to be friends again)
+const asks = (who, cmd) => asking.value?.who === who && asking.value.cmd === cmd;
 const ask = (cmd, who) => (asking.value = { cmd, who });
 function message(p) {
 	closeModal();
@@ -96,15 +96,15 @@ onMounted(() => !isTouchDevice() && input.value?.focus());
 					<p v-else class="muted" style="margin-top: 1em">{{ $t("No friends yet. Type a nickname above, or right-click someone → Ask to be friends.") }}</p>
 					<div v-for="p in people" :key="'f' + p.name" class="fr-row" :class="{ off: p.state === 'off' }">
 						<Avatar :nick="p.nick" :user="{ ...(getUser(netId, p.nick) || { nick: p.nick }), online: p.state !== 'off', away: p.state === 'away' }" :size="24" presence />
-						<template v-if="asks(p.name, 'REMOVE', 'BLOCK')">
-							<span class="name ask">{{ asking.cmd === "BLOCK" ? $t("Remove and block {nick}?", { nick: p.name }) : $t("Remove {nick}?", { nick: p.name }) }}</span>
-							<button class="btn sm danger" :disabled="busy" @click="run(asking.cmd, p.name)">{{ asking.cmd === "BLOCK" ? $t("Yes, block") : $t("Yes, remove") }}</button>
+						<template v-if="asks(p.name, 'BLOCK')">
+							<span class="name ask">{{ $t("Remove and block {nick}?", { nick: p.name }) }}</span>
+							<button class="btn sm danger" :disabled="busy" @click="run('BLOCK', p.name)">{{ $t("Yes, block") }}</button>
 							<button class="btn sm" @click="asking = null">{{ $t("No") }}</button>
 						</template>
 						<template v-else>
 							<span class="name">{{ p.name }} <span class="faint">{{ stateText(p) }}</span></span>
 							<button class="btn sm" @click="message(p)">{{ $t("Message") }}</button>
-							<button class="btn sm ghost" :disabled="busy" :title="$t('Stop being friends. They aren\'t told')" @click="ask('REMOVE', p.name)">{{ $t("Remove") }}</button>
+							<button class="btn sm ghost" :disabled="busy" :title="$t('Stop being friends. They aren\'t told')" @click="run('REMOVE', p.name)">{{ $t("Remove") }}</button>
 							<button class="btn sm ghost" :disabled="busy" :title="$t('Remove them and stop them asking again. They aren\'t told')" @click="ask('BLOCK', p.name)">{{ $t("Block") }}</button>
 						</template>
 					</div>
@@ -135,6 +135,10 @@ onMounted(() => !isTouchDevice() && input.value?.focus());
 						<option value="notice">{{ $t("Send me a notice") }}</option>
 						<option value="off">{{ $t("Don't tell me") }}</option>
 					</select>
+				</label>
+				<label class="fr-set">
+					<span>{{ $t("Show a brief pop-up when a friend comes online") }}</span>
+					<input v-model="state.prefs.friendPopup" type="checkbox" @change="savePrefs" />
 				</label>
 				<label class="fr-set">
 					<span>{{ $t("Look offline to my friends") }} <span class="faint">{{ $t("(this list only: channels and /whois don't change)") }}</span></span>

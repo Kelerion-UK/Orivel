@@ -1119,7 +1119,6 @@
  "Remove and block {nick}?": "Tynnu a rhwystro {nick}?",
  "Remove from friends": "Tynnu o'r ffrindiau",
  "Remove them and stop them asking again. They aren't told": "Eu tynnu a'u hatal rhag gofyn eto. Fyddan nhw ddim yn cael gwybod",
- "Remove {nick}?": "Tynnu {nick}?",
  "Send me a notice": "Anfon notice ata i",
  "Send me a private message": "Anfon neges breifat ata i",
  "Show friends": "Dangos ffrindiau",
@@ -1133,7 +1132,6 @@
  "Waiting for your answer": "Yn aros am eich ateb",
  "When a friend comes online": "Pan ddaw ffrind ar-lein",
  "Yes, block": "Ie, rhwystro",
- "Yes, remove": "Ie, tynnu",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "Gall y ddau ohonoch weld pryd mae'r llall o gwmpas, unwaith y byddan nhw wedi cytuno. Mae angen llysenw cofrestredig ar y ddau ohonoch.",
  "Your friends · {online}/{total} online": "Eich ffrindiau · {online}/{total} ar-lein",
  "away": "i ffwrdd",
@@ -1142,5 +1140,7 @@
  "online": "ar-lein",
  "online as {nick}": "ar-lein fel {nick}",
  "{nick} asked to be friends": "Mae {nick} wedi gofyn i fod yn ffrindiau",
- "{nick} is away — click to message": "Mae {nick} i ffwrdd — cliciwch i anfon neges"
+ "{nick} is away — click to message": "Mae {nick} i ffwrdd — cliciwch i anfon neges",
+ "Your friend is online": "Mae dy ffrind ar-lein",
+ "Show a brief pop-up when a friend comes online": "Dangos neidlen fer pan ddaw ffrind ar-lein"
 }

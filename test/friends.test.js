@@ -10,6 +10,7 @@ import { MessageStore } from "../server/storage.js";
 import { handleCommand } from "../server/commands.js";
 import { addonRequest } from "../server/addons.js";
 import { onRequest, parseLine } from "../server/friends.js";
+import { cameOnline } from "../client/src/lib/friendsonline.js";
 import { MockIrcd } from "./mock-ircd.js";
 
 const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
@@ -178,4 +179,16 @@ test("someone else can't send a list", async () => {
 	assert.equal(parseLine("FRIENDS bob/on", null), null);
 	net.disconnect();
 	await ircd.close();
+});
+
+test("the pop-up: only for a friend who was offline a moment ago", () => {
+	const list = (...f) => ({ friends: f.map(([name, state, nick]) => ({ name, state, nick: nick || name })) });
+	const names = (a, b) => cameOnline(a, b).map((f) => f.name);
+	assert.deepEqual(names(list(["bob", "off"], ["carol", "on"]), list(["Bob", "on"], ["carol", "off"])), ["Bob"]); // offline isn't announced
+	assert.deepEqual(names(list(["bob", "off"]), list(["bob", "away"])), ["bob"]);
+	assert.deepEqual(names(list(["bob", "away"]), list(["bob", "on"])), []); // back from away: was there all along
+	assert.deepEqual(names(list(["bob", "on"]), list(["bob", "on"])), []); // the same list again
+	assert.deepEqual(names(list(), list(["bob", "on"])), []); // a new friend
+	assert.deepEqual(names(undefined, list(["bob", "on"])), []); // the first list, or after a reconnect
+	assert.deepEqual(names(list(["bob", "off"]), null), []); // logged out
 });

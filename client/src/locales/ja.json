@@ -1128,7 +1128,6 @@
  "Remove and block {nick}?": "{nick} を削除してブロックしますか？",
  "Remove from friends": "フレンドから削除",
  "Remove them and stop them asking again. They aren't told": "削除して、今後の申請も止めます。相手には通知されません",
- "Remove {nick}?": "{nick} を削除しますか？",
  "Send me a notice": "notice で知らせる",
  "Send me a private message": "プライベートメッセージで知らせる",
  "Show friends": "フレンドを表示",
@@ -1142,7 +1141,6 @@
  "Waiting for your answer": "あなたの返答待ち",
  "When a friend comes online": "フレンドがオンラインになったとき",
  "Yes, block": "はい、ブロックする",
- "Yes, remove": "はい、削除する",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "相手が承認すると、お互いにいるかどうかが分かります。二人とも登録済みのニックネームが必要です。",
  "Your friends · {online}/{total} online": "あなたのフレンド · {online}/{total} 人オンライン",
  "away": "離席中",
@@ -1151,5 +1149,7 @@
  "online": "オンライン",
  "online as {nick}": "オンライン（{nick}）",
  "{nick} asked to be friends": "{nick} からフレンド申請",
- "{nick} is away — click to message": "{nick} は離席中 — クリックでメッセージ"
+ "{nick} is away — click to message": "{nick} は離席中 — クリックでメッセージ",
+ "Your friend is online": "フレンドがオンラインです",
+ "Show a brief pop-up when a friend comes online": "フレンドがオンラインになったら短いポップアップを表示"
 }

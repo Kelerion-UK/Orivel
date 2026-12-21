@@ -1128,7 +1128,6 @@
  "Remove and block {nick}?": "移除并屏蔽 {nick}？",
  "Remove from friends": "从好友中移除",
  "Remove them and stop them asking again. They aren't told": "移除并阻止对方再次请求。对方不会收到通知",
- "Remove {nick}?": "移除 {nick}？",
  "Send me a notice": "给我发 notice",
  "Send me a private message": "给我发私信",
  "Show friends": "显示好友",
@@ -1142,7 +1141,6 @@
  "Waiting for your answer": "等待你答复",
  "When a friend comes online": "好友上线时",
  "Yes, block": "是，屏蔽",
- "Yes, remove": "是，移除",
  "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "对方同意后，你们都能看到彼此是否在线。双方都需要已注册的昵称。",
  "Your friends · {online}/{total} online": "你的好友 · {online}/{total} 在线",
  "away": "离开",
@@ -1151,5 +1149,7 @@
  "online": "在线",
  "online as {nick}": "在线（{nick}）",
  "{nick} asked to be friends": "{nick} 请求加你为好友",
- "{nick} is away — click to message": "{nick} 已离开 — 点击发消息"
+ "{nick} is away — click to message": "{nick} 已离开 — 点击发消息",
+ "Your friend is online": "你的好友已上线",
+ "Show a brief pop-up when a friend comes online": "好友上线时短暂显示弹窗"
 }

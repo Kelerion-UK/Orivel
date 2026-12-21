@@ -1,12 +1,22 @@
 // The friends list kept by a network's services (server/friends.js): a sidebar section, a window to manage it, and
 // entries in the nick menu. net.addons.friends is only there when the network offers it and you're logged in.
 import { defineAsyncComponent } from "vue";
-import { request, toast } from "../store.js";
+import { getUser, onAddonData, request, state, toast } from "../store.js";
+import { cameOnline } from "./friendsonline.js";
 import { t } from "./i18n.js";
+import { showFriendPopup } from "./notify.js";
 import FriendsSection from "../components/FriendsSection.vue";
 
 export const sidebarSection = FriendsSection;
 export const windows = { friends: defineAsyncComponent(() => import("../components/FriendsWindow.vue")) };
+
+onAddonData("friends", (net, data, before) => {
+	if (!state.prefs.friendPopup) return;
+	for (const f of cameOnline(before, data)) {
+		const as = same(f.nick, f.name) ? "" : t("online as {nick}", { nick: f.nick });
+		showFriendPopup(net.id, f, as || (state.networkOrder.length > 1 ? net.name : ""), getUser(net.id, f.nick)?.avatar);
+	}
+});
 
 /** Ask the friends service for a change: { ok, text } with its own words, or { ok: false, error }. */
 export async function change(netId, cmd, arg) {

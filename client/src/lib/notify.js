@@ -41,14 +41,23 @@ export function popupReason(buf, msg) {
 export const POPUP_MS = 3000;
 let popupSeq = 0;
 function showPopup(buf, msg, title, body, avatar) {
+	addPopup({ bufId: buf.id, title, reason: popupReason(buf, msg), text: body, avatar }, POPUP_MS);
+}
+function addPopup(card, ms) {
 	const id = ++popupSeq;
 	const list = state.ui.popups;
-	list.push({ id, bufId: buf.id, title, reason: popupReason(buf, msg), text: body, avatar });
+	list.push({ id, ...card });
 	while (list.length > 4) list.shift(); // a flood never covers the screen
 	setTimeout(() => {
 		const i = list.findIndex((p) => p.id === id);
 		if (i !== -1) list.splice(i, 1);
-	}, POPUP_MS);
+	}, ms);
+}
+
+/** Someone on your friends list came online. Shorter than a message: there's nothing to read twice. Clicking it opens a DM. */
+export function showFriendPopup(netId, friend, text, avatar) {
+	if (isQuiet(state.settings.quietHours, new Date(), null)) return;
+	addPopup({ dm: { netId, nick: friend.nick }, title: friend.name, reason: /* i18n */ "Your friend is online", text, avatar }, 2000);
 }
 
 export function showTestPopup() {
