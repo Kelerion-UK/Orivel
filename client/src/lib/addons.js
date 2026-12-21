@@ -10,6 +10,11 @@
 //     #channel you're not in opens (between Cancel and Join, which stays the default)
 //   menuExtra -> { label, items: [{ id, label, icon, template }] }: a section shown at the top of that menu
 //     (templates are commands, as in Settings -> Right-click menus, e.g. "/whois {nick}")
+//   sidebarSection -> a component shown under each network in the sidebar, after the notify list. Props: net, collapsed
+//     (is its section folded?), toggle (fold/unfold it)
+//   windows -> { name: component }: opened with openModal("addon:name", { netId, … })
+//   userMenu({ net, netId, nick, user }) -> { label, items: [{ id, label, icon, run }] } or null: a section of its own in the nick menu
+// net.addons[name] is what its server part (server/addons.js) sent with net.setAddonData.
 
 let found = [];
 try {
@@ -36,6 +41,28 @@ export function addonNicks(ctx, list = addons) {
 			seen.add(n.toLowerCase());
 			out.push({ nick: n, extra: a.menuExtra || null });
 		}
+	}
+	return out;
+}
+
+/** Components add-ons show under each network in the sidebar. */
+export const addonSidebar = (list = addons) => list.map((a) => a.sidebarSection).filter(Boolean);
+
+/** The add-on window that this modal name ("addon:…") stands for, or null. */
+export function addonWindow(modal, list = addons) {
+	const name = /^addon:(.+)$/.exec(modal || "")?.[1];
+	return (name && list.find((a) => a.windows && Object.hasOwn(a.windows, name))?.windows[name]) || null;
+}
+
+/** The sections add-ons put in the nick menu. */
+export function addonUserSections(ctx, list = addons) {
+	const out = [];
+	for (const a of list) {
+		if (typeof a.userMenu !== "function") continue;
+		try {
+			const s = a.userMenu(ctx);
+			if (s?.items?.length) out.push({ id: "addon-" + s.label.toLowerCase(), label: s.label, items: s.items });
+		} catch {} // a broken add-on mustn't break the menu
 	}
 	return out;
 }

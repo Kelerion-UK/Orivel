@@ -7,7 +7,7 @@ import path from "node:path";
 import { Network } from "../server/network.js";
 import { MessageStore } from "../server/storage.js";
 import { handleCommand } from "../server/commands.js";
-import { addons, channelMessage } from "../server/addons.js";
+import { addons, addonRequest, addonServiceAlias, channelMessage, tellAddons } from "../server/addons.js";
 import { MockIrcd } from "./mock-ircd.js";
 
 const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
@@ -99,4 +99,34 @@ test("followQueryNick: no DM open, or a window for the new nick already open", a
 		net.disconnect();
 		await ircd.close();
 	}
+});
+
+test("plain hooks: a broken add-on is skipped, the first that answers true stops the rest", () => {
+	const heard = [];
+	const list = [{ onLine: () => { throw new Error("broken"); } }, { other: 1 }, { onLine: () => (heard.push("a"), true) }, { onLine: () => heard.push("b") }];
+	assert.equal(tellAddons("onLine", {}, list), true);
+	assert.deepEqual(heard, ["a"]);
+	assert.equal(tellAddons("onLogin", {}, list), false);
+	assert.equal(tellAddons("onLine", {}, []), false);
+});
+
+test("a page's request goes to the add-on it names, and only that one", async () => {
+	const list = [{ name: "clock", onRequest: ({ m }) => ({ ok: true, text: m.q }) }, { name: "bad", onRequest: () => Promise.reject(new Error("x")) }, { name: "deaf" }];
+	assert.deepEqual(await addonRequest({ m: { name: "clock", q: "now" } }, list), { ok: true, text: "now" });
+	for (const name of ["bad", "deaf", "nobody", undefined]) assert.equal((await addonRequest({ m: { name } }, list)).ok, false);
+	assert.equal(addonServiceAlias("ts", [{ serviceAliases: { ts: "TimeServ" } }]), "TimeServ");
+	assert.equal(addonServiceAlias("constructor", [{ serviceAliases: {} }]), null);
+});
+
+test("an add-on's data reaches the pages, and goes away with null", async () => {
+	const { ircd, net, events } = await setup();
+	net.setAddonData("clock", null);
+	assert.ok(!events.some((e) => e.t === "addon-data"));
+	net.setAddonData("clock", { at: 5 });
+	assert.deepEqual(net.summary().addons.clock, { at: 5 });
+	net.setAddonData("clock", null);
+	assert.ok(!net.summary().addons.clock);
+	assert.deepEqual(events.filter((e) => e.t === "addon-data").map((e) => e.data), [{ at: 5 }, null]);
+	net.disconnect();
+	await ircd.close();
 });

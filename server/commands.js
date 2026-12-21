@@ -1,4 +1,5 @@
 // Slash commands typed in the input box.
+import { addonServiceAlias } from "./addons.js";
 
 export const COMMANDS = {
 	join: { args: "<#channel> [key]", help: "Join a channel" },
@@ -385,7 +386,8 @@ export function handleCommand(net, buf, input, opts = {}) {
 			// Unknown: pass through as a raw command (like most clients)
 			if (connected) {
 				// /ns, /cs… are the IRC server's aliases for services: show the answers in this window
-				if (SERVICE_ALIASES[cmd]) net.expectServiceReplies?.(SERVICE_ALIASES[cmd], buf);
+				const service = SERVICE_ALIASES[cmd] || addonServiceAlias(cmd);
+				if (service) net.expectServiceReplies?.(service, buf);
 				const parts = rest.split(" :");
 				const head = parts.shift().split(" ").filter(Boolean);
 				conn.raw(cmd.toUpperCase(), parts.length ? [...head, parts.join(" :")] : head, track());

@@ -417,6 +417,10 @@ const handlers = {
 		state.networks[m.network.id] = m.network;
 		if (!state.networkOrder.includes(m.network.id)) state.networkOrder.push(m.network.id);
 	},
+	"addon-data"(m) {
+		const net = state.networks[m.netId];
+		if (net) net.addons = { ...net.addons, [m.name]: m.data ?? undefined };
+	},
 	"network-order"(m) {
 		state.networkOrder = m.ids;
 	},

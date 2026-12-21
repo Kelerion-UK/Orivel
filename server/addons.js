@@ -7,6 +7,13 @@
 //   onPrivateNotice({ net, buffer, nick, user, host, text, time }) -> true to take a live notice sent to you
 //     (not to a channel) instead of showing it; `buffer` is the window it would have gone to. An add-on that takes
 //     it may show something else there, e.g. net.addMessage(buffer, { type: "card", text, extra: { title, kicker, rows } }).
+//   onLogin({ net }) -> connected, and logged in to an account or out of it (net.conn.account), or the code was just updated
+//   onDisconnect({ net }) -> the connection is gone
+//   onLine({ net, msg }) -> true to take a live numeric, or a notice sent to you, before anything else sees it
+//   name + onRequest({ net, session, m }) -> answers what this add-on's own page code asks ({ t: "addon", name, … }):
+//     an object, or a promise of one. Guests can send these too: check everything in m, and limit how often.
+//   serviceAliases -> { command: "Service" }: more commands like /ns, answered in the window they were typed in
+// net.setAddonData(name, data) sends an add-on's data to the pages (null takes it away).
 import { readdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
@@ -40,6 +47,37 @@ export function channelMessage(ctx, list = addons) {
 		} catch (e) {
 			console.error(`add-on error: ${e.message}`);
 		}
+	}
+}
+
+/** Call one of the add-ons' plain hooks; true when one answered true. */
+export function tellAddons(hook, ctx, list = addons) {
+	for (const a of list) {
+		if (typeof a[hook] !== "function") continue;
+		try {
+			if (a[hook](ctx) === true) return true;
+		} catch (e) {
+			console.error(`add-on error: ${e.message}`);
+		}
+	}
+	return false;
+}
+
+/** The service a command like /ns talks to, if an add-on names one. */
+export function addonServiceAlias(cmd, list = addons) {
+	for (const a of list) if (a.serviceAliases && Object.hasOwn(a.serviceAliases, cmd)) return a.serviceAliases[cmd];
+	return null;
+}
+
+/** Pass a page's request to the add-on it names. */
+export async function addonRequest(ctx, list = addons) {
+	const a = list.find((x) => x.name && x.name === ctx.m.name && typeof x.onRequest === "function");
+	if (!a) return { ok: false, error: "Not available here" };
+	try {
+		return (await a.onRequest(ctx)) || { ok: true };
+	} catch (e) {
+		console.error(`add-on error: ${e.message}`);
+		return { ok: false, error: "That didn't work" };
 	}
 }
 

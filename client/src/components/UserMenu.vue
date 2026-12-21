@@ -1,18 +1,19 @@
 <script setup>
 import { t } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { state, send, openQuery, toast, openModal, setNickColor, setCallAllowed } from "../store.js";
+import { state, send, getUser, openQuery, toast, openModal, setNickColor, setCallAllowed } from "../store.js";
 import { buildContext, menuSections, templateFor, expand, label } from "../lib/menuContext.js";
 import { missingKeys, fill, PROFILES, DURATION_PRESETS, secondClickLabel } from "../lib/actions.js";
 import { nickColor, nickStyle, customNickColor } from "../lib/format.js";
 import { startCall } from "../lib/calls.js";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
+import { addonUserSections } from "../lib/addons.js";
 
 const m = computed(() => state.ui.userMenu);
 const ctx = computed(() => buildContext(m.value.netId, m.value.nick, m.value.bufId, m.value.hint));
 const sections = computed(() => {
-	const list = menuSections(ctx.value);
+	const list = [...menuSections(ctx.value), ...addonUserSections({ net: ctx.value.net, netId: m.value.netId, nick: m.value.nick, user: getUser(m.value.netId, m.value.nick) })];
 	const x = m.value.extra;
 	return x?.items?.length ? [{ id: "extra-" + x.label.toLowerCase(), label: x.label, items: x.items }, ...list] : list;
 });

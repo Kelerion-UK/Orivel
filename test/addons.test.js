@@ -2,7 +2,7 @@
 // add-on changes nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addons, addonNicks, withAddonNicks } from "../client/src/lib/addons.js";
+import { addons, addonNicks, addonSidebar, addonUserSections, addonWindow, withAddonNicks } from "../client/src/lib/addons.js";
 
 const relay = {
 	// a made-up add-on: lines from "relaybot" look like "<nick> text"
@@ -42,4 +42,14 @@ test("channel options come only from an add-on that recognises the line", async 
 	assert.equal(addonChannelExtra({ text: "<pix> in #c", sender: "relaybot" }, [a]), a.channelMenuExtra);
 	assert.equal(addonChannelExtra({ text: "<pix> in #c", sender: "someone" }, [a]), null);
 	assert.equal(addonChannelExtra({ text: "x", sender: "relaybot" }, [relay]), null);
+});
+
+test("add-on windows, sidebar sections and nick menu sections", () => {
+	const Win = {}, Side = {};
+	const list = [{ userMenu: () => { throw new Error("broken"); } }, { sidebarSection: Side, windows: { clock: Win }, userMenu: ({ nick }) => (nick === "bob" ? { label: "Clock", items: [{ id: "x", label: "Ask the time" }] } : null) }];
+	assert.equal(addonWindow("addon:clock", list), Win);
+	for (const m of [null, "clock", "addon:", "addon:toString", "settings"]) assert.equal(addonWindow(m, list), null);
+	assert.deepEqual(addonSidebar(list), [Side]);
+	assert.deepEqual(addonUserSections({ nick: "bob" }, list).map((s) => s.id), ["addon-clock"]);
+	assert.deepEqual(addonUserSections({ nick: "ann" }, list), []);
 });

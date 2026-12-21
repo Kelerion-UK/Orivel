@@ -43,6 +43,7 @@ function resizeKey(e) {
 	e.preventDefault();
 }
 import Avatar from "./Avatar.vue";
+import { addonSidebar } from "../lib/addons.js";
 import ChatMenuItems from "./ChatMenuItems.vue";
 import { chatActions } from "../lib/chatMenu.js";
 import { customNickColor } from "../lib/format.js";
@@ -96,6 +97,8 @@ function sectionCount(list) {
 	}
 	return n ? { n: n > 999 ? "999+" : n, hl } : null;
 }
+
+const addonSections = addonSidebar(); // none in a plain install
 
 /** A network's notify list, online people first, then alphabetical. */
 function notifyList(g) {
@@ -390,6 +393,7 @@ function chanLabel(b) {
 							</div>
 						</template>
 					</template>
+					<component :is="c" v-for="(c, i) in addonSections" :key="'addon' + i" :net="g.net" :collapsed="(label) => secCollapsed(g.net.id, label)" :toggle="(label) => toggleSection(g.net.id, label)" />
 				</template>
 			</div>
 			<div v-if="!sidebarTree.length" class="muted" style="padding: 1em; font-size: 0.9em">{{ $t("No networks yet.") }}</div>

@@ -7,7 +7,7 @@ import { handleCommand } from "./commands.js";
 import { globToRegExp, sameNetworkHost } from "./util.js";
 import { makeCasefold } from "./irc/parser.js";
 import nodeNet from "node:net";
-import { channelMessage, privateNotice } from "./addons.js";
+import { channelMessage, privateNotice, tellAddons } from "./addons.js";
 import { operTimeText } from "./oper-time.js";
 
 const HISTORY_LIMIT = 200;
@@ -273,6 +273,7 @@ export class Network {
 		this.oper = false;
 		this.userModes = "";
 		this.endReclaim();
+		tellAddons("onDisconnect", { net: this });
 	}
 
 	disconnect(message) {
@@ -344,6 +345,7 @@ export class Network {
 		// Guests connected by 1.5.8 or earlier: their saved avatar and notify list were looked up too early (see
 		// restoreGuestProfile). Their notify key lacks the network name, which is how this recognises them.
 		if (this.session.guest && this.guestAccount() && this.notifyAccount && !this.notifyAccount.includes("\0")) this.restoreGuestProfile({ force: true });
+		if (this.conn.registered) tellAddons("onLogin", { net: this }); // the add-ons were loaded afresh too
 	}
 
 	bindEvents() {
@@ -406,6 +408,7 @@ export class Network {
 
 	onRegistered() {
 		this.setStatus("connected");
+		tellAddons("onLogin", { net: this });
 		this.welcomeOver = false; // until 376/422 (see restoreGuestProfile)
 		const me = this.getUser(this.nick, true);
 		me.self = true;
@@ -671,6 +674,7 @@ export class Network {
 	onLoggedIn() {
 		this.pushNetwork(); // the page shows the account (and, for guests, whether the notify list is available)
 		this.session.layoutsChanged?.(); // "layouts": "registered" offers them once a guest is logged in
+		if (this.conn?.registered) tellAddons("onLogin", { net: this }); // (otherwise onRegistered does)
 		if (!this.session.guest) return;
 		// SASL logs in before registration completes; publish once we're registered.
 		if (!this.conn?.registered) return void this.conn?.once("registered", () => this.onLoggedIn());
@@ -889,7 +893,16 @@ export class Network {
 			metadataCap: c?.metadataCap || null,
 			features: this.features(),
 			config: this.publicConfig(),
+			addons: this.addonData || {}, // (objects from before this existed don't have it)
 		};
+	}
+
+	/** What an add-on (server/addons.js) shows on the pages for this network; null: nothing. */
+	setAddonData(name, data) {
+		const had = this.addonData?.[name];
+		if (data == null && had == null) return;
+		this.addonData = { ...this.addonData, [name]: data ?? undefined };
+		this.session.broadcast({ t: "addon-data", netId: this.id, name, data: data ?? null });
 	}
 
 	features() {
@@ -1358,6 +1371,7 @@ export class Network {
 	}
 
 	handle(msg, opts = {}) {
+		if (!opts.history && (msg.command === "NOTICE" || /^\d{3}$/.test(msg.command)) && (msg.command !== "NOTICE" || this.fold(msg.params[0] || "") === this.fold(this.nick)) && tellAddons("onLine", { net: this, msg })) return;
 		if (this.collectList(msg)) return;
 		const req = this.requestFor(msg, opts);
 		if (!req) return this.handleInner(msg, opts);

@@ -5,6 +5,7 @@ import { isQuiet, normalizeQuiet } from "./quiet.js";
 import { accountMessage } from "./account.js";
 import path from "node:path";
 import { Network } from "./network.js";
+import { addonRequest } from "./addons.js";
 import { handleCommand, COMMANDS } from "./commands.js";
 import { debounce, rateOk, deviceLabel } from "./util.js";
 import { callsReady, iceFor, relaySignal } from "./calls.js";
@@ -1197,6 +1198,9 @@ export class UserSession {
 				const error = m.t === "notify-add" ? net.notifyAdd(nick) : net.notifyRemove(nick);
 				return reply(error ? { ok: false, error } : { ok: true });
 			}
+			case "addon":
+				if (!net) return reply({ ok: false, error: "No such network" });
+				return reply(await addonRequest({ net, session: this, m }));
 			case "chanlist":
 				if (net) net.listChannels(m.filter);
 				return;

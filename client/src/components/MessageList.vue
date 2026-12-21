@@ -201,6 +201,7 @@ function scrollToBottom() {
 let lastTop = 0;
 async function onScroll() {
 	const el = scroller.value;
+	if (!el) return; // a last scroll event as the list closes
 	// The window changed size and the browser moved the scroll position to fit: not you scrolling
 	if (viewH && el.clientHeight !== viewH) return keepBottom();
 	gapBelow = el.scrollHeight - el.scrollTop - el.clientHeight;

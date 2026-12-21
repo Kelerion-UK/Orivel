@@ -24,6 +24,7 @@ import CallBar from "./components/CallBar.vue";
 const CallVideo = defineAsyncComponent(() => import("./components/CallVideo.vue"));
 import { call } from "./lib/calls.js";
 import ChannelPrompt from "./components/ChannelPrompt.vue";
+import { addonWindow } from "./lib/addons.js";
 const CloseDMs = defineAsyncComponent(() => import("./components/CloseDMs.vue"));
 import NotifyPopups from "./components/NotifyPopups.vue";
 const SelectText = defineAsyncComponent(() => import("./components/SelectText.vue"));
@@ -152,6 +153,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 		<NetworkInfo v-if="modal === 'netinfo'" />
 		<CloseDMs v-if="modal === 'closedms'" />
 		<NotifyList v-if="modal === 'notifylist'" />
+		<component :is="addonWindow(modal)" v-if="addonWindow(modal)" />
 		<UserCard v-if="state.ui.userCard" />
 		<ChannelPrompt v-if="state.ui.chanPrompt" :key="state.ui.chanPrompt.name + state.ui.chanPrompt.x + state.ui.chanPrompt.y" />
 		<UserMenu v-if="state.ui.userMenu" :key="state.ui.userMenu.nick + state.ui.userMenu.x" />
