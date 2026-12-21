@@ -1,4 +1,5 @@
 <script setup>
+import { isTypingMessage } from "../lib/typing.js";
 import { t, tn } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { state, sendText, send, getUser, uploadFile, transcribeFile, toast, request, predictor, ensureDictionary, setDraft } from "../store.js";
@@ -124,12 +125,12 @@ function onInput() {
 	saveDraft();
 	updateAutocomplete();
 	updatePredictions();
-	if (text.value && !text.value.startsWith("/")) {
+	if (isTypingMessage(text.value)) {
 		typing("active");
 		clearTimeout(pausedTimer);
 		pausedTimer = setTimeout(() => typing("paused"), 5000);
-	} else if (!text.value) {
-		clearTimeout(pausedTimer);
+	} else {
+		clearTimeout(pausedTimer); // emptied, or a command now: stop showing the dots
 		typing("done");
 	}
 }
