@@ -1,5 +1,5 @@
 // Optional add-ons for one installation, in server/private/*.js. That folder isn't part of the published code:
-// without it the list below is empty and nothing changes.
+// without it only Orivel's own (friends.js) are in the list below.
 //
 // An add-on may export:
 //   onChannelMessage({ net, buffer, nick, user, host, type, text }) -> called for each live (not history)
@@ -17,6 +17,7 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
+import * as friends from "./friends.js";
 
 async function load(dir) {
 	let files = [];
@@ -36,7 +37,8 @@ async function load(dir) {
 	return out;
 }
 
-export const addons = await load(fileURLToPath(new URL("./private/", import.meta.url)));
+// Friends is part of Orivel, built the same way
+export const addons = [friends, ...(await load(fileURLToPath(new URL("./private/", import.meta.url))))];
 
 /** Tell add-ons about a channel message; a broken add-on mustn't break the connection. */
 export function channelMessage(ctx, list = addons) {

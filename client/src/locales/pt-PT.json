@@ -236,5 +236,14 @@
  "{name} is video calling": "{name} está a fazer uma videochamada",
  "{name} is video calling…": "{name} está a fazer uma videochamada…",
  "Highlight colour": "Cor do destaque",
- "Use the theme's colour": "Usar a cor do tema"
+ "Use the theme's colour": "Usar a cor do tema",
+ "Look offline to my friends": "Aparecer offline para os meus amigos",
+ "Manage…": "Gerir…",
+ "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "Ainda não há amigos. Escreva um nick acima, ou clique com o botão direito em alguém → Pedir amizade.",
+ "Send me a notice": "Enviar-me um notice",
+ "Send me a private message": "Enviar-me uma mensagem privada",
+ "Waiting for your answer": "À espera da sua resposta",
+ "You can both see when the other is around, once they've agreed. You both need a registered nickname.": "Quando a outra pessoa aceita, ambos veem quando o outro está por perto. Ambos precisam de um nick registado.",
+ "Your friends · {online}/{total} online": "Os seus amigos · {online}/{total} online",
+ "{nick} asked to be friends": "{nick} pediu a sua amizade"
 }

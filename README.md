@@ -8,9 +8,10 @@
 
 - **Always connected.** Your IRC connections live on the server. Close the tab, open it on your phone: everything is there, with search over your whole history.
 - **Modern IRC.** Avatars, reactions, replies, typing, read markers, multi-line messages, deletion and edits, chat history, SASL (including SCRAM-SHA-256), STS, MONITOR and more. Full list: [Features](docs/features.md).
+- **Friends lists** both people agree to, showing who's around. **Only on networks whose services support it**; elsewhere it stays hidden. See [Friends support for networks](docs/friends.md).
 - **Notifications on any device**, even with the app closed (Web Push, end-to-end encrypted).
 - **Themes:** 11 built in, plus an editor. Layouts: one conversation at a time, tiled panes or floating windows.
-- **10 interface languages.**
+- **13 interface languages.**
 - **A guest web chat** for your network's website, with proof-of-work, per-IP limits and WEBIRC.
 - **Updates without disconnecting anyone:** new versions load into the running server; nobody sees a quit.
 - **Private by design:** link previews and images are fetched by the server, never by your visitors' browsers. See [Security and privacy](docs/security-and-privacy.md).
@@ -99,6 +100,7 @@ The everyday settings: [Configuration](docs/configuration.md). Everything else: 
 - [Running an Orivel server](docs/administration.md): install, updates, guest chat, notifications, Docker
 - [Configuration](docs/configuration.md): the everyday settings, HTTPS and updates
 - [Advanced configuration](docs/advanced-configuration.md): reverse proxies, WEBIRC, calls, voice notes, guest limits and the rest
+- [Friends support for networks](docs/friends.md): what a network's services need for friends lists
 - [Security and privacy](docs/security-and-privacy.md): what Orivel protects, stores and sends
 - [History, imports and text logs](docs/history-and-logs.md): bring history from other clients
 - [Themes](docs/themes.md): the theme engine and editor

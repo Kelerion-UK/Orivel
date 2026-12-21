@@ -33,6 +33,8 @@ before the repository is made public.)
 - `server/network.js`: one IRC network per user (buffers, members, WHOIS collection, highlights,
   ignores). `server/irc/connection.js` covers sockets, CAP/SASL/WEBIRC, batches, labeled-response,
   reconnect/back-off and fallback servers. `server/irc/parser.js` parses and serialises lines.
+- `server/friends.js`, `client/src/lib/friends.js`: friends lists kept by a network's services (`docs/friends.md`), built
+  as an add-on (`server/addons.js`, `client/src/lib/addons.js`). It must stay harmless on networks without them.
 - `server/commands.js`: `/commands`. `server/highlight.js`: highlight rules, shared with the
   browser, so it must stay free of Node APIs.
 - Hot updates: `server/hot.js` (adopt the new code in-process, self-check, roll back),

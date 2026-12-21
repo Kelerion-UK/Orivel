@@ -1,5 +1,5 @@
 // Optional add-ons for one installation, in client/src/private/*.js. That folder isn't part of the published
-// code: without it the list below is empty and nothing changes.
+// code: without it only Orivel's own (friends.js, built the same way) are in the list below.
 //
 // An add-on may export:
 //   nicksInText({ text, sender, bufferName }) -> the nicks in a message line that should get a nick menu
@@ -18,7 +18,7 @@
 
 let found = [];
 try {
-	found = Object.values(import.meta.glob("../private/*.js", { eager: true }));
+	found = Object.values(import.meta.glob(["./friends.js", "../private/*.js"], { eager: true }));
 } catch {} // not built by Vite (e.g. the tests): no add-ons
 
 export const addons = found;

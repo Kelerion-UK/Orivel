@@ -136,6 +136,8 @@ The usual ones all work: `/join /part /msg /query /me /notice /nick /topic /kick
 
 **Notify list** (like mIRC's): `/notify <nick>` adds someone, `/notify -r <nick>` removes them and `/notify` lists who's online. You can also right-click someone → Add to notify list, or manage it in the **Notify list** window (the network's right-click menu, or **Edit…** on the sidebar section): add any nick, remove people, open a DM. The list is kept per network and watched with MONITOR. It shows in the sidebar with who's online, and you get a notification when someone on it comes online. Going offline is noted in the server window. Guests get it once they're logged in to a registered nickname: the server keeps their list for that account (up to 100 nicks), like their avatar.
 
+**Friends** (only on networks that offer it): a list both people agree to, kept by the network's services rather than by Orivel. Ask someone with right-click → **Ask to be friends**, or `/friends add <nick>`; once they accept, you each see when the other is online, away or offline. The sidebar section appears when you have a friend or a request to answer, and its **Manage…** window covers requests, removing, blocking, how you're told, and looking offline to your friends. You both need a registered nickname and to be logged in. **On a network without friends support nothing appears**: a `/friends` command that works some other way isn't enough. What a network needs: [Friends support for networks](friends.md).
+
 Orivel also adds:
 
 | Command | What it does |

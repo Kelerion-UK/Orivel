@@ -30,13 +30,14 @@ await new Promise((r) => avatarSrv.listen(0, "127.0.0.1", r));
 const AV = (n) => `http://127.0.0.1:${avatarSrv.address().port}/avatar/${n}`;
 
 // ---------- the fake network ----------
+// No display names: these people show up in screenshots, where a name with spaces looks like an impossible nick.
 const PEOPLE = {
-	alice: { user: "alice", host: "wonder.land", account: "alice", real: "Alice Liddell", meta: { avatar: AV("alice"), "display-name": "Alice", pronouns: "she/her", status: "🎧 shipping things" } },
+	alice: { user: "alice", host: "wonder.land", account: "alice", real: "Alice Liddell", meta: { avatar: AV("alice"), pronouns: "she/her", status: "🎧 shipping things" } },
 	bob: { user: "uid12345", host: "id-12345.highgate.irccloud.com", account: "bob", real: "Bob (IRCCloud)", meta: {} },
-	carol: { user: "carol", host: "desert.example", account: "carol", real: "Carol", meta: { avatar: AV("carol"), "display-name": "Carol ✨", pronouns: "they/them", color: "#43e97b" } },
+	carol: { user: "carol", host: "desert.example", account: "carol", real: "Carol", meta: { avatar: AV("carol"), pronouns: "they/them", color: "#43e97b" } },
 	dave: { user: "~dave", host: "203.0.113.9", account: null, real: "dave", meta: {} },
 	eve: { user: "eve", host: "listening.post", account: "eve", real: "Eve", meta: {}, away: "Lunch 🍜" },
-	frank: { user: "frank", host: "deep.sea", account: "frank", real: "Frank", meta: { avatar: AV("frank"), "display-name": "Frank the Octopus" } },
+	frank: { user: "frank", host: "deep.sea", account: "frank", real: "Frank", meta: { avatar: AV("frank") } },
 	HistBot: { user: "bot", host: "services.demo", account: "HistBot", real: "History bot", meta: { avatar: AV("histbot") }, bot: true },
 };
 const mask = (n) => (PEOPLE[n] ? `${n}!${PEOPLE[n].user}@${PEOPLE[n].host}` : `${n}!${n.toLowerCase()}@visitor.demo`); // walk-ons (joins/leaves in history) need no entry
@@ -150,7 +151,7 @@ const ircd = net.createServer((sock) => {
 			case "JOIN":
 				for (const chan of p[0].split(",")) {
 					const c = CHANNELS[chan.toLowerCase()];
-					w(`@${t()} :${me()} JOIN ${chan} demo :Demo User`);
+					w(`@${t()} :${me()} JOIN ${chan} demo :demo`);
 					if (!c) {
 						w(`${S} 353 ${nick} = ${chan} :@${me()}`);
 						w(`${S} 366 ${nick} ${chan} :End of /NAMES list.`);
@@ -351,7 +352,7 @@ fs.writeFileSync(
 		password: hashPassword("demo"),
 		settings: {},
 		networks: [
-			{ name: "Orivel Demo", host: "127.0.0.1", port: IRC_PORT, tls: false, nick: "demo", autojoin: ["#orivel", "#ircv3"], queries: ["alice"], metadata: { avatar: "", "display-name": "Demo User" } },
+			{ name: "Orivel Demo", host: "127.0.0.1", port: IRC_PORT, tls: false, nick: "demo", autojoin: ["#orivel", "#ircv3"], queries: ["alice"], metadata: { avatar: "" } },
 			// DEMO_NETWORKS=3 adds more connections to the same demo server (to try rearranging them)
 			...["Second Net", "Third Net"].slice(0, Math.max(0, (parseInt(process.env.DEMO_NETWORKS, 10) || 1) - 1)).map((name, i) => ({ name, host: "127.0.0.1", port: IRC_PORT, tls: false, nick: "demo" + (i + 2), autojoin: ["#orivel"] })),
 		],
