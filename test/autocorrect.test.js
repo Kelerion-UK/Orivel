@@ -9,7 +9,7 @@ const ctx = {
 	commands: Object.keys(COMMANDS),
 	ircd: "unreal",
 	members: ["Osprey", "{bright`star}TK", "pixie", "ChanServ"],
-	users: ["Osprey", "{bright`star}TK", "pixie", "rambles", "Dorian"],
+	users: ["Osprey", "{bright`star}TK", "pixie", "driftwood", "Dorian"],
 	channels: ["#help", "#opers", "#oper-traffic", "#services"],
 	me: "Osprey",
 	fold: makeCasefold("ascii"),

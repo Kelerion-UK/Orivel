@@ -61,9 +61,9 @@ test("Delete for Orivel users: applied to everyone on this Orivel server, nothin
 		const check = peerDelete.call({ sessions: new Map([["kel", sk], ["ivan", si]]) }, kel, kel.getBuffer("i"), "k1", { dryRun: true });
 		assert.equal(check.applied, 1);
 		assert.equal(get(eye, "k1").redacted, undefined);
-		// A DM to someone who isn't on this Orivel server (e.g. "rambles" on IRCCloud): nobody has a copy, so no option
-		kel.addMessage(kel.ensureBuffer("rambles", "query"), { id: "r1zzzzzzzzzzzzzzzz", type: "message", nick: "Kestrel", self: true, text: "https://example.com/pic.png" });
-		assert.equal(peerDelete.call({ sessions: new Map([["kel", sk], ["ivan", si]]) }, kel, kel.getBuffer("rambles"), "r1zzzzzzzzzzzzzzzz", { dryRun: true }).applied, 0);
+		// A DM to someone who isn't on this Orivel server (e.g. "driftwood" on IRCCloud): nobody has a copy, so no option
+		kel.addMessage(kel.ensureBuffer("driftwood", "query"), { id: "r1zzzzzzzzzzzzzzzz", type: "message", nick: "Kestrel", self: true, text: "https://example.com/pic.png" });
+		assert.equal(peerDelete.call({ sessions: new Map([["kel", sk], ["ivan", si]]) }, kel, kel.getBuffer("driftwood"), "r1zzzzzzzzzzzzzzzz", { dryRun: true }).applied, 0);
 
 		// Kestrel deletes the DM image
 		const result = kel.redact(kel.getBuffer("i"), "k1");
