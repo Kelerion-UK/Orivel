@@ -53,7 +53,10 @@ function look(net, st) {
 }
 function looked(net, st) {
 	st.looking = false;
-	if (st.found) return ask(net, st);
+	if (st.found) {
+		net.friendsService = st.found; // kept on the Network, so a hot update needn't look again
+		return ask(net, st);
+	}
 	const wait = LOOK_AGAIN_MS[st.looks++];
 	if (wait) later(net, st, wait, () => look(net, st));
 	else clearTimeout(st.timer);
@@ -75,13 +78,14 @@ function ask(net, st) {
 export function onLogin({ net }) {
 	stop(net);
 	if (!net.conn?.account) return net.setAddonData(name, null);
-	const st = (net.friendsApp = { queue: [], building: null, asking: false, answered: false, looking: false, found: false, looks: 0, known: !!net.addonData?.[name], timer: null });
+	const st = (net.friendsApp = { queue: [], building: null, asking: false, answered: false, looking: false, found: false, looks: 0, known: !!(net.addonData?.[name] && net.friendsService), timer: null });
 	// not everyone in the same second after an update or a server restart
 	later(net, st, (net.addonData?.[name] ? 2000 : 500) + Math.random() * 1500, () => (st.known ? ask(net, st) : look(net, st)));
 }
 
 export function onDisconnect({ net }) {
 	stop(net);
+	net.friendsService = null;
 	net.setAddonData?.(name, null);
 }
 
@@ -106,7 +110,7 @@ export function onLine({ net, msg }) {
 	if (msg.command !== "NOTICE") {
 		if (st.looking && msg.command === "352" && lower(msg.params[5]) === SERVICE) {
 			// 352 <me> <channel> <user> <host> <server> <nick> <flags> :<hops> <description>     ("*" in the flags: an operator)
-			if (String(msg.params[6]).includes("*") && /^\d+ Friends lists\b/i.test(msg.params[7] || "")) st.found = true;
+			if (String(msg.params[6]).includes("*") && /^\d+ Friends lists\b/i.test(msg.params[7] || "")) st.found = lower(`${msg.params[2]}@${msg.params[3]}`);
 			return true;
 		}
 		if (st.looking && msg.command === "315" && lower(msg.params[1]) === SERVICE) {
@@ -124,6 +128,9 @@ export function onLine({ net, msg }) {
 		return true;
 	}
 	if (lower(msg.nick) !== SERVICE) return false;
+	// Only the service WHO showed (same user@host): anyone can take the nick Friends where it isn't reserved,
+	// and on a network without the service at all, a "list" from them would be shown and the notices hidden.
+	if (!net.friendsService || lower(`${msg.user}@${msg.host}`) !== net.friendsService) return false;
 	const text = String(msg.params[1] ?? "").replace(FORMATTING, "");
 	const m = /^APP 1 (.*)$/.exec(text);
 	if (!m) {
@@ -141,7 +148,7 @@ export function onLine({ net, msg }) {
 		if (st.building) net.setAddonData(name, st.building);
 		st.building = null;
 	} else if (line === "DONE") finish(net, st, { ok: true, text: st.reply || "" });
-	else if (line.startsWith("RE ")) st.reply = (st.reply ? st.reply + " " : "") + line.slice(3);
+	else if (line.startsWith("RE ")) st.reply = ((st.reply ? st.reply + " " : "") + line.slice(3)).slice(0, 2000); // a reply is a sentence or two
 	else st.building = parseLine(line, st.building);
 	return true;
 }

@@ -192,3 +192,22 @@ test("the pop-up: only for a friend who was offline a moment ago", () => {
 	assert.deepEqual(names(undefined, list(["bob", "on"])), []); // the first list, or after a reconnect
 	assert.deepEqual(names(list(["bob", "off"]), null), []); // logged out
 });
+
+test("someone else on the nick Friends can't send a list: not where there's no service, nor beside the real one", async (t) => {
+	const evil = (ircd) => LIST.forEach((l) => ircd.send(`:Friends!evil@evil.example NOTICE Kestrel :${l}`));
+	// No friends service on this network: an ordinary user takes the nick and sends a list
+	const a = await setup({ who: [":irc.example 315 Kestrel Friends :End of /WHO list."] });
+	t.after(async () => (a.net.disconnect(), await a.ircd.close()));
+	await wait();
+	evil(a.ircd);
+	await wait(300);
+	assert.equal(a.net.addonData?.friends ?? null, null);
+	// The real service is there, but the notices come from another user@host
+	const b = await setup();
+	t.after(async () => (b.net.disconnect(), await b.ircd.close()));
+	evil(b.ircd);
+	await wait(300);
+	assert.equal(b.net.addonData?.friends ?? null, null);
+	LIST.forEach(b.say); // the service itself still works
+	assert.ok(await until(() => b.net.addonData?.friends?.friends?.length === 3));
+});
