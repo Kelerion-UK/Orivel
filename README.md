@@ -10,7 +10,7 @@
 - **Modern IRC.** Avatars, reactions, replies, typing, read markers, multi-line messages, deletion and edits, chat history, SASL (including SCRAM-SHA-256), STS, MONITOR and more. Full list: [Features](docs/features.md).
 - **Friends lists** both people agree to, showing who's around, with a brief pop-up when one comes online. **Only on networks whose services support it**; elsewhere it stays hidden. See [Friends support for networks](docs/friends.md).
 - **Notifications on any device**, even with the app closed (Web Push, end-to-end encrypted).
-- **Themes:** 11 built in, plus an editor. Layouts: one conversation at a time, tiled panes or floating windows.
+- **Themes:** 12 built in (including The Lounge's default look), plus an editor. Layouts: one conversation at a time, tiled panes or floating windows.
 - **13 interface languages.**
 - **A guest web chat** for your network's website, with proof-of-work, per-IP limits and WEBIRC.
 - **Updates without disconnecting anyone:** new versions load into the running server; nobody sees a quit.

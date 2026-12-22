@@ -71,7 +71,7 @@ const warnings = computed(() => {
 	const checks = [
 		["text", "bg", /* i18n */ "Primary text on background", 4.5],
 		["textMuted", "bg", /* i18n */ "Secondary text on background", 3],
-		["text", "bgSidebar", /* i18n */ "Text on sidebar", 4.5],
+		[c.sidebarText ? "sidebarText" : "text", "bgSidebar", /* i18n */ "Text on sidebar", 4.5],
 		["accentText", "accent", /* i18n */ "Text on accent buttons", 3],
 		["link", "bg", /* i18n */ "Links on background", 3],
 		["text", "mentionBg", /* i18n */ "Text on mentions", 4.5],

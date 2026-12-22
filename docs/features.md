@@ -17,11 +17,12 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - Everything is also stored locally in SQLite, with full-text search.
 - **Read markers synced across devices** (`draft/read-marker`), plus a "New messages" divider.
 - **Multi-line messages** (`draft/multiline`), with automatic splitting by byte length when the server doesn't support it.
-- **Themes.** There are 11 built-in themes and a live **theme editor**:
+- **Themes.** There are 12 built-in themes, including **The Lounge** (its default look: blue-grey sidebar, white chat; best with Classic IRC messages), and a live **theme editor**:
   - a colour picker with opacity for every surface
   - a one-click palette generator from a single hue
   - 14 bundled fonts (Inter, Atkinson Hyperlegible, OpenDyslexic, JetBrains Mono and more), or any font on your device; corner radius and text size
   - a separate colour for `/me` lines, if you want one
+  - separate sidebar colours, for a dark sidebar beside a light chat
   - nick-colour tuning
   - gradient or image wallpapers with glass blur
   - custom CSS (sanitised)

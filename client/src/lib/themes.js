@@ -29,7 +29,16 @@ export const COLOR_VARS = [
 	{ group: "Status", key: "success", label: "Online / success" },
 	{ group: "Status", key: "warning", label: "Away / warning" },
 	{ group: "Status", key: "danger", label: "Error / danger" },
+	// The sidebar's own colours, for a dark sidebar beside a light chat (The Lounge's look). Each looks like the
+	// main colour until it's given one; themeToCSS sets them on .sidebar only.
+	{ group: "Sidebar", key: "sidebarText", label: "Sidebar text", follows: "text" },
+	{ group: "Sidebar", key: "sidebarTextMuted", label: "Sidebar secondary text", follows: "textMuted" },
+	{ group: "Sidebar", key: "sidebarHover", label: "Sidebar hover", follows: "bgHover" },
+	{ group: "Sidebar", key: "sidebarActive", label: "Sidebar selected item", follows: "bgActive" },
+	{ group: "Sidebar", key: "sidebarBorder", label: "Sidebar borders", follows: "border" },
 ];
+// sidebar colour → the variable it replaces inside the sidebar
+const SIDEBAR_VARS = { sidebarText: ["--text", "--text-faint"], sidebarTextMuted: ["--text-muted"], sidebarHover: ["--bg-hover"], sidebarActive: ["--bg-active"], sidebarBorder: ["--border"] };
 
 // Every named font below except the "System"/"Serif" stacks ships with Orivel (styles/fonts.css, built by
 // scripts/build-fonts.js), so it looks the same on every device. Keep the existing values unchanged:
@@ -99,6 +108,27 @@ export const BUILTIN_THEMES = [
 			accent: "#5b4cf0", accentText: "#ffffff", mentionBg: "#fff4d6", mentionBorder: "#f2b33d", unread: "#9095aa", highlightBadge: "#e5384f",
 			selfBubble: "#e8e5ff", otherBubble: "#f1f2f6", eventText: "#8b90a3", codeBg: "#f1f2f6",
 			success: "#1f9d5c", warning: "#c98a12", danger: "#d63447",
+		},
+	},
+	{
+		// The Lounge's default theme (v4.5.2, client/css/style.css, MIT licence): blue-grey sidebar, white chat,
+		// green links, beige highlights. Best with Settings → Appearance → Classic messages.
+		...base,
+		id: "lounge",
+		name: "The Lounge",
+		author: "Orivel",
+		dark: false,
+		radius: 3,
+		fontSize: 14,
+		nickSaturation: 60,
+		nickLightness: 40,
+		colors: {
+			bg: "#ffffff", bgSidebar: "#415364", bgElevated: "#ffffff", bgInput: "#ffffff", bgHover: "#f4f5f7", bgActive: "#e8ecef",
+			border: "#e7e7e7", text: "#222222", textMuted: "#767676", textFaint: "#999999", link: "#50a656",
+			accent: "#50a656", accentText: "#ffffff", mentionBg: "#efe8dc", mentionBorder: "#b08c4f", unread: "#4b5c6c", highlightBadge: "#e74c3c",
+			selfBubble: "#eef7ef", otherBubble: "#f4f5f7", eventText: "#767676", codeBg: "#f9f2f4",
+			success: "#2ecc40", warning: "#f39c12", danger: "#e74c3c",
+			sidebarText: "#b7c5d1", sidebarTextMuted: "#8a9aa9", sidebarHover: "#384858", sidebarActive: "#303e4a", sidebarBorder: "#3a4b5b",
 		},
 	},
 	{
@@ -330,6 +360,15 @@ export function themeToCSS(theme, { allowCustomCSS = true } = {}) {
 	vars.push(`--wallpaper: ${wallpaper};`);
 	vars.push(`--wallpaper-dim: ${num(t.wallpaperDim, 0, 100, 0) / 100};`);
 	let css = `:root{${vars.join("")}color-scheme:${t.dark ? "dark" : "light"};}`;
+	const side = Object.entries(SIDEBAR_VARS).flatMap(([k, names]) => {
+		const v = t.colors?.[k] && safeColor(t.colors[k]);
+		return v ? names.map((n) => `${n}: ${v};`) : [];
+	});
+	// color too: the sidebar inherits the page's text colour as a value, which the new --text wouldn't change
+	// The member list and the window bar share the sidebar's background but keep the main text colours, so with a
+	// sidebar of its own they follow the chat instead (The Lounge: dark channel list, white member list).
+	if (side.length) css += `\n.sidebar{${side.join("")}${t.colors.sidebarText && safeColor(t.colors.sidebarText) ? "color: var(--text);" : ""}}`
+		+ "\n.members,.win-bar{background:var(--bg);}.members .avatar .presence{border-color:var(--bg);}";
 	if (allowCustomCSS && t.customCSS) css += "\n" + sanitizeCSS(t.customCSS);
 	return css;
 }
