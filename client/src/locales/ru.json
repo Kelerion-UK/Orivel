@@ -1180,6 +1180,8 @@
  "No": "Нет",
  "No answer from the friends service": "Служба друзей не отвечает",
  "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "Друзей пока нет. Введите ник выше или щёлкните по кому-нибудь правой кнопкой → Предложить дружбу.",
+ "Remove {nick}?": "Убрать {nick}?",
+ "Yes, remove": "Да, убрать",
  "Remove and block {nick}?": "Убрать и заблокировать {nick}?",
  "Remove from friends": "Убрать из друзей",
  "Remove them and stop them asking again. They aren't told": "Убрать и запретить новые запросы. Человек об этом не узнает",

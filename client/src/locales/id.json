@@ -1125,6 +1125,8 @@
  "No": "Tidak",
  "No answer from the friends service": "Layanan teman tidak menjawab",
  "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "Belum ada teman. Ketik nickname di atas, atau klik kanan seseorang → Ajak berteman.",
+ "Remove {nick}?": "Hapus {nick}?",
+ "Yes, remove": "Ya, hapus",
  "Remove and block {nick}?": "Hapus dan blokir {nick}?",
  "Remove from friends": "Hapus dari teman",
  "Remove them and stop them asking again. They aren't told": "Hapus dan cegah permintaan lagi. Dia tidak diberi tahu",

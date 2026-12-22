@@ -1125,6 +1125,8 @@
  "No": "否",
  "No answer from the friends service": "好友服务没有响应",
  "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "还没有好友。在上方输入昵称，或右键点击某人 → 请求加为好友。",
+ "Remove {nick}?": "移除 {nick}？",
+ "Yes, remove": "是，移除",
  "Remove and block {nick}?": "移除并屏蔽 {nick}？",
  "Remove from friends": "从好友中移除",
  "Remove them and stop them asking again. They aren't told": "移除并阻止对方再次请求。对方不会收到通知",

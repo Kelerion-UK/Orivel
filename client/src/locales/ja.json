@@ -1125,6 +1125,8 @@
  "No": "いいえ",
  "No answer from the friends service": "フレンドサービスから返答がありません",
  "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "フレンドはまだいません。上にニックネームを入力するか、相手を右クリック → フレンド申請する。",
+ "Remove {nick}?": "{nick} を削除しますか？",
+ "Yes, remove": "はい、削除する",
  "Remove and block {nick}?": "{nick} を削除してブロックしますか？",
  "Remove from friends": "フレンドから削除",
  "Remove them and stop them asking again. They aren't told": "削除して、今後の申請も止めます。相手には通知されません",

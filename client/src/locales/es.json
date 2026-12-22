@@ -1125,6 +1125,8 @@
  "No": "No",
  "No answer from the friends service": "El servicio de amigos no responde",
  "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "Aún no tienes amigos. Escribe un nick arriba, o haz clic derecho en alguien → Pedir amistad.",
+ "Remove {nick}?": "¿Quitar a {nick}?",
+ "Yes, remove": "Sí, quitar",
  "Remove and block {nick}?": "¿Quitar y bloquear a {nick}?",
  "Remove from friends": "Quitar de amigos",
  "Remove them and stop them asking again. They aren't told": "Quitar a esta persona e impedir que vuelva a pedirlo. No se le avisa",

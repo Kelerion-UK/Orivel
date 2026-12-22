@@ -1202,6 +1202,8 @@
  "No": "لا",
  "No answer from the friends service": "لا رد من خدمة الأصدقاء",
  "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "لا أصدقاء بعد. اكتب اسمًا مستعارًا أعلاه، أو انقر بالزر الأيمن على شخص ← طلب صداقة.",
+ "Remove {nick}?": "إزالة {nick}؟",
+ "Yes, remove": "نعم، إزالة",
  "Remove and block {nick}?": "إزالة {nick} وحظره؟",
  "Remove from friends": "إزالة من الأصدقاء",
  "Remove them and stop them asking again. They aren't told": "إزالته ومنعه من الطلب مجددًا. لن يُبلَّغ بذلك",

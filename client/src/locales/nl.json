@@ -1116,6 +1116,8 @@
  "No": "Nee",
  "No answer from the friends service": "Geen antwoord van de vriendendienst",
  "No friends yet. Type a nickname above, or right-click someone → Ask to be friends.": "Nog geen vrienden. Typ hierboven een nickname, of klik met rechts op iemand → Vriendschap vragen.",
+ "Remove {nick}?": "{nick} verwijderen?",
+ "Yes, remove": "Ja, verwijderen",
  "Remove and block {nick}?": "{nick} verwijderen en blokkeren?",
  "Remove from friends": "Uit vrienden verwijderen",
  "Remove them and stop them asking again. They aren't told": "Verwijderen en nieuwe verzoeken tegenhouden. Diegene krijgt geen bericht",
