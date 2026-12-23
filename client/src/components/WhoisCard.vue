@@ -12,7 +12,9 @@ import RichText from "./RichText.vue";
 const props = defineProps({ w: Object, netId: String, time: Number });
 const w = computed(() => props.w || {});
 
-// "#a @#b ?#secret" → [{ prefix, name, secret }]; ? / ! mark channels only operators can see
+// "#a @#b ?#secret !#pub" → [{ prefix, name, secret, hidden }]. Both marks mean only an operator sees it here
+// (UnrealIRCd src/modules/whois.c): "?" a secret or private channel, "!" a public channel that WHOIS hides
+// because the user has mode +p (or is a service bot)
 const channels = computed(() =>
 	String(w.value.channels || "")
 		.split(/\s+/)
@@ -26,7 +28,7 @@ const channels = computed(() =>
 				prefix = prefix.slice(0, -1);
 				name = "&" + name;
 			}
-			return { prefix: prefix.replace(/[?!]/g, ""), name, secret: /[?!]/.test(prefix) };
+			return { prefix: prefix.replace(/[?!]/g, ""), name, secret: prefix.includes("?"), hidden: !prefix.includes("?") && prefix.includes("!") };
 		}),
 );
 const signonAgo = computed(() => (w.value.signon ? formatDuration(((props.time || Date.now()) - w.value.signon) / 1000) : null));
@@ -73,7 +75,7 @@ const userMenu = (e) => {
 				<dt>{{ $t("Channels") }}</dt>
 				<dd class="wc-chans">
 					<!-- plain text, so the list can be selected and copied -->
-					<template v-for="c in channels" :key="c.name"><span class="wc-chan" :class="{ secret: c.secret }" :title="c.secret ? $t('Secret channel — you can see it because you are an IRC operator') : null"><span v-if="c.prefix" class="wc-pfx">{{ c.prefix }}</span>{{ c.name }}</span>{{ " " }}</template>
+					<template v-for="c in channels" :key="c.name"><span class="wc-chan" :class="{ secret: c.secret, hidden: c.hidden }" :title="c.secret ? $t('Secret or private channel — you can see it because you are an IRC operator') : c.hidden ? $t('Public channel, but this user hides their channels (user mode +p) — you can see it because you are an IRC operator') : null"><span v-if="c.prefix" class="wc-pfx">{{ c.prefix }}</span>{{ c.name }}</span>{{ " " }}</template>
 				</dd>
 			</template>
 			<template v-if="w.server"><dt>{{ $t("Server") }}</dt><dd>{{ w.server }}<span v-if="w.serverInfo" class="faint"> — {{ w.serverInfo }}</span></dd></template>
