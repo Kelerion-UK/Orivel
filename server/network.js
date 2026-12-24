@@ -1089,6 +1089,7 @@ export class Network {
 
 	/** A line the user asked never to see ("Hidden lines" in settings). Your own lines are never hidden. */
 	isHiddenText(text, msg, bufName) {
+		if (text && tellAddons("onHideLine", { net: this, nick: msg.nick, user: msg.user, host: msg.host, channel: bufName, text })) return true;
 		const st = this.session.settings || {};
 		if (!st.hideRules?.length || !text) return false;
 		const hide = (this.session.hider ||= compileHider(st.hideRules));

@@ -9,6 +9,8 @@
 //     it may show something else there, e.g. net.addMessage(buffer, { type: "card", text, extra: { title, kicker, rows } }).
 //   onLogin({ net }) -> connected, and logged in to an account or out of it (net.conn.account), or the code was just updated
 //   onDisconnect({ net }) -> the connection is gone
+//   onHideLine({ net, nick, user, host, channel, text }) -> true to drop a live or replayed line from someone else
+//     before it is shown, stored or logged (like a "Hidden lines" rule the user can't see); `channel` is the window name
 //   onLine({ net, msg }) -> true to take a live numeric, or a notice sent to you, before anything else sees it
 //   name + onRequest({ net, session, m }) -> answers what this add-on's own page code asks ({ t: "addon", name, … }):
 //     an object, or a promise of one. Guests can send these too: check everything in m, and limit how often.
