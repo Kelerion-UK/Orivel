@@ -913,7 +913,7 @@ export class Network {
 			avatars: !!c.metadataCap,
 			typing: tagsOk && this.canSendTag("typing"),
 			reactions: tagsOk && this.canSendTag("draft/react"),
-			replies: tagsOk && this.canSendTag("draft/reply"),
+			replies: tagsOk && (this.canSendTag("reply") || this.canSendTag("draft/reply")),
 			redaction: c.has("draft/message-redaction"),
 			// "Delete for everyone" between Orivel users when the server has no message-redaction
 			orivelDelete: !c.has("draft/message-redaction"),
@@ -1105,6 +1105,19 @@ export class Network {
 		if (!this.ignoreRes.length || !msg.nick) return false;
 		const mask = `${msg.nick}!${msg.user || "*"}@${msg.host || "*"}`;
 		return this.ignoreRes.some((re) => re.test(mask));
+	}
+
+	/**
+	 * The tags that say which message a reply or reaction is for. The ratified name is +reply
+	 * (https://ircv3.net/specs/client-tags/reply), and the react draft says reactions MUST use it
+	 * (https://ircv3.net/specs/client-tags/react). Clients from before ratification only read +draft/reply,
+	 * so both go out, each only if the server's CLIENTTAGDENY lets it through.
+	 */
+	replyTags(msgid) {
+		const tags = {};
+		if (this.canSendTag("reply")) tags["+reply"] = msgid;
+		if (this.canSendTag("draft/reply")) tags["+draft/reply"] = msgid;
+		return tags;
 	}
 
 	canSendTag(tag) {
@@ -2613,7 +2626,7 @@ export class Network {
 		// (a message isn't a typing notification: the 3 s still count from the last one actually sent)
 		if (this.lastTypingSent?.has(buf.key)) this.lastTypingSent.get(buf.key).state = "done";
 		const tags = {};
-		if (replyTo && this.conn.has("message-tags") && this.canSendTag("draft/reply")) tags["+draft/reply"] = replyTo;
+		if (replyTo && this.conn.has("message-tags")) Object.assign(tags, this.replyTags(replyTo));
 		const echo = this.conn.has("echo-message");
 		const label = () => {
 			if (!echo || !this.conn.has("labeled-response") || !tempId) return {};
@@ -2715,7 +2728,7 @@ export class Network {
 
 	sendReaction(buf, msgid, emoji, remove = false) {
 		if (!this.conn?.registered || !this.features().reactions) return;
-		const tags = { "+draft/reply": msgid };
+		const tags = this.replyTags(msgid);
 		tags[remove ? "+draft/unreact" : "+draft/react"] = emoji;
 		this.conn.raw("TAGMSG", [buf.name], tags);
 		if (!this.conn.has("echo-message")) this.applyReaction(msgid, this.nick, emoji, remove);

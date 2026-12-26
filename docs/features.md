@@ -10,7 +10,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
   - Some IRC servers (UnrealIRCd, for one) only share avatars between people in a channel together. Orivel users on the same Orivel server still see each other's avatar and display name in DMs.
   - **IRCCloud users' public avatars** appear automatically. Orivel maps their `uid…`/`sid…` ident to `static.irccloud-cdn.com/avatar-redirect/<id>`.
   - Anyone without an avatar gets a generated gradient avatar.
-- **Reactions, replies, typing, deletion:** `+draft/react`, `+draft/unreact`, `+draft/reply`, `+typing` and `draft/message-redaction`.
+- **Reactions, replies, typing, deletion:** `+draft/react`, `+draft/unreact`, `+reply` (sent with `+draft/reply` too, for older clients), `+typing` and `draft/message-redaction`.
 - **History that just works.**
   - `chathistory` gives you infinite scroll back through server history, and catch-up after a reconnect.
   - `CHATHISTORY TARGETS` finds DMs that arrived while you were away.
@@ -98,7 +98,7 @@ Everything Orivel does, in detail. Back to the [README](../README.md).
 | Foundation | CAP 302, `cap-notify`, `message-tags`, `batch`, `server-time`, `labeled-response`, `echo-message`, standard replies (`FAIL`/`WARN`/`NOTE`) |
 | Auth & security | `sasl` with **SCRAM-SHA-256**, SCRAM-SHA-1, PLAIN and EXTERNAL (CertFP); `sts` policies (persisted); WEBIRC for operators |
 | Profiles | `draft/metadata-2` and `draft/metadata-3` (before-connect, SUB, SYNC, 774 retry), UnrealIRCd's `draft/metadata` + `draft/metadata-notify-2` (with SUB), and legacy `draft/metadata-notify-2`; IRCCloud public avatars |
-| Messaging | `+draft/reply`, `+draft/react`/`+draft/unreact`, `+typing`, `draft/multiline`, `draft/message-redaction`, `CLIENTTAGDENY` respected, `STATUSMSG`, CTCP |
+| Messaging | `+reply` · `+draft/reply`, `+draft/react`/`+draft/unreact`, `+typing`, `draft/multiline`, `draft/message-redaction`, `CLIENTTAGDENY` respected, `STATUSMSG`, CTCP |
 | History & sync | `chathistory` / `draft/chathistory` (LATEST, BEFORE, TARGETS), `draft/event-playback`, `draft/read-marker` |
 | Presence & state | `account-notify`, `account-tag`, `away-notify`, `extended-join`, `chghost`, `setname`, `invite-notify`, `multi-prefix`, `userhost-in-names`, `MONITOR` + `extended-monitor`, WHOX, `BOT` mode, `draft/no-implicit-names` |
 | Channels & accounts | `draft/channel-rename`, `draft/account-registration` (`/register`, `/verify`), `draft/extended-isupport` |

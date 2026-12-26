@@ -149,10 +149,11 @@ test("end-to-end against mock IRCv3 server", async () => {
 		ircd.send(`@msgid=m1;time=2026-01-01T10:01:00.000Z;+draft/reply=old1 :bob!uid12345@irccloud.com PRIVMSG #test :replying`);
 		ircd.send(`@+typing=active :carol!carol@h TAGMSG #test`);
 		ircd.send(`@+draft/react=👍;+draft/reply=m1 :carol!carol@h TAGMSG #test`);
+		ircd.send(`@+draft/react=❤️;+reply=m1 :dave!dave@h TAGMSG #test`); // spec form: +reply only
 		await tick();
 		const replyMsg = session.store.get("tester", net.id, "m1").msg;
 		assert.equal(replyMsg.replyTo, "old1");
-		assert.deepEqual(replyMsg.reactions, { "👍": ["carol"] });
+		assert.deepEqual(replyMsg.reactions, { "👍": ["carol"], "❤️": ["dave"] });
 		assert.ok(session.events.some((e) => e.t === "typing" && e.nick === "carol" && e.state === "active"));
 		ircd.send(`:bob!uid12345@irccloud.com REDACT #test m1 :oops`);
 		await tick();
@@ -171,11 +172,13 @@ test("end-to-end against mock IRCv3 server", async () => {
 		net.sendMessage(buf, "first\nsecond", { replyTo: "old2", tempId: "t1" });
 		const batchStart = await ircd.waitFor((m) => m.command === "BATCH" && m.params[1] === "draft/multiline");
 		assert.equal(batchStart.tags["+draft/reply"], "old2");
+		assert.equal(batchStart.tags["+reply"], "old2", "the ratified name goes out too");
 		assert.ok(batchStart.tags.label);
 		// Outgoing reaction and typing
 		net.sendReaction(buf, "old2", "🎉");
 		const react = await ircd.waitFor((m) => m.command === "TAGMSG" && m.tags["+draft/react"]);
 		assert.equal(react.tags["+draft/reply"], "old2");
+		assert.equal(react.tags["+reply"], "old2", "the react draft says reactions MUST carry +reply");
 		net.sendTyping(buf, "active");
 		await ircd.waitFor((m) => m.command === "TAGMSG" && m.tags["+typing"] === "active");
 
@@ -246,4 +249,14 @@ test("tlsServername: connect to one address, verify the certificate as another n
 	} finally {
 		tls.connect = real;
 	}
+});
+
+test("reply tags: both names unless the server's CLIENTTAGDENY blocks one", async () => {
+	const { Network } = await import("../server/network.js");
+	const mk = (deny) => Object.assign(Object.create(Network.prototype), { conn: { isupport: new Map(deny ? [["CLIENTTAGDENY", deny]] : []) } });
+	assert.deepEqual(mk(null).replyTags("a1"), { "+reply": "a1", "+draft/reply": "a1" });
+	assert.deepEqual(mk("*,-draft/react,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply").replyTags("a1"), { "+reply": "a1", "+draft/reply": "a1" }, "UnrealIRCd 6.2.8 as seen on a live network");
+	assert.deepEqual(mk("*,-draft/reply").replyTags("a1"), { "+draft/reply": "a1" });
+	assert.deepEqual(mk("reply").replyTags("a1"), { "+draft/reply": "a1" });
+	assert.deepEqual(mk("*").replyTags("a1"), {});
 });

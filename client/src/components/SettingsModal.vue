@@ -423,7 +423,7 @@ const CAPS_SUPPORTED = [
 	["draft/read-marker", /* i18n */ "Read position synced across every client"],
 	["+typing", /* i18n */ "Typing indicators, sent and received"],
 	["+draft/react · +draft/unreact", /* i18n */ "Emoji reactions"],
-	["+draft/reply", /* i18n */ "Threaded replies"],
+	["+reply · +draft/reply", /* i18n */ "Threaded replies"],
 	["draft/message-redaction", /* i18n */ "Deleting messages"],
 	["draft/multiline", /* i18n */ "Multi-line messages and long pastes"],
 	["draft/channel-rename", /* i18n */ "Channels can be renamed without losing history"],
