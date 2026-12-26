@@ -1159,5 +1159,7 @@
  "{nick} asked to be friends": "{nick} からフレンド申請",
  "{nick} is away — click to message": "{nick} は離席中 — クリックでメッセージ",
  "Your friend is online": "フレンドがオンラインです",
- "Show a brief pop-up when a friend comes online": "フレンドがオンラインになったら短いポップアップを表示"
+ "Show a brief pop-up when a friend comes online": "フレンドがオンラインになったら短いポップアップを表示",
+ "↪ replying to an earlier message…": "↪ 以前のメッセージへの返信…",
+ "From the server's history: it isn't in yours": "サーバーの履歴より：あなたの履歴にはありません"
 }

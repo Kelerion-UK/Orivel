@@ -1159,5 +1159,7 @@
  "{nick} asked to be friends": "{nick} ingin berteman",
  "{nick} is away — click to message": "{nick} sedang pergi — klik untuk mengirim pesan",
  "Your friend is online": "Temanmu sedang online",
- "Show a brief pop-up when a friend comes online": "Tampilkan pop-up singkat saat teman online"
+ "Show a brief pop-up when a friend comes online": "Tampilkan pop-up singkat saat teman online",
+ "↪ replying to an earlier message…": "↪ membalas pesan sebelumnya…",
+ "From the server's history: it isn't in yours": "Dari riwayat server: tidak ada di riwayat Anda"
 }

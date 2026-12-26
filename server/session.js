@@ -1052,6 +1052,11 @@ export class UserSession {
 				} catch {}
 				this.broadcast({ t: "history-clear" });
 				return;
+			case "reply-lookup": {
+				// The message a reply points at, when it isn't loaded in the window (our history, then the server's)
+				if (!net || !buf || !m.msgid) return reply({ msg: null });
+				return net.lookupMessage(buf, m.msgid).then(reply, () => reply({ msg: null }));
+			}
 			case "delete-check": {
 				// How many other people on this Orivel server have a copy that "Delete for Orivel users" would remove?
 				if (!net || !buf || !m.msgid) return reply({ count: 0 });

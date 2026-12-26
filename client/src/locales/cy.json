@@ -1150,5 +1150,7 @@
  "{nick} asked to be friends": "Mae {nick} wedi gofyn i fod yn ffrindiau",
  "{nick} is away — click to message": "Mae {nick} i ffwrdd — cliciwch i anfon neges",
  "Your friend is online": "Mae dy ffrind ar-lein",
- "Show a brief pop-up when a friend comes online": "Dangos neidlen fer pan ddaw ffrind ar-lein"
+ "Show a brief pop-up when a friend comes online": "Dangos neidlen fer pan ddaw ffrind ar-lein",
+ "↪ replying to an earlier message…": "↪ yn ateb neges gynharach…",
+ "From the server's history: it isn't in yours": "O hanes y gweinydd: nid yw yn eich hanes chi"
 }

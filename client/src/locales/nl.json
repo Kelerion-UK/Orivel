@@ -1150,5 +1150,7 @@
  "{nick} asked to be friends": "{nick} wil vrienden worden",
  "{nick} is away — click to message": "{nick} is afwezig — klik om een bericht te sturen",
  "Your friend is online": "Je vriend is online",
- "Show a brief pop-up when a friend comes online": "Toon een korte pop-up als een vriend online komt"
+ "Show a brief pop-up when a friend comes online": "Toon een korte pop-up als een vriend online komt",
+ "↪ replying to an earlier message…": "↪ antwoord op een eerder bericht…",
+ "From the server's history: it isn't in yours": "Uit de geschiedenis van de server: niet in de jouwe"
 }

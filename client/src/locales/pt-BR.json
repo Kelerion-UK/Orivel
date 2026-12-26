@@ -1159,5 +1159,7 @@
  "{nick} asked to be friends": "{nick} pediu sua amizade",
  "{nick} is away — click to message": "{nick} está ausente — clique para enviar mensagem",
  "Your friend is online": "Seu amigo está online",
- "Show a brief pop-up when a friend comes online": "Mostrar um aviso rápido quando um amigo fica online"
+ "Show a brief pop-up when a friend comes online": "Mostrar um aviso rápido quando um amigo fica online",
+ "↪ replying to an earlier message…": "↪ respondendo a uma mensagem anterior…",
+ "From the server's history: it isn't in yours": "Do histórico do servidor: não está no seu"
 }

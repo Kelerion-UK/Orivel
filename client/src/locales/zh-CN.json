@@ -1159,5 +1159,7 @@
  "{nick} asked to be friends": "{nick} 请求加你为好友",
  "{nick} is away — click to message": "{nick} 已离开 — 点击发消息",
  "Your friend is online": "你的好友已上线",
- "Show a brief pop-up when a friend comes online": "好友上线时短暂显示弹窗"
+ "Show a brief pop-up when a friend comes online": "好友上线时短暂显示弹窗",
+ "↪ replying to an earlier message…": "↪ 回复了一条较早的消息…",
+ "From the server's history: it isn't in yours": "来自服务器的历史记录：不在你的记录中"
 }

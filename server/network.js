@@ -1136,6 +1136,8 @@ export class Network {
 	// ---------------- batches ----------------
 
 	handleBatch(b, opts = {}) {
+		// The answer to a reply lookup is shown on the "replying to…" line only, never imported (onLabel takes it)
+		if (b.label && (this.msgLookups?.has(b.label) || this.msgLookupsDone?.has(b.label))) return;
 		const type = b.type;
 		if (type === "chathistory" || type === "draft/chathistory") {
 			this.importHistory(b);
@@ -1255,7 +1257,82 @@ export class Network {
 		return promise;
 	}
 
+	/**
+	 * Find a message a reply points at, for the "replying to…" line when it isn't loaded in the window.
+	 * Our own history first; then, in a channel, the server's (CHATHISTORY AROUND msgid=, labeled so the
+	 * answer can be told apart from ordinary history and isn't imported: one line from days ago would sit
+	 * alone above the loaded window). UnrealIRCd 6.2.8 (history_backend_mem.c hbm_return_around) answers
+	 * AROUND with the message and its neighbours, or an empty batch when it isn't kept (channel not +H, too
+	 * old); non-members get FAIL. Resolves with { msg } or { msg: null }.
+	 */
+	async lookupMessage(buf, msgid) {
+		msgid = String(msgid || "");
+		if (!buf || !/^[\x21-\x7e]{1,128}$/.test(msgid)) return { msg: null };
+		const found = this.store.get(this.uid, this.id, msgid);
+		if (found?.msg && found.buf === buf.key) return { msg: found.msg };
+		if (found?.locked) return { msg: null, locked: true };
+		this.msgLookupCache ||= new Map();
+		const key = buf.key + "\n" + msgid;
+		const cached = this.msgLookupCache.get(key);
+		if (cached && (cached.msg || Date.now() - cached.at < 10 * 60_000)) return { msg: cached.msg };
+		const c = this.conn;
+		if (buf.type !== "channel" || !c?.registered || !c.chathistoryCap || !c.has("labeled-response")) return { msg: null };
+		if (this.session.guestAllow?.("history", 30, 60_000) === false) return { msg: null };
+		const label = "R" + (++c.labelCounter).toString(36);
+		this.msgLookups ||= new Map();
+		const msg = await new Promise((resolve) => {
+			const timer = setTimeout(() => {
+				this.msgLookups.delete(label);
+				resolve(null);
+			}, 8000);
+			timer.unref?.();
+			this.msgLookups.set(label, {
+				msgid,
+				resolve: (m) => {
+					clearTimeout(timer);
+					this.msgLookups.delete(label);
+					// Remembered for a minute: a batch carrying this label may still be on its way inside another one
+					(this.msgLookupsDone ||= new Map()).set(label, Date.now());
+					for (const [l, at] of this.msgLookupsDone) if (Date.now() - at > 60_000) this.msgLookupsDone.delete(l);
+					resolve(m);
+				},
+			});
+			c.raw("CHATHISTORY", ["AROUND", buf.name, "msgid=" + msgid, "3"], { label });
+		});
+		this.msgLookupCache.set(key, { msg, at: Date.now() });
+		if (this.msgLookupCache.size > 200) this.msgLookupCache.delete(this.msgLookupCache.keys().next().value);
+		return { msg };
+	}
+
+	/** The message with this msgid in a history batch (nested batches and multiline included), shaped for display. */
+	findInBatch(b, msgid) {
+		for (const m of b.messages) {
+			if (m.batch) {
+				if (m.batch.type === "draft/multiline" && m.batch.tags?.msgid === msgid) {
+					const lines = m.batch.messages.filter((x) => !x.batch && (x.command === "PRIVMSG" || x.command === "NOTICE"));
+					if (!lines.length) continue;
+					const text = lines.map((x, i) => (i > 0 && !("draft/multiline-concat" in x.tags) ? "\n" : "") + (x.params[1] ?? "")).join("");
+					return this.lookupShape({ ...lines[0], tags: { ...lines[0].tags, ...m.batch.tags }, params: [lines[0].params[0], text] });
+				}
+				const inner = this.findInBatch(m.batch, msgid);
+				if (inner) return inner;
+				continue;
+			}
+			if ((m.command === "PRIVMSG" || m.command === "NOTICE") && m.tags?.msgid === msgid) return this.lookupShape(m);
+		}
+		return null;
+	}
+
+	lookupShape(m) {
+		let text = String(m.params[1] ?? "");
+		const action = /^\x01ACTION /.test(text);
+		if (action) text = text.slice(8).replace(/\x01$/, "");
+		return { id: m.tags.msgid, time: m.time?.getTime?.() ?? (Date.parse(m.tags.time) || Date.now()), type: action ? "action" : m.command === "NOTICE" ? "notice" : "message", nick: m.nick || "", text: text.slice(0, 2000), fromServer: true };
+	}
+
 	onLabel(label, payload) {
+		const look = this.msgLookups?.get(label);
+		if (look) look.resolve(payload?.messages ? this.findInBatch(payload, look.msgid) : null); // FAIL or ACK: nothing found
 		const req = this.requests?.get(label);
 		if (req) this.finishRequest(req, payload);
 		const temp = this.labelToTemp.get(label);

@@ -911,6 +911,32 @@ export function openChatMenu(e, bufId) {
 	state.ui.chatMenu = { bufId, x: e.clientX, y: e.clientY };
 }
 
+// ---- "replying to…" when the message replied to isn't loaded in the window ----
+// Asked once per message: the server looks in this user's history, then (in a channel) the IRC server's.
+state.replyLookups = {}; // `${bufId}|${msgid}` -> { loading } | { msg } | { none }
+export function lookupReply(bufId, msgid) {
+	const key = bufId + "|" + msgid;
+	if (state.replyLookups[key]) return;
+	if (Object.keys(state.replyLookups).length > 300) state.replyLookups = {}; // tabs stay open for months
+	const buf = state.buffers[bufId];
+	if (!buf) return;
+	state.replyLookups[key] = { loading: true };
+	request({ t: "reply-lookup", netId: buf.netId, bufId, msgid }, 15000).then((r) => {
+		state.replyLookups[key] = r?.msg ? { msg: r.msg } : { none: true };
+	});
+}
+/** Load the messages around one from this user's history into the window (as search results do). */
+export async function loadContext(bufId, msg) {
+	const buf = state.buffers[bufId];
+	if (!buf) return;
+	const res = await request({ t: "context", netId: buf.netId, bufId, time: msg.time });
+	if (!res?.messages) return;
+	const list = state.messages[bufId] || (state.messages[bufId] = []);
+	const ids = new Set(list.map((m) => m.id));
+	list.push(...res.messages.filter((m) => !ids.has(m.id)));
+	list.sort((a, b) => a.time - b.time);
+}
+
 // ---- reactions: detect servers that silently drop them ----
 // Some servers (e.g. UnrealIRCd without the third/react module) strip +draft/react,
 // so a reaction is never echoed back. If that happens, say why and stop offering them there.

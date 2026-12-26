@@ -307,6 +307,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .reply-ctx { grid-column: 2; display: flex; align-items: center; gap: 0.45em; font-size: 0.82em; color: var(--text-muted); margin-bottom: 0.1em; cursor: pointer; min-width: 0; }
 .reply-ctx::before { content: ""; width: 22px; height: 10px; border-left: 2px solid var(--border); border-top: 2px solid var(--border); border-top-left-radius: 7px; margin-left: -28px; margin-top: 8px; flex: none; }
 .reply-ctx .snippet { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: 0.85; }
+.reply-ctx.from-server { cursor: default; }
 .reactions { display: flex; flex-wrap: wrap; gap: 0.3em; margin: 0.25em 0 0.15em; }
 .reaction {
 	display: inline-flex; align-items: center; gap: 0.3em; padding: 0.05em 0.5em; border-radius: 999px; font-size: 0.85em;

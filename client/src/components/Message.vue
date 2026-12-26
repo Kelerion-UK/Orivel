@@ -8,7 +8,7 @@ const colourOf = shared(() => compileColours(app.settings?.highlightRules));
 <script setup>
 import { t } from "../lib/i18n.js";
 import { computed, ref, watch, onUnmounted } from "vue";
-import { state, getUser, send, request, toast, openUserMenu, sendReaction, hideMessages, trustedDM } from "../store.js";
+import { state, getUser, send, request, toast, openUserMenu, sendReaction, hideMessages, trustedDM, lookupReply, loadContext } from "../store.js";
 import { nickColor, nickStyle as nickStyleFor, stripFormatting, extractUrls, fold } from "../lib/format.js";
 import { formatTime, formatFull } from "../lib/time.js";
 import { QUICK_REACTIONS } from "../lib/emoji.js";
@@ -61,8 +61,29 @@ const canRedact = computed(() => (features.value.redaction || (features.value.or
 
 const replied = computed(() => {
 	if (!props.msg.replyTo) return null;
-	return (state.messages[props.buffer.id] || []).find((m) => m.id === props.msg.replyTo) || { missing: true };
+	const here = (state.messages[props.buffer.id] || []).find((m) => m.id === props.msg.replyTo);
+	if (here) return here;
+	const l = state.replyLookups[props.buffer.id + "|" + props.msg.replyTo];
+	if (l?.msg) return { ...l.msg, outside: true };
+	return { missing: true, loading: !l || !!l.loading };
 });
+// Not in the window: ask for it once (this user's history first, then the IRC server's)
+watch(
+	() => replied.value?.missing && props.msg.replyTo,
+	(id) => id && lookupReply(props.buffer.id, id),
+	{ immediate: true },
+);
+async function openReplied() {
+	const r = replied.value;
+	if (!r || r.missing) return;
+	// From this user's history: load the conversation around it, then show it. From the IRC server's
+	// history only: there is nothing of ours to show, so the line above is all there is.
+	if (r.outside) {
+		if (r.fromServer) return;
+		await loadContext(props.buffer.id, r);
+	}
+	emit("jump", r.id);
+}
 
 // A DM from someone you've never written to (and who isn't on your notify list): its link previews wait
 // for a click. Fetching one when the message is shown would tell the sender you'd seen it, and when.
@@ -216,8 +237,8 @@ function openUser(e) {
 			<Avatar v-if="head" :nick="msg.nick" :user="user" :size="40" style="cursor: pointer" @click="openUser" @contextmenu="openUserMenu($event, buffer.netId, msg.nick, buffer.id)" />
 			<span v-else class="ts-hover">{{ formatTime(msg.time) }}</span>
 		</div>
-		<div v-if="replied" class="reply-ctx" @click="!replied.missing && emit('jump', replied.id)">
-			<template v-if="replied.missing"><span class="faint">{{ $t("↪ replying to a message that isn't loaded") }}</span></template>
+		<div v-if="replied" class="reply-ctx" :class="{ 'from-server': replied.fromServer }" :title="replied.fromServer ? $t('From the server\'s history: it isn\'t in yours') : ''" @click="openReplied">
+			<template v-if="replied.missing"><span class="faint">{{ replied.loading ? $t("↪ replying to an earlier message…") : $t("↪ replying to a message that isn't loaded") }}</span></template>
 			<template v-else>
 				<Avatar :nick="replied.nick" :user="getUser(buffer.netId, replied.nick)" :size="16" />
 				<b :style="nickStyleFor(replied.nick)">{{ replied.nick }}</b>

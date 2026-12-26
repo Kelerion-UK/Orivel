@@ -1236,5 +1236,7 @@
  "{nick} asked to be friends": "{nick} يطلب صداقتك",
  "{nick} is away — click to message": "{nick} بعيد — انقر لمراسلته",
  "Your friend is online": "صديقك متصل الآن",
- "Show a brief pop-up when a friend comes online": "إظهار نافذة منبثقة قصيرة عندما يتصل صديق"
+ "Show a brief pop-up when a friend comes online": "إظهار نافذة منبثقة قصيرة عندما يتصل صديق",
+ "↪ replying to an earlier message…": "↪ ردّ على رسالة سابقة…",
+ "From the server's history: it isn't in yours": "من سجل الخادم: ليست في سجلك"
 }

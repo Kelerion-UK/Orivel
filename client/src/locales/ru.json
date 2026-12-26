@@ -1214,5 +1214,7 @@
  "{nick} asked to be friends": "{nick} предлагает дружбу",
  "{nick} is away — click to message": "{nick} отошёл — нажмите, чтобы написать",
  "Your friend is online": "Ваш друг в сети",
- "Show a brief pop-up when a friend comes online": "Показывать короткое уведомление, когда друг появляется в сети"
+ "Show a brief pop-up when a friend comes online": "Показывать короткое уведомление, когда друг появляется в сети",
+ "↪ replying to an earlier message…": "↪ ответ на более раннее сообщение…",
+ "From the server's history: it isn't in yours": "Из истории сервера: в вашей её нет"
 }
