@@ -193,6 +193,24 @@ export function oldBackups(names, keep = 7) {
 }
 
 /**
+ * Copy a live SQLite database to `dest` as one consistent snapshot. SQLite's online backup copies a
+ * few pages per step by default and starts again from page 1 whenever another connection writes
+ * between steps. With the server writing messages all the time, a 9 GB history could loop for hours,
+ * rewriting gigabytes and starving the server of disk (26 Dec 2026). Copying every page in one step
+ * holds a single read transaction instead: in WAL mode the server keeps writing meanwhile, and the
+ * copy is the database as it was when the step began.
+ */
+export async function snapshotDb(src, dest) {
+	const { DatabaseSync, backup } = await import("node:sqlite");
+	const db = new DatabaseSync(src, { readOnly: true });
+	try {
+		await backup(db, dest, { rate: 2147483647 }); // node:sqlite has no -1 ("all pages"); this is every page there could be
+	} finally {
+		db.close();
+	}
+}
+
+/**
  * Could two Orivel connections be on the same IRC network? Only if they connect to the same host name
  * (or the administrator has said two names are one network: config `sameNetwork`). What a server calls
  * itself (ISUPPORT NETWORK) proves nothing: anyone can run a server that claims to be any network.

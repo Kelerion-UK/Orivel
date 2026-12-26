@@ -635,19 +635,19 @@ try {
 
 		case "backup": {
 			// Consistent snapshot while running: SQLite's online backup, plus config, users and certs.
-			const { DatabaseSync, backup } = await import("node:sqlite");
 			const { spawnSync } = await import("node:child_process");
 			const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
 			const outDir = path.resolve(args[0] || path.join(home, "backups"));
 			fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+			// A backup that was killed (systemd's time limit, a reboot) leaves its work folder behind.
+			for (const n of fs.readdirSync(outDir)) {
+				const p = path.join(outDir, n);
+				if (n.startsWith(".backup-") && Date.now() - fs.statSync(p).mtimeMs > 12 * 3600e3) fs.rmSync(p, { recursive: true, force: true });
+			}
 			const work = fs.mkdtempSync(path.join(outDir, ".backup-"));
 			try {
 				const dbFile = path.join(home, "messages.sqlite");
-				if (fs.existsSync(dbFile)) {
-					const db = new DatabaseSync(dbFile, { readOnly: true });
-					await backup(db, path.join(work, "messages.sqlite"));
-					db.close();
-				}
+				if (fs.existsSync(dbFile)) await (await import("./util.js")).snapshotDb(dbFile, path.join(work, "messages.sqlite"));
 				for (const f of ["config.json", "users", "tls", "themes"]) {
 					const p = path.join(home, f);
 					if (fs.existsSync(p)) fs.cpSync(p, path.join(work, f), { recursive: true });
