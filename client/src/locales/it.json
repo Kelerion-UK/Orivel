@@ -293,7 +293,6 @@
  "IRCv3 metadata avatars and IRCCloud public avatars, with generated fallbacks": "Avatar dai metadati IRCv3 e avatar pubblici IRCCloud, con alternative generate",
  "IRCv3 support": "Supporto IRCv3",
  "Idle": "Inattivo",
- "Idle {n} min": "Inattivo da {n} min",
  "If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add": "Se il server qui sopra va giù (o si riavvia), Orivel si ricollega al successivo in circa due secondi. Stessa porta e TLS di sopra, a meno che tu non aggiunga",
  "Ignore": "Ignora",
  "Image": "Immagine",

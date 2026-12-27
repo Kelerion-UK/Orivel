@@ -36,7 +36,8 @@ export function relative(t) {
 }
 
 /** 93784 → "1 day, 2 hours, 3 minutes, 4 seconds" (largest units first; zero units left out). */
-export function formatDuration(seconds) {
+// most: keep only that many of the largest units (a hover card has no room for "30 days, 10 hours, 3 minutes, 12 seconds")
+export function formatDuration(seconds, most = 4) {
 	let s = Math.max(0, Math.floor(Number(seconds) || 0));
 	const parts = [];
 	const units = [
@@ -45,10 +46,12 @@ export function formatDuration(seconds) {
 		[60, (v) => tn(v, "{n} minute", "{n} minutes")],
 		[1, (v) => tn(v, "{n} second", "{n} seconds")],
 	];
+	let left = most; // units still allowed, counted from the first non-zero one: "1 day" rather than "1 day, 5 minutes"
 	for (const [n, say] of units) {
 		const v = Math.floor(s / n);
 		s -= v * n;
-		if (v) parts.push(say(v));
+		if (left < most || v) left--;
+		if (v && left >= 0) parts.push(say(v));
 	}
 	return parts.join(", ") || tn(0, "{n} second", "{n} seconds");
 }

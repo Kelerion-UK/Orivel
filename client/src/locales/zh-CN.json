@@ -294,7 +294,6 @@
  "IRCv3 metadata avatars and IRCCloud public avatars, with generated fallbacks": "IRCv3 元数据头像和 IRCCloud 公开头像，并有自动生成的备用头像",
  "IRCv3 support": "IRCv3 支持",
  "Idle": "空闲",
- "Idle {n} min": "空闲 {n} 分钟",
  "If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add": "如果上面的服务器宕机（或重启），Orivel 会在约两秒内连接到下一个。端口和 TLS 与上面相同，除非你添加",
  "Ignore": "忽略",
  "Image": "图片",

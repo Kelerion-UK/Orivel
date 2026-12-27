@@ -2,7 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { state, getUser, send, openQuery, activeBuffer, hoverCardKeep, hoverCardLeave } from "../store.js";
 import { fold, nickColor, nickStyle } from "../lib/format.js";
-import { relative } from "../lib/time.js";
+import { relative, formatDuration } from "../lib/time.js";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
 
@@ -141,7 +141,7 @@ const isOp = computed(() => {
 				<div v-if="(user.user || whois?.user) && (user.host || whois?.host)" class="faint" style="word-break: break-all">{{ user.user || whois?.user }}@{{ user.host || whois?.host }}</div>
 				<div v-if="whois?.channels" class="faint" style="word-break: break-word">On {{ whois.channels }}</div>
 				<div v-if="whois?.server" class="faint">{{ $t("via {server}", { server: whois.server }) }}</div>
-				<div v-if="whois?.idle != null" class="faint">{{ $t("Idle {n} min", { n: Math.round(whois.idle / 60) }) }}<template v-if="whois.signon"> · {{ $t("signed on {when}", { when: relative(whois.signon) }) }}</template></div>
+				<div v-if="whois?.idle != null" class="faint">{{ $t("Idle") }} {{ formatDuration(whois.idle, 2) }}<template v-if="whois.signon"> · {{ $t("signed on {when}", { when: relative(whois.signon) }) }}</template></div>
 				<div v-if="whois?.secure" class="faint">{{ $t("🔒 Secure connection") }}</div>
 				<div v-if="whois?.operator" class="faint">⭐ {{ whois.operator }}</div>
 				<div v-for="[k, v] in extraMeta" :key="k" class="faint" style="word-break: break-all">

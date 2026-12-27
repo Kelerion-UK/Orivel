@@ -315,7 +315,6 @@
  "IRCv3 metadata avatars and IRCCloud public avatars, with generated fallbacks": "صور رمزية من بيانات IRCv3 الوصفية وصور IRCCloud العامة، مع بدائل مولّدة",
  "IRCv3 support": "دعم IRCv3",
  "Idle": "خامل",
- "Idle {n} min": "خامل منذ {n} دقيقة",
  "If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add": "إذا تعطّل الخادم أعلاه (أو أُعيد تشغيله)، يتصل Orivel بالتالي خلال ثانيتين تقريبًا. المنفذ وTLS كما في الأعلى ما لم تضف",
  "Ignore": "تجاهل",
  "Image": "صورة",

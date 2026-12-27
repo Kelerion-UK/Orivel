@@ -294,7 +294,6 @@
  "IRCv3 metadata avatars and IRCCloud public avatars, with generated fallbacks": "IRCv3 メタデータのアバターと IRCCloud 公開アバター。ない場合は自動生成",
  "IRCv3 support": "IRCv3 対応状況",
  "Idle": "アイドル",
- "Idle {n} min": "{n} 分アイドル",
  "If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add": "上のサーバーが落ちた（または再起動した）場合、Orivel は約 2 秒で次のサーバーに接続します。追加しない限りポートと TLS は上と同じです：",
  "Ignore": "無視",
  "Image": "画像",

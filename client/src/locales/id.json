@@ -294,7 +294,6 @@
  "IRCv3 metadata avatars and IRCCloud public avatars, with generated fallbacks": "Avatar metadata IRCv3 dan avatar publik IRCCloud, dengan cadangan yang dibuat otomatis",
  "IRCv3 support": "Dukungan IRCv3",
  "Idle": "Diam",
- "Idle {n} min": "Diam {n} mnt",
  "If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add": "Jika server di atas mati (atau dimulai ulang), Orivel menyambung ke server berikutnya dalam sekitar dua detik. Port dan TLS sama seperti di atas kecuali kamu menambahkan",
  "Ignore": "Abaikan",
  "Image": "Gambar",

@@ -293,7 +293,6 @@
  "IRCv3 metadata avatars and IRCCloud public avatars, with generated fallbacks": "Afatarau metadata IRCv3 ac afatarau cyhoeddus IRCCloud, gyda dewisiadau wrth gefn wedi'u cynhyrchu",
  "IRCv3 support": "Cefnogaeth IRCv3",
  "Idle": "Segur",
- "Idle {n} min": "Segur {n} mun",
  "If the server above goes down (or restarts), Orivel reconnects to the next one in about two seconds. Same port and TLS as above unless you add": "Os bydd y gweinydd uchod yn mynd i lawr (neu'n ailgychwyn), mae Orivel yn ailgysylltu â'r nesaf mewn tua dwy eiliad. Yr un porth a TLS ag uchod oni bai eich bod yn ychwanegu",
  "Ignore": "Anwybyddu",
  "Image": "Delwedd",
