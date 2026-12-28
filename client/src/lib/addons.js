@@ -13,6 +13,8 @@
 //   sidebarSection -> a component shown under each network in the sidebar, after the notify list. Props: net, collapsed
 //     (is its section folded?), toggle (fold/unfold it)
 //   windows -> { name: component }: opened with openModal("addon:name", { netId, … })
+//   whoisSection -> a component shown at the end of a /whois card's rows (render <dt>/<dd> pairs). Props: netId, nick,
+//     time (when that WHOIS came)
 //   userMenu({ net, netId, nick, user }) -> { label, items: [{ id, label, icon, run }] } or null: a section of its own in the nick menu
 // net.addons[name] is what its server part (server/addons.js) sent with net.setAddonData.
 
@@ -47,6 +49,9 @@ export function addonNicks(ctx, list = addons) {
 
 /** Components add-ons show under each network in the sidebar. */
 export const addonSidebar = (list = addons) => list.map((a) => a.sidebarSection).filter(Boolean);
+
+/** Components add-ons add to /whois cards. */
+export const addonWhois = (list = addons) => list.map((a) => a.whoisSection).filter(Boolean);
 
 /** The add-on window that this modal name ("addon:…") stands for, or null. */
 export function addonWindow(modal, list = addons) {

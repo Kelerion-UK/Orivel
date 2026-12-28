@@ -8,8 +8,10 @@ import { fold } from "../lib/format.js";
 import { formatDuration, formatFull } from "../lib/time.js";
 import Avatar from "./Avatar.vue";
 import RichText from "./RichText.vue";
+import { addonWhois } from "../lib/addons.js";
 
 const props = defineProps({ w: Object, netId: String, time: Number });
+const extras = addonWhois();
 const w = computed(() => props.w || {});
 
 // "#a @#b ?#secret !#pub" → [{ prefix, name, secret, hidden }]. Both marks mean only an operator sees it here
@@ -94,6 +96,7 @@ const userMenu = (e) => {
 			<template v-if="w.certfp"><dt>{{ $t("Certificate") }}</dt><dd class="mono wc-fp">{{ w.certfp }}</dd></template>
 			<template v-for="([k, v], i) in meta" :key="'m' + k"><dt>{{ k }}</dt><dd><RichText :text="String(v)" :net-id="netId" /></dd></template>
 			<template v-for="(x, i) in w.other || []" :key="'o' + i"><dt>{{ i === 0 ? $t("More") : "" }}</dt><dd><RichText :text="x" :net-id="netId" /></dd></template>
+			<component :is="c" v-for="(c, i) in extras" :key="'a' + i" :net-id="netId" :nick="w.nick" :time="time" />
 		</dl>
 	</div>
 </template>
