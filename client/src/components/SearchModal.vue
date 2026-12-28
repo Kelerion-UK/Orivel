@@ -38,11 +38,13 @@ function onScroll(e) {
 	if (el.scrollTop + el.clientHeight > el.scrollHeight - 600) loadMore();
 }
 let timer;
+let runs = 0; // only the newest search may show its answer: an older, slower one mustn't replace it
 
 async function run() {
 	busy.value = true;
 	let r;
 	const asked = mode.value;
+	const mine = ++runs;
 	const b = scopeBuf.value ? state.buffers[scopeBuf.value] : null;
 	if (mode.value === "mentions") r = await request({ t: "mentions" });
 	else if (mode.value === "saved") r = await request({ t: "saved" });
@@ -51,7 +53,7 @@ async function run() {
 		const here = state.buffers[arg.bufId];
 		if (date.value && here) r = await request({ t: "history-from", netId: here.netId, bufId: here.id, time: new Date(date.value + "T00:00").getTime() });
 	} else if (q.value.trim()) r = await request({ t: "search", query: q.value, netId: b?.netId, bufId: b?.id });
-	if (asked !== mode.value) return; // you've moved to another tab meanwhile
+	if (asked !== mode.value || mine !== runs) return; // you've moved to another tab, or typed more, meanwhile
 	results.value = asked === "mentions" && rule.value ? (r?.results || []).filter((x) => mentionMatches(rule.value, x, arg.exceptions)) : r?.results || [];
 	more.value = asked === "links" && !!r?.more;
 	busy.value = false;

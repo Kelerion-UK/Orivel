@@ -314,8 +314,10 @@ export class MessageStore {
 	 * are found or `deadlineMs` has passed. Row ids follow arrival order (imported history may be older than
 	 * its ids say; results are sorted by time). `fts`: an FTS5 query, matched through the search index.
 	 * `match`: a test on the decrypted message (encrypted history has no index). Returns { results, complete }.
+	 * The deadline stays well inside the browser's 20 s wait for an answer: past it, what was found so far is
+	 * returned. (It used to be 20 s too, so a slow search came back as "No results" while it had found some.)
 	 */
-	async scanNewest({ uid, where, params = [], limit, fts = null, match = null, deadlineMs = 20_000, slice = 5_000 }) {
+	async scanNewest({ uid, where, params = [], limit, fts = null, match = null, deadlineMs = 12_000, slice = 5_000 }) {
 		const cols = "m.data, m.enc, m.mid, m.buf, m.net";
 		const cap = match ? "" : " LIMIT ?";
 		const stmt = this.db.prepare(
@@ -436,20 +438,27 @@ export class MessageStore {
 		if (!q && !from) return [];
 		// One conversation and no words: its own index gets there directly
 		if (!q && net && buf) return this.decodeRows(uid, this.db.prepare(`SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages m WHERE ${where} ORDER BY m.time DESC LIMIT ?`).all(...params, limit));
+		// A word also matches who said it: "Rebel" finds what Rebel said, not only lines with "Rebel" in them
+		// As in the text, a word matches the start of a nick ("Rebel" → "Rebel_").
+		const fold = (s) => String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+		const words = fold(q).split(/\s+/).filter(Boolean);
 		// Encrypted history has no search index: read and decrypt, newest first
 		if (q && this.hasEncrypted()) {
-			const fold = (s) => String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-			const words = fold(q).split(/\s+/).filter(Boolean);
-			const match = (msg) => !msg.redacted && words.every((w) => fold(msg.text || "").includes(w));
+			const match = (msg) => !msg.redacted && words.every((w) => fold(msg.text || "").includes(w) || fold(msg.nick || "").startsWith(w));
 			return (await this.scanNewest({ uid, where: `${where} AND m.${CHAT}`, params, limit, match })).results;
 		}
 		if (q && this.fts) {
-			const ftsQuery = q
-				.split(/\s+/)
-				.filter(Boolean)
-				.map((w) => '"' + w.replace(/"/g, '""') + '"*')
-				.join(" ");
-			return (await this.scanNewest({ uid, where, params, limit, fts: ftsQuery })).results;
+			const ftsQuery = words.map((w) => '"' + w.replace(/"/g, '""') + '"*').join(" ");
+			const byText = this.scanNewest({ uid, where, params, limit, fts: ftsQuery });
+			// One word: also what that nick said (the index only has the text). More words stay text-only there.
+			const byNick = words.length === 1 && !from ? this.scanNewest({ uid, where: `${where} AND m.${CHAT} AND lower(m.nick) LIKE ? ESCAPE '\\'`, params: [...params, words[0].replace(/[\\%_]/g, "\\$&") + "%"], limit }) : null;
+			const [a, b] = await Promise.all([byText, byNick]);
+			if (!b) return a.results;
+			const seen = new Set();
+			return [...a.results, ...b.results]
+				.filter((r) => !seen.has(r.net + "\0" + r.msg.id) && seen.add(r.net + "\0" + r.msg.id))
+				.sort((x, y) => y.msg.time - x.msg.time)
+				.slice(0, limit);
 		}
 		if (q) {
 			where += " AND m.text LIKE ?";
