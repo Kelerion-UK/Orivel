@@ -156,6 +156,8 @@ export const ACTIONS = [
 	// ----- everyone -----
 	{ id: "profile", role: "regular", label: "View profile", icon: "user", builtin: "profile" },
 	{ id: "message", role: "regular", label: "Send message", icon: "send", builtin: "message", when: (c) => !c.isMe },
+	// Opens the DM with its stored history; works when they're offline or share no channel with you
+	{ id: "history", role: "regular", label: "Previous messages", icon: "speech", builtin: "message", when: (c) => !c.isMe },
 	{ id: "call", role: "regular", label: "Voice call", icon: "phone", builtin: "call", when: (c) => c.calls && !c.isMe },
 	{ id: "videocall", role: "regular", label: "Video call", icon: "video", builtin: "videocall", when: (c) => c.calls && c.callsVideo && !c.isMe },
 	{ id: "callallow", role: "regular", label: "Allow to call me", icon: "phone", builtin: "callallow", when: (c) => c.calls && !c.isMe && !c.callAllowed },

@@ -15,7 +15,11 @@ const ctx = computed(() => buildContext(m.value.netId, m.value.nick, m.value.buf
 const sections = computed(() => {
 	const list = [...menuSections(ctx.value), ...addonUserSections({ net: ctx.value.net, netId: m.value.netId, nick: m.value.nick, user: getUser(m.value.netId, m.value.nick) })];
 	const x = m.value.extra;
-	return x?.items?.length ? [{ id: "extra-" + x.label.toLowerCase(), label: x.label, items: x.items }, ...list] : list;
+	if (!x?.items?.length) return list;
+	// an add-on's section repeats some everyday items at the top (WHOIS, Previous messages): show each once
+	const dup = new Set(x.items.map((i) => i.label));
+	const rest = list.map((s) => ({ ...s, items: s.items.filter((i) => !dup.has(i.label)) })).filter((s) => s.items.length);
+	return [{ id: "extra-" + x.label.toLowerCase(), label: x.label, items: x.items }, ...rest];
 });
 const el = ref(null);
 // Opers get every section, which no longer fits on screen: their role sections become submenus
