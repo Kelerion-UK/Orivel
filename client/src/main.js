@@ -4,12 +4,13 @@ import App from "./App.vue";
 import "./styles/fonts.css";
 import "./styles/app.css";
 import { state, checkAuth, applyCurrentTheme, setActive, markActiveRead, send, checkSocket } from "./store.js";
-import { bindNotifyState } from "./lib/notify.js";
+import { bindNotifyState, installAudioUnlock } from "./lib/notify.js";
 import { t, tn, setLanguage, i18n } from "./lib/i18n.js";
 import { installTooltips } from "./lib/tooltip.js";
 import { watch } from "vue";
 
 bindNotifyState(state);
+installAudioUnlock(); // so the first message sound isn't blocked by the browser
 applyCurrentTheme();
 
 // The server skips Web Push only while an Orivel window is on screen *and* in use (focused), so a desktop

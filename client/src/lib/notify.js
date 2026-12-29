@@ -6,21 +6,56 @@ export function bindNotifyState(s) {
 	state = s;
 }
 
+// Browsers start an AudioContext "suspended" when it's made before the page has had a click or key
+// press, and never resume it by themselves: every ping after that is silent until a reload. So make it
+// (or wake it) on the first gesture, and ask it to resume before each ping as well.
 let audioCtx;
+export const LEAD_IN = 0.3; // seconds
+function audio() {
+	audioCtx = audioCtx || new AudioContext();
+	if (audioCtx.state !== "running") audioCtx.resume?.().catch(() => {});
+	return audioCtx;
+}
+
+/** Called from user gestures (click, key press) until the sound is unlocked; then the listeners go. */
+export function unlockAudio() {
+	try {
+		return audio().state === "running";
+	} catch {
+		return false;
+	}
+}
+
+export function installAudioUnlock(target = window) {
+	const events = ["pointerdown", "keydown", "touchend"];
+	const off = () => events.forEach((e) => target.removeEventListener(e, on, true));
+	const on = () => {
+		if (unlockAudio()) off();
+	};
+	events.forEach((e) => target.addEventListener(e, on, true));
+	return off;
+}
+
 export function playPing() {
 	try {
-		audioCtx = audioCtx || new AudioContext();
-		const t = audioCtx.currentTime;
+		const audioCtx = audio();
+		// Headsets, HDMI audio and power-saving sound cards switch off after a few minutes of silence and
+		// swallow the first fraction of a second when woken, which was the whole ping. So the tone comes
+		// after an inaudible lead-in (not digital silence, which some devices ignore).
+		const t0 = audioCtx.currentTime;
+		const t = t0 + LEAD_IN;
 		const o = audioCtx.createOscillator();
 		const g = audioCtx.createGain();
 		o.type = "sine";
+		o.frequency.setValueAtTime(880, t0);
 		o.frequency.setValueAtTime(880, t);
 		o.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+		g.gain.setValueAtTime(0.0001, t0);
 		g.gain.setValueAtTime(0.0001, t);
 		g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
 		g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
 		o.connect(g).connect(audioCtx.destination);
-		o.start(t);
+		o.start(t0);
 		o.stop(t + 0.4);
 	} catch {}
 }
