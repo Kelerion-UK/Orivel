@@ -20,10 +20,17 @@ const rule = ref(arg.rule || null);
 const results = ref([]);
 const busy = ref(false);
 const partial = ref(""); // which part ran out of time before the oldest messages: "text", "names" or neither
-const more = ref(false); // Links: older pages to load as you scroll
+const more = ref(false); // Search and Links: older pages to load as you scroll
 const loadingMore = ref(false);
 async function loadMore() {
-	if (!more.value || loadingMore.value || busy.value || mode.value !== "links" || !results.value.length) return;
+	if (!more.value || loadingMore.value || busy.value) return;
+	if (mode.value === "search") {
+		loadingMore.value = true;
+		await older();
+		loadingMore.value = false;
+		return;
+	}
+	if (mode.value !== "links" || !results.value.length) return;
 	loadingMore.value = true;
 	const b = scopeBuf.value ? state.buffers[scopeBuf.value] : null;
 	const before = results.value[results.value.length - 1].msg.time;
@@ -60,26 +67,46 @@ async function run() {
 	partial.value = "";
 	busy.value = false;
 }
-// What was said and who said it are asked for separately, so the quicker answer shows without waiting for the other
+// What was said and who said it are asked for separately, so the quicker answer shows without waiting for the other.
+// Each comes in pages, newest first: `next` is where its next page starts, `from` how far back it has got.
+let parts = [];
+let older = () => {};
 async function search(mine, b) {
 	const found = [];
-	let incomplete = "";
-	const ask = async (part) => {
-		const r = await request({ t: "search", part, run: mine, query: q.value, netId: b?.netId, bufId: b?.id });
-		if (mode.value !== "search" || mine !== runs) return;
-		if (!r || r.complete === false) incomplete = incomplete === "text" ? "text" : part;
-		found.push(...(r?.results || []));
-		const seen = new Set();
-		results.value = found
-			.filter((x) => !seen.has(x.netId + x.msg.id) && seen.add(x.netId + x.msg.id))
-			.sort((x, y) => y.msg.time - x.msg.time)
-			.slice(0, 200);
+	const seen = new Set();
+	const query = q.value; // pages go on with these words, whatever is being typed by then
+	const current = () => mode.value === "search" && mine === runs;
+	parts = ["text", "names"].map((part) => ({ part, next: null, from: -Infinity, complete: true }));
+	const ask = async (p) => {
+		const r = await request({ t: "search", part: p.part, run: mine, before: p.next, query, netId: b?.netId, bufId: b?.id });
+		if (!current()) return;
+		p.complete = !!r && r.complete !== false;
+		if (!r) return; // no answer: the same page can be asked for again
+		p.next = r.next || null;
+		for (const x of r.results || []) {
+			if (!seen.has(x.netId + x.msg.id)) found.push(x);
+			seen.add(x.netId + x.msg.id);
+		}
+		if (r.results?.length) p.from = r.results[r.results.length - 1].msg.time;
+		// Only as far back as both have got: what one still has to give would otherwise appear in between later
+		const edge = Math.max(...parts.map((x) => (x.next ? x.from : -Infinity)));
+		results.value = found.filter((x) => x.msg.time >= edge).sort((x, y) => y.msg.time - x.msg.time);
+	};
+	const settle = () => {
+		if (!current()) return;
+		partial.value = (parts.find((p) => !p.complete) || { part: "" }).part;
+		more.value = parts.some((p) => p.next);
+		busy.value = false;
+	};
+	older = async () => {
+		const waiting = parts.filter((p) => p.next).sort((x, y) => (x.from < y.from ? 1 : -1));
+		if (waiting.length) await ask(waiting[0]);
+		settle();
 	};
 	partial.value = "";
-	await Promise.all([ask("text"), ask("names")]);
-	if (mode.value !== "search" || mine !== runs) return;
-	partial.value = incomplete;
-	busy.value = false;
+	more.value = false;
+	await Promise.all(parts.map(ask));
+	settle();
 }
 function onInput() {
 	clearTimeout(timer);
@@ -88,6 +115,7 @@ function onInput() {
 function show(m) {
 	mode.value = m;
 	results.value = [];
+	more.value = false;
 	partial.value = "";
 	if (m !== "search" || q.value) run();
 }
@@ -187,7 +215,7 @@ function highlight(text) {
 			</div>
 			<div class="modal-body" style="padding: 0.4em 0" @scroll.passive="onScroll">
 				<div v-if="busy" class="muted" style="padding: 1em 1.2em">{{ $t("Searching…") }}</div>
-				<div v-else-if="!results.length && (mode === 'date' ? date : mode !== 'search' || q)" class="muted" style="padding: 1em 1.2em">{{ $t("No results.") }}</div>
+				<div v-else-if="!results.length && !more && (mode === 'date' ? date : mode !== 'search' || q)" class="muted" style="padding: 1em 1.2em">{{ $t("No results.") }}</div>
 				<div v-if="partial && !busy" class="muted" style="padding: 0.6em 1.2em">{{ partial === "names" ? $t("The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.") : $t("This search took too long, so older messages may be missing. Try a more exact word.") }}</div>
 				<div v-if="mode === 'links' && !busy" ref="gridEl" style="padding: 0 1.2em 1em">
 					<template v-for="day in linkDays" :key="day.key">
@@ -213,6 +241,9 @@ function highlight(text) {
 						<a v-for="u in linksIn(r)" :key="u" :href="u" target="_blank" rel="noopener noreferrer nofollow" style="display: block; overflow-wrap: anywhere" @click.stop>{{ u }}</a>
 					</div>
 					<div v-else class="msg-text"><template v-for="(p, i) in highlight(r.msg.text)" :key="i"><mark v-if="p.m" style="background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; border-radius: 3px">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></div>
+				</div>
+				<div v-if="mode === 'search' && more && !busy" class="muted" style="padding: 1em 0; text-align: center">
+					<button class="btn sm" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? $t("Loading…") : $t("Load older") }}</button>
 				</div>
 			</div>
 		</div>

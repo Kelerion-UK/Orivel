@@ -1269,15 +1269,19 @@ export class UserSession {
 			case "search": {
 				// Typing on asks again: the search for what you'd typed before then stops
 				const run = (ws.searchRun = Number(m.run) || 0);
-				const { results, complete } = await this.store.searchParts(this.username, {
+				// Older results, as you scroll: from where the last page ended
+				const at = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
+				const before = at(m.before?.id) ? { id: m.before.id } : at(m.before?.time) ? { time: m.before.time, skip: Math.min(at(m.before.skip), 5000) } : null;
+				const { results, complete, next } = await this.store.searchParts(this.username, {
 					query: m.query,
 					net: m.netId,
 					buf: buf?.key,
 					limit: 200,
 					part: ["text", "names"].includes(m.part) ? m.part : null,
+					before,
 					stale: () => ws.searchRun !== run || ws.readyState !== 1,
 				});
-				reply({ t: "search", complete, results: this.decorateResults(this.ownRows(results)) });
+				reply({ t: "search", complete, next, results: this.decorateResults(this.ownRows(results)) });
 				return;
 			}
 			case "channel-info": {

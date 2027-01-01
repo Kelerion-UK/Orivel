@@ -31,6 +31,19 @@ const pause = () => new Promise((r) => setImmediate(r));
 /** Changes kept per account for messages that are locked right now (see queueOp). */
 const PENDING_OPS_MAX = 1000;
 
+/** Lines sharing one moment that paging steps over one by one; past this, on to the moment before. */
+export const SKIP_MAX = 5000;
+const newestFirst = (rows) => rows.sort((a, b) => b.msg.time - a.msg.time);
+
+/** One page of rows that run from `before.time` back (newest first), and where the next one starts. */
+function timePage(rows, limit, before) {
+	const results = rows.slice(before?.skip || 0, (before?.skip || 0) + limit);
+	if (results.length < limit) return { results };
+	const time = results.at(-1).msg.time;
+	const skip = results.filter((r) => r.msg.time === time).length + (before?.time === time ? before.skip : 0);
+	return { results, next: skip > SKIP_MAX ? { time: time - 1, skip: 0 } : { time, skip } };
+}
+
 export class MessageStore {
 	constructor(file) {
 		if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -324,9 +337,10 @@ export class MessageStore {
 	 * `match`: a test on the decrypted message (encrypted history has no index). Returns { results, complete }.
 	 * The deadline stays well inside the browser's 20 s wait for an answer: past it, what was found so far is
 	 * returned. (It used to be 20 s too, so a slow search came back as "No results" while it had found some.)
+	 * `before`: only row ids under this one. `next` in the answer, when there may be more: the `before` to go on with.
 	 */
-	async scanNewest({ uid, where, params = [], limit, fts = null, match = null, stale = null, deadlineMs = 12_000, slice = 5_000 }) {
-		const cols = "m.data, m.enc, m.mid, m.buf, m.net";
+	async scanNewest({ uid, where, params = [], limit, fts = null, match = null, stale = null, deadlineMs = 12_000, slice = 5_000, before = null }) {
+		const cols = "m.id, m.data, m.enc, m.mid, m.buf, m.net";
 		const cap = match ? "" : " LIMIT ?";
 		const stmt = this.db.prepare(
 			fts
@@ -345,7 +359,8 @@ export class MessageStore {
 		this.activeScans = (this.activeScans || 0) + 1;
 		// Decrypting costs far more per row than reading, so smaller slices
 		const step = match ? Math.min(slice, 500) : slice;
-		let hi = this.maxId();
+		let hi = before ? Math.min(this.maxId(), before - 1) : this.maxId();
+		let next = null;
 		try {
 			while (hi > 0 && out.length < limit) {
 				const lo = Math.max(0, hi - step);
@@ -353,19 +368,23 @@ export class MessageStore {
 				if (!match) args.push(limit - out.length);
 				for (const r of stmt.all(...args)) {
 					if (out.length >= limit) break;
+					next = r.id;
 					const msg = this.decode(uid, r.net, r);
 					if (msg && (!match || match(msg))) out.push({ net: r.net, buf: r.buf, msg });
 				}
 				hi = lo;
 				if (hi > 0 && out.length < limit) {
-					if (Date.now() > stop || stale?.()) break;
+					if (stale?.()) return { results: newestFirst(out), complete: false };
+					if (Date.now() > stop) break;
 					await pause();
 				}
 			}
 		} finally {
 			this.activeScans--;
 		}
-		return { results: out.sort((a, b) => b.msg.time - a.msg.time), complete: hi <= 0 || out.length >= limit };
+		const full = out.length >= limit;
+		if (!full) next = hi > 0 ? hi + 1 : null; // out of time: go on from where it got to
+		return { results: newestFirst(out), complete: hi <= 0 || full, ...(next && { next: { id: next } }) };
 	}
 
 	/**
@@ -374,9 +393,9 @@ export class MessageStore {
 	 * out of time near the top. `window`: `where` names one window (uid, net and buf) and messages_window exists, so
 	 * matches elsewhere are skipped without reading them. An in-memory history (guests) is small: slices do there.
 	 */
-	async searchIndex({ uid, where, params, limit, fts, window = false, stale = null, deadlineMs = 12_000 }) {
+	async searchIndex({ uid, where, params, limit, fts, window = false, stale = null, deadlineMs = 12_000, before = null }) {
 		const file = this.db.location();
-		if (!file) return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs });
+		if (!file) return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs, before });
 		const stop = Date.now() + deadlineMs;
 		// A thread and its match list take memory: a few at once
 		for (;;) {
@@ -388,10 +407,10 @@ export class MessageStore {
 		const rows = [];
 		let failed = null;
 		const complete = await new Promise((resolve) => {
-			const sql = `SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages_fts f CROSS JOIN messages m ${window ? "INDEXED BY messages_window" : "NOT INDEXED"} ON m.id = f.rowid WHERE messages_fts MATCH ? AND ${where} ORDER BY f.rowid DESC LIMIT ?`;
+			const sql = `SELECT m.id, m.data, m.enc, m.mid, m.buf, m.net FROM messages_fts f CROSS JOIN messages m ${window ? "INDEXED BY messages_window" : "NOT INDEXED"} ON m.id = f.rowid WHERE messages_fts MATCH ?${before ? " AND f.rowid < ?" : ""} AND ${where} ORDER BY f.rowid DESC LIMIT ?`;
 			let w;
 			try {
-				w = new Worker(new URL("./search-worker.js", import.meta.url), { workerData: { file, sql, params: [fts, ...params, limit] }, execArgv: ["--disable-warning=ExperimentalWarning"] });
+				w = new Worker(new URL("./search-worker.js", import.meta.url), { workerData: { file, sql, params: [fts, ...(before ? [before] : []), ...params, limit] }, execArgv: ["--disable-warning=ExperimentalWarning"] });
 			} catch (e) {
 				failed = e;
 				return resolve(false);
@@ -408,9 +427,11 @@ export class MessageStore {
 		}).finally(() => this.activeSearches--);
 		if (failed) {
 			console.error("[storage] search thread failed, searching in slices instead:", failed.message);
-			return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs: Math.max(0, stop - Date.now()) });
+			return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs: Math.max(0, stop - Date.now()), before });
 		}
-		return { results: this.decodeRows(uid, rows).sort((a, b) => b.msg.time - a.msg.time), complete };
+		// A page full, or cut short part-way: more may follow the last one
+		const next = rows.length && (rows.length >= limit || (!complete && !stale?.())) ? rows.at(-1).id : null;
+		return { results: newestFirst(this.decodeRows(uid, rows)), complete, ...(next && { next: { id: next } }) };
 	}
 
 	/** Messages that carry a link, newest first (for "Links and files"). */
@@ -480,9 +501,11 @@ export class MessageStore {
 
 	/**
 	 * What people with this nick (or, with `prefix`, a nick starting like this) said, newest first, through
-	 * messages_nick: straight to each nick's newest lines. Returns { results, complete }.
+	 * messages_nick: straight to each nick's newest lines. Returns { results, complete }, and
+	 * `next` after a full page: from that time on, leaving out the `skip` lines of that same time already given.
 	 */
-	async saidBy(uid, { nick, prefix = false, net, buf, limit, stale = null, deadlineMs = 8_000 }) {
+	async saidBy(uid, { nick, prefix = false, net, buf, limit: page, stale = null, deadlineMs = 8_000, before = null }) {
+		const limit = page + (before?.skip || 0);
 		const names = [];
 		let complete = true;
 		if (!prefix) names.push(nick);
@@ -512,7 +535,7 @@ export class MessageStore {
 		const stop = Date.now() + deadlineMs;
 		for (const name of names) {
 			let got = 0;
-			for (let hi = Number.MAX_SAFE_INTEGER; got < limit; ) {
+			for (let hi = before ? before.time : Number.MAX_SAFE_INTEGER; got < limit; ) {
 				if (Date.now() > stop || stale?.()) {
 					complete = false;
 					break;
@@ -527,15 +550,16 @@ export class MessageStore {
 				hi = lo;
 			}
 		}
-		return { results: out.sort((a, b) => b.msg.time - a.msg.time).slice(0, limit), complete };
+		return { ...timePage(newestFirst(out), page, before), complete };
 	}
 
 	/**
 	 * Search, as { results, complete } (complete: false when it ran out of time before the oldest message).
 	 * `part`: only "text" (what was said) or "names" (who said it), so a browser can show the first while the
-	 * second is still being looked up; without it, both.
+	 * second is still being looked up; without it, both. Asked for one part, a full page comes with `next`: pass it
+	 * back as `before` for the page of older ones.
 	 */
-	async searchParts(uid, { query, net, buf, limit = 100, part = null, stale = null }) {
+	async searchParts(uid, { query, net, buf, limit = 100, part = null, stale = null, before = null }) {
 		const params = [uid];
 		const none = { results: [], complete: true };
 		let where = "m.uid = ?";
@@ -557,11 +581,14 @@ export class MessageStore {
 		}
 		if (!q && !from) return none;
 		if (part === "names" && (!q || this.hasEncrypted() || !this.fts)) return none; // one pass does both there
-		if (!q && !(net && buf) && this.hasIndex("messages_nick")) return this.saidBy(uid, { nick: from[1], net, buf, limit, stale });
+		const byTime = !q && (this.hasIndex("messages_nick") || !!(net && buf));
+		// A page asked for by row id, and since a restart there's an index by time: that page can't be found
+		if (before && !(byTime ? before.time : q && part === "names" && this.hasIndex("messages_nick") ? before.time : before.id)) return { results: [], complete: false };
+		if (!q && this.hasIndex("messages_nick")) return this.saidBy(uid, { nick: from[1], net, buf, limit, stale, before });
 		// One conversation and no words: its own index gets there directly
 		if (!q && net && buf) {
-			if (this.hasIndex("messages_nick")) return this.saidBy(uid, { nick: from[1], net, buf, limit, stale });
-			return { results: this.decodeRows(uid, this.db.prepare(`SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages m WHERE ${where} ORDER BY m.time DESC LIMIT ?`).all(...params, limit)), complete: true };
+			const rows = this.db.prepare(`SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages m WHERE ${where} AND m.time <= ? ORDER BY m.time DESC LIMIT ?`).all(...params, before ? before.time : Number.MAX_SAFE_INTEGER, limit + (before?.skip || 0));
+			return { ...timePage(this.decodeRows(uid, rows), limit, before), complete: true };
 		}
 		// A word also matches who said it: "Rebel" finds what Rebel said, not only lines with "Rebel" in them
 		// As in the text, a word matches the start of a nick ("Rebel" → "Rebel_").
@@ -570,17 +597,17 @@ export class MessageStore {
 		// Encrypted history has no search index: read and decrypt, newest first
 		if (q && this.hasEncrypted()) {
 			const match = (msg) => !msg.redacted && words.every((w) => includesWord(fold(msg.text || ""), w) || fold(msg.nick || "").startsWith(w));
-			return this.scanNewest({ uid, where: `${where} AND m.${CHAT}`, params, limit, match, stale });
+			return this.scanNewest({ uid, where: `${where} AND m.${CHAT}`, params, limit, match, stale, before: before?.id });
 		}
 		if (q && this.fts) {
 			const window = !!(net && buf) && this.hasIndex("messages_window");
-			const byText = part === "names" ? none : this.searchIndex({ uid, where, params, limit, fts: ftsQuery(words), window, stale });
+			const byText = part === "names" ? none : this.searchIndex({ uid, where, params, limit, fts: ftsQuery(words), window, stale, before: before?.id });
 			// One word: also what that nick said (the index only has the text). More words stay text-only there.
 			let byNick = none;
 			if (part !== "text" && words.length === 1 && !from) {
 				byNick = this.hasIndex("messages_nick")
-					? this.saidBy(uid, { nick: words[0], prefix: true, net, buf, limit, stale })
-					: this.scanNewest({ uid, where: `${where} AND m.${CHAT} AND lower(m.nick) LIKE ? ESCAPE '\\'`, params: [...params, words[0].replace(/[\\%_]/g, "\\$&") + "%"], limit, stale });
+					? this.saidBy(uid, { nick: words[0], prefix: true, net, buf, limit, stale, before })
+					: this.scanNewest({ uid, where: `${where} AND m.${CHAT} AND lower(m.nick) LIKE ? ESCAPE '\\'`, params: [...params, words[0].replace(/[\\%_]/g, "\\$&") + "%"], limit, stale, before: before?.id });
 			}
 			const [a, b] = await Promise.all([byText, byNick]);
 			const seen = new Set();
@@ -588,13 +615,14 @@ export class MessageStore {
 				.filter((r) => !seen.has(r.net + "\0" + r.msg.id) && seen.add(r.net + "\0" + r.msg.id))
 				.sort((x, y) => y.msg.time - x.msg.time)
 				.slice(0, limit);
-			return { results, complete: a.complete && b.complete };
+			const next = part === "text" ? a.next : part === "names" ? b.next : null;
+			return { results, complete: a.complete && b.complete, ...(next && { next }) };
 		}
 		if (q) {
 			where += " AND m.text LIKE ?";
 			params.push("%" + q + "%");
 		}
-		return this.scanNewest({ uid, where, params, limit, stale });
+		return this.scanNewest({ uid, where, params, limit, stale, before: before?.id });
 	}
 
 	/**
