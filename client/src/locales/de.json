@@ -554,6 +554,7 @@
  "Search this conversation": "Diese Unterhaltung durchsuchen",
  "Searching…": "Suche läuft…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "Diese Suche hat zu lange gedauert, daher können ältere Nachrichten fehlen. Versuche es mit einem genaueren Wort.",
+ "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "Die Nachrichten wurden vollständig durchsucht, aber die Suche nach Personen mit diesem Namen hat zu lange gedauert, daher kann ein Teil ihrer Nachrichten fehlen.",
  "Secondary text": "Zweittext",
  "Secondary text on background": "Zweittext auf dem Hintergrund",
  "Secret or private channel — you can see it because you are an IRC operator": "Geheimer oder privater Kanal — du siehst ihn, weil du IRC-Operator bist",

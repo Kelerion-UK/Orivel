@@ -19,7 +19,7 @@ const q = ref("");
 const rule = ref(arg.rule || null);
 const results = ref([]);
 const busy = ref(false);
-const partial = ref(false); // the search ran out of time before the oldest messages
+const partial = ref(""); // which part ran out of time before the oldest messages: "text", "names" or neither
 const more = ref(false); // Links: older pages to load as you scroll
 const loadingMore = ref(false);
 async function loadMore() {
@@ -57,17 +57,17 @@ async function run() {
 	if (asked !== mode.value || mine !== runs) return; // you've moved to another tab, or typed more, meanwhile
 	results.value = asked === "mentions" && rule.value ? (r?.results || []).filter((x) => mentionMatches(rule.value, x, arg.exceptions)) : r?.results || [];
 	more.value = asked === "links" && !!r?.more;
-	partial.value = false;
+	partial.value = "";
 	busy.value = false;
 }
 // What was said and who said it are asked for separately, so the quicker answer shows without waiting for the other
 async function search(mine, b) {
 	const found = [];
-	let incomplete = false;
+	let incomplete = "";
 	const ask = async (part) => {
 		const r = await request({ t: "search", part, run: mine, query: q.value, netId: b?.netId, bufId: b?.id });
 		if (mode.value !== "search" || mine !== runs) return;
-		if (!r || r.complete === false) incomplete = true;
+		if (!r || r.complete === false) incomplete = incomplete === "text" ? "text" : part;
 		found.push(...(r?.results || []));
 		const seen = new Set();
 		results.value = found
@@ -75,7 +75,7 @@ async function search(mine, b) {
 			.sort((x, y) => y.msg.time - x.msg.time)
 			.slice(0, 200);
 	};
-	partial.value = false;
+	partial.value = "";
 	await Promise.all([ask("text"), ask("names")]);
 	if (mode.value !== "search" || mine !== runs) return;
 	partial.value = incomplete;
@@ -88,7 +88,7 @@ function onInput() {
 function show(m) {
 	mode.value = m;
 	results.value = [];
-	partial.value = false;
+	partial.value = "";
 	if (m !== "search" || q.value) run();
 }
 onMounted(() => mode.value !== "search" && run());
@@ -149,11 +149,16 @@ async function open(r) {
 	}, 120);
 }
 
+// "gline" also finds "G-Line", and the other way round
+function pattern(w) {
+	const p = /^(\p{L})-?([\p{L}\p{N}]{3,})$/u.exec(w);
+	return p ? `${p[1]}[-\u2010\u2011\u2013]?${p[2]}` : w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 function highlight(text) {
 	const plain = stripFormatting(text);
 	const words = q.value.replace(/from:\S+/, "").trim().split(/\s+/).filter(Boolean);
 	if (!words.length) return [{ t: plain }];
-	const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+	const re = new RegExp(`(${words.map(pattern).join("|")})`, "gi");
 	return plain.split(re).map((t, i) => ({ t, m: i % 2 === 1 }));
 }
 </script>
@@ -183,7 +188,7 @@ function highlight(text) {
 			<div class="modal-body" style="padding: 0.4em 0" @scroll.passive="onScroll">
 				<div v-if="busy" class="muted" style="padding: 1em 1.2em">{{ $t("Searching…") }}</div>
 				<div v-else-if="!results.length && (mode === 'date' ? date : mode !== 'search' || q)" class="muted" style="padding: 1em 1.2em">{{ $t("No results.") }}</div>
-				<div v-if="partial && !busy" class="muted" style="padding: 0.6em 1.2em">{{ $t("This search took too long, so older messages may be missing. Try a more exact word.") }}</div>
+				<div v-if="partial && !busy" class="muted" style="padding: 0.6em 1.2em">{{ partial === "names" ? $t("The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.") : $t("This search took too long, so older messages may be missing. Try a more exact word.") }}</div>
 				<div v-if="mode === 'links' && !busy" ref="gridEl" style="padding: 0 1.2em 1em">
 					<template v-for="day in linkDays" :key="day.key">
 						<div class="section-label" style="margin: 0.9em 0 0.5em">{{ day.label }}</div>

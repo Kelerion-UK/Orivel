@@ -9,6 +9,7 @@
 // copy of the message, `text` is left empty (so the search index holds nothing), and what queries need
 // without reading messages is in plain columns: nick, time, type and `flags`. Rows written before there were
 // flags are still found by looking in their plain text, so nothing has to be rewritten to upgrade.
+import { ftsQuery, includesWord, onlyApart } from "./search-words.js";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
@@ -568,13 +569,12 @@ export class MessageStore {
 		const words = fold(q).split(/\s+/).filter(Boolean);
 		// Encrypted history has no search index: read and decrypt, newest first
 		if (q && this.hasEncrypted()) {
-			const match = (msg) => !msg.redacted && words.every((w) => fold(msg.text || "").includes(w) || fold(msg.nick || "").startsWith(w));
+			const match = (msg) => !msg.redacted && words.every((w) => includesWord(fold(msg.text || ""), w) || fold(msg.nick || "").startsWith(w));
 			return this.scanNewest({ uid, where: `${where} AND m.${CHAT}`, params, limit, match, stale });
 		}
 		if (q && this.fts) {
-			const ftsQuery = words.map((w) => '"' + w.replace(/"/g, '""') + '"*').join(" ");
 			const window = !!(net && buf) && this.hasIndex("messages_window");
-			const byText = part === "names" ? none : this.searchIndex({ uid, where, params, limit, fts: ftsQuery, window, stale });
+			const byText = part === "names" ? none : this.searchIndex({ uid, where, params, limit, fts: ftsQuery(words), window, stale });
 			// One word: also what that nick said (the index only has the text). More words stay text-only there.
 			let byNick = none;
 			if (part !== "text" && words.length === 1 && !from) {
@@ -584,7 +584,7 @@ export class MessageStore {
 			}
 			const [a, b] = await Promise.all([byText, byNick]);
 			const seen = new Set();
-			const results = [...a.results, ...b.results]
+			const results = [...a.results.filter((r) => !onlyApart(fold(r.msg.text || ""), words)), ...b.results]
 				.filter((r) => !seen.has(r.net + "\0" + r.msg.id) && seen.add(r.net + "\0" + r.msg.id))
 				.sort((x, y) => y.msg.time - x.msg.time)
 				.slice(0, limit);

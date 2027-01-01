@@ -575,6 +575,7 @@
  "Search this conversation": "البحث في هذه المحادثة",
  "Searching…": "جارٍ البحث…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "استغرق هذا البحث وقتًا طويلًا، لذا قد تكون بعض الرسائل الأقدم مفقودة. جرّب كلمة أدق.",
+ "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "جرى البحث في الرسائل كاملةً، لكن البحث عن الأشخاص بهذا الاسم استغرق وقتًا طويلًا، لذا قد يكون بعض ما قالوه مفقودًا.",
  "Secondary text": "النص الثانوي",
  "Secondary text on background": "النص الثانوي على الخلفية",
  "Secret or private channel — you can see it because you are an IRC operator": "قناة سرية أو خاصة — تراها لأنك مشرف IRC",

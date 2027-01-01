@@ -554,6 +554,7 @@
  "Search this conversation": "Cari di percakapan ini",
  "Searching…": "Mencari…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "Pencarian ini terlalu lama, jadi pesan lama mungkin tidak tampil. Coba kata yang lebih tepat.",
+ "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "Semua pesan sudah dicari, tetapi pencarian orang dengan nama itu terlalu lama, jadi sebagian ucapan mereka mungkin tidak tampil.",
  "Secondary text": "Teks sekunder",
  "Secondary text on background": "Teks sekunder di atas latar",
  "Secret or private channel — you can see it because you are an IRC operator": "Kanal rahasia atau privat — kamu bisa melihatnya karena kamu operator IRC",
