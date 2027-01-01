@@ -552,6 +552,7 @@
  "Searching…": "Yn chwilio…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "Cymerodd y chwiliad hwn ormod o amser, felly gall negeseuon hŷn fod ar goll. Rhowch gynnig ar air mwy penodol.",
  "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "Chwiliwyd y negeseuon i gyd, ond cymerodd ormod o amser i chwilio am bobl â'r enw hwnnw, felly gall rhywfaint o'r hyn a ddywedon nhw fod ar goll.",
+ "Load the messages in between": "Llwytho'r negeseuon yn y canol",
  "Secondary text": "Testun eilaidd",
  "Secondary text on background": "Testun eilaidd ar y cefndir",
  "Secret or private channel — you can see it because you are an IRC operator": "Sianel gyfrinachol neu breifat — rydych chi'n ei gweld oherwydd eich bod yn weithredwr IRC",

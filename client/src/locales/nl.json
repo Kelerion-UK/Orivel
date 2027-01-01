@@ -552,6 +552,7 @@
  "Searching…": "Zoeken…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "Deze zoekopdracht duurde te lang, dus oudere berichten kunnen ontbreken. Probeer een preciezer woord.",
  "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "De berichten zijn volledig doorzocht, maar het opzoeken van mensen met die naam duurde te lang, dus een deel van wat zij zeiden kan ontbreken.",
+ "Load the messages in between": "Berichten ertussen laden",
  "Secondary text": "Secundaire tekst",
  "Secondary text on background": "Secundaire tekst op achtergrond",
  "Secret or private channel — you can see it because you are an IRC operator": "Geheim of privékanaal — je ziet het omdat je IRC-operator bent",

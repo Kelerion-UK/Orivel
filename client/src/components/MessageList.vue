@@ -2,7 +2,7 @@
 import { evKind, summaryParts, leaveReason } from "../lib/events.js";
 import { t } from "../lib/i18n.js";
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { state, loadOlder, scheduleMarkRead, openUserMenu, openChatMenu } from "../store.js";
+import { state, loadOlder, fillGap, scheduleMarkRead, openUserMenu, openChatMenu } from "../store.js";
 import { fold, nickColor, nickStyle, stripFormatting } from "../lib/format.js";
 import { formatTime, formatDay } from "../lib/time.js";
 import Message from "./Message.vue";
@@ -60,8 +60,16 @@ const items = computed(() => {
 	// This runs on every new line, over up to 1,500 messages: a Date per message only where a day starts
 	let dayStart = Infinity;
 	let dayEnd = -Infinity;
+	const gaps = state.gaps[props.buffer.id];
+	let gap = null;
 	for (const m of messages.value) {
+		if (gaps?.has(m.id)) gap = m.id;
 		if (hideEvents && CONDENSE.has(m.type)) continue;
+		if (gap) {
+			out.push({ kind: "gap", key: "g" + gap, id: gap });
+			gap = null;
+			prev = null;
+		}
 		let day = lastDay;
 		if (!(m.time >= dayStart && m.time < dayEnd)) {
 			const d = new Date(m.time);
@@ -207,8 +215,19 @@ async function onScroll() {
 	gapBelow = el.scrollHeight - el.scrollTop - el.clientHeight;
 	if (atBottom()) stick.value = true;
 	else if (el.scrollTop < lastTop - 4) stick.value = false;
+	const up = el.scrollTop < lastTop;
 	lastTop = el.scrollTop;
 	if (stick.value && state.focused && !document.hidden) scheduleMarkRead(props.buffer.id);
+	if (!loading.value && !jumping) {
+		const box = el.getBoundingClientRect();
+		// Well before you reach it, so it's filled in by the time you do
+		const ahead = box.height * 2;
+		const gap = [...el.querySelectorAll(".gap-sep")].find((g) => {
+			const y = g.getBoundingClientRect().top;
+			return up ? y > box.top - ahead && y < box.bottom : y > box.top && y < box.bottom + ahead;
+		});
+		if (gap) return fill(gap.dataset.gap, up ? "before" : "after");
+	}
 	const more = items.value.length > shown.value;
 	if (el.scrollTop < 200 && !loading.value && (more || state.hasMore[props.buffer.id] !== false)) {
 		loading.value = true;
@@ -224,6 +243,30 @@ async function onScroll() {
 		el.scrollTop = el.scrollHeight - h + top;
 		loading.value = false;
 	}
+}
+
+// Messages a jump left out, loaded as you reach them: from the side you come from, and what you're reading stays put
+async function fill(id, dir) {
+	if (loading.value) return;
+	loading.value = true;
+	stick.value = false;
+	const el = scroller.value;
+	const before = items.value.length;
+	// The line to hold still: coming from above the first one on screen, from below the last
+	let held = null;
+	const topOf = (row) => row.getBoundingClientRect().top;
+	await fillGap(props.buffer.id, id, dir, () => {
+		const box = el.getBoundingClientRect();
+		const seen = [...el.querySelectorAll("[data-id]")].filter((r) => topOf(r) < box.bottom && r.getBoundingClientRect().bottom > box.top);
+		const row = dir === "before" ? seen.at(-1) : seen[0];
+		if (row) held = { id: row.dataset.id, top: topOf(row) };
+	});
+	shown.value += Math.max(0, items.value.length - before);
+	await nextTick();
+	const row = held && el.querySelector(`[data-id="${CSS.escape(held.id)}"]`);
+	if (row) el.scrollTop += topOf(row) - held.top;
+	lastTop = el.scrollTop;
+	loading.value = false;
 }
 
 // New message at the bottom (older history loaded at the top doesn't count)
@@ -293,6 +336,7 @@ onMounted(async () => {
 	// If the screen isn't full, pull more history
 	if (scroller.value && scroller.value.scrollHeight <= scroller.value.clientHeight) onScroll();
 	window.addEventListener("focus", onFocus);
+	takeJump();
 });
 onBeforeUnmount(() => {
 	ro?.disconnect();
@@ -303,7 +347,8 @@ function onFocus() {
 	if (atBottom()) scheduleMarkRead(props.buffer.id);
 }
 
-async function jumpTo(id) {
+let jumping = false; // the scroll there isn't you reading: it fills in nothing on its way
+async function jumpTo(id, { smooth = true } = {}) {
 	// Not drawn yet (further back than the drawn rows): draw down from it first
 	const i = items.value.findIndex((it) => it.key === id || it.msg?.id === id || it.msgs?.some((m) => m.id === id));
 	if (i >= 0 && items.value.length - i > shown.value) {
@@ -313,13 +358,29 @@ async function jumpTo(id) {
 	}
 	const el = scroller.value?.querySelector(`[data-id="${CSS.escape(id)}"]`);
 	if (el) {
-		el.scrollIntoView({ block: "center", behavior: "smooth" });
+		jumping = true;
+		setTimeout(() => (jumping = false), smooth ? 1000 : 100);
+		el.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+		if (!smooth) {
+			stick.value = atBottom();
+			lastTop = scroller.value.scrollTop;
+		}
 		el.classList.remove("flash");
 		void el.offsetWidth;
 		el.classList.add("flash");
 	}
 }
 defineExpose({ jumpTo });
+// Asked for from elsewhere (a search result): see jumpToMessage in store.js
+async function takeJump() {
+	const j = state.ui.jump;
+	if (j?.bufId !== props.buffer.id || !scroller.value) return;
+	state.ui.jump = null;
+	stick.value = false; // not back to the newest line while this one is being drawn
+	await nextTick();
+	await jumpTo(j.id, { smooth: false });
+}
+watch(() => state.ui.jump, takeJump);
 
 function openUser(e, nick) {
 	state.ui.userCard = { netId: props.buffer.netId, nick, x: e.clientX, y: e.clientY };
@@ -338,6 +399,7 @@ const textSelected = () => !!window.getSelection?.()?.toString();
 			<template v-for="it in drawn" :key="it.key">
 				<div v-if="it.kind === 'day'" class="day-sep">{{ it.label }}</div>
 				<div v-else-if="it.kind === 'unread'" class="unread-sep">{{ $t("New messages") }}</div>
+				<div v-else-if="it.kind === 'gap'" class="gap-sep" :data-gap="it.id"><button class="btn sm" :disabled="loading" @click="fill(it.id, 'after')">{{ loading ? $t("Loading…") : $t("Load the messages in between") }}</button></div>
 				<Message v-else-if="it.kind === 'msg'" :msg="it.msg" :first="it.first" :buffer="buffer" :data-id="it.msg.id" @jump="jumpTo" />
 				<div v-else-if="it.kind === 'events'" class="event-line joinpart" :class="it.msgs.length === 1 ? 'ev-' + evKind(it.msgs[0]) : ['ev-group', 'ev-toggle']" :data-time="it.msgs[0].time" :title="it.msgs.length > 1 ? (expanded[it.key] ? $t('Click to collapse') : $t('Show each one with its time')) : null" @click="it.msgs.length > 1 && !textSelected() && (expanded[it.key] = !expanded[it.key])">
 					<span class="ev-icon">{{ it.msgs.length === 1 ? ICONS[it.msgs[0].type] : "" }}</span>

@@ -1,3 +1,4 @@
+import { mergeRun } from "./lib/gaps.js";
 import { onCallSignal } from "./lib/calls.js";
 import { clampSidebar, SIDEBAR_MIN, SIDEBAR_MAX } from "./lib/sidebar-width.js";
 import { t, setAppName, appName } from "./lib/i18n.js";
@@ -144,6 +145,7 @@ export const state = reactive({
 		modal: null, // null | 'settings' | 'network' | 'switcher' | 'search' | 'chanlist' | 'netinfo' | 'notifylist' | 'profile'
 		modalArg: null,
 		sidebarOpen: false,
+		jump: null, // { bufId, id }: a message its window should scroll to (MessageList)
 		selectText: null, // { text }: a message opened to select part of it (Message menu → Select text)
 		userCard: null, // {netId, nick, x, y}
 		userMenu: null, // {netId, nick, bufId, x, y}
@@ -158,6 +160,7 @@ export const state = reactive({
 		popups: [], // notification cards on show: {id, bufId, title, reason, text, avatar}
 		updateAvailable: null, // server version, when newer than this page's code
 	},
+	gaps: {}, // bufId -> Set of message ids with unloaded messages just before them (lib/gaps.js)
 	unreadMarker: {}, // bufId -> time of lastRead when the buffer was opened
 	focused: typeof document !== "undefined" ? document.hasFocus() : true,
 });
@@ -373,6 +376,7 @@ const handlers = {
 		for (const [netId, list] of Object.entries(m.users || {})) for (const u of list) upsertUser(netId, u);
 		const prevMessages = state.messages;
 		state.messages = {};
+		state.gaps = {};
 		for (const [bufId, msgs] of Object.entries(m.messages)) {
 			state.messages[bufId] = msgs;
 			learnFrom(msgs);
@@ -446,6 +450,7 @@ const handlers = {
 	"buffer-remove"(m) {
 		delete state.buffers[m.bufId];
 		delete state.messages[m.bufId];
+		delete state.gaps[m.bufId];
 		if (state.active === m.bufId) {
 			const sameNet = Object.values(state.buffers).find((b) => b.netId === netOf(m.bufId));
 			state.active = sameNet?.id || Object.keys(state.buffers)[0] || null;
@@ -462,6 +467,8 @@ const handlers = {
 		state.members[b.id] = state.members[m.oldId] || {};
 		delete state.buffers[m.oldId];
 		delete state.messages[m.oldId];
+		state.gaps[b.id] = state.gaps[m.oldId];
+		delete state.gaps[m.oldId];
 		delete state.members[m.oldId];
 		if (state.active === m.oldId) state.active = b.id;
 	},
@@ -929,12 +936,55 @@ export function lookupReply(bufId, msgid) {
 export async function loadContext(bufId, msg) {
 	const buf = state.buffers[bufId];
 	if (!buf) return;
+	// Nothing here yet (a conversation just opened): the newest lines first, so the gap before them can be marked
+	if (!state.messages[bufId]?.some((m) => !m.pending)) {
+		const latest = await request({ t: "context", netId: buf.netId, bufId, dir: "before", time: Date.now() + 86_400_000 });
+		if (latest?.messages?.length && state.buffers[bufId]) addRun(bufId, state.messages[bufId] || [], latest, { end: true });
+	}
 	const res = await request({ t: "context", netId: buf.netId, bufId, time: msg.time });
-	if (!res?.messages) return;
-	const list = state.messages[bufId] || (state.messages[bufId] = []);
+	if (!res?.messages?.length || !state.buffers[bufId]) return;
+	let list = state.messages[bufId] || [];
+	// A full window drops its oldest lines when a new one comes: that would be the ones you've just jumped to
 	const ids = new Set(list.map((m) => m.id));
-	list.push(...res.messages.filter((m) => !ids.has(m.id)));
-	list.sort((a, b) => a.time - b.time);
+	if (list.length > MAX_IN_MEMORY - 500 && !res.messages.some((m) => ids.has(m.id))) list = list.slice(500 - MAX_IN_MEMORY);
+	addRun(bufId, list, res);
+}
+function addRun(bufId, list, res, joined = {}) {
+	const gaps = new Set(state.gaps[bufId]);
+	learnFrom(res.messages);
+	state.messages[bufId] = mergeRun(list, res.messages.map((m) => markRaw(m)), gaps, { start: res.start || joined.start, end: res.end || joined.end });
+	state.gaps[bufId] = gaps;
+}
+
+/** Fill in what a jump left out before message `id`: on from the older side ("after") or back from the newer one ("before").
+ *  `ready` is called just before the messages go in. */
+export async function fillGap(bufId, id, dir, ready) {
+	const buf = state.buffers[bufId];
+	const at = (state.messages[bufId] || []).findIndex((m) => m.id === id);
+	if (!buf || at < 1) return;
+	const time = state.messages[bufId][dir === "before" ? at : at - 1].time;
+	const ask = (time) => request({ t: "context", netId: buf.netId, bufId, dir, time });
+	let res = await ask(time);
+	const known = () => new Set((state.messages[bufId] || []).map((m) => m.id));
+	// A hundred lines or more in that one moment, all here already: on to the next
+	if (res?.messages?.length && !res.start && !res.end && res.messages.every((m) => known().has(m.id))) res = await ask(dir === "before" ? time - 1 : time + 1);
+	if (!res?.messages || !state.buffers[bufId] || !known().has(id)) return;
+	ready?.();
+	if (!res.messages.length) return void state.gaps[bufId]?.delete(id);
+	addRun(bufId, state.messages[bufId], res, dir === "before" ? { end: true } : { start: true });
+}
+
+/** Open a conversation at one of its messages, wherever in the history it is. */
+export async function jumpToMessage({ netId, bufId, buffer, msg }) {
+	if (!state.buffers[bufId]) {
+		// A direct message conversation that has been closed since: open it again
+		if (!buffer || /^[#&*]/.test(buffer) || !state.networks[netId]) return;
+		bufId = (await request({ t: "open", netId, name: buffer }))?.bufId;
+		if (!state.buffers[bufId]) return;
+	}
+	setActive(bufId);
+	await loadContext(bufId, msg);
+	state.ui.jump = { bufId, id: msg.id };
 }
 
 // ---- reactions: detect servers that silently drop them ----

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { state, request, closeModal, setActive, trustedDM } from "../store.js";
+import { state, request, closeModal, jumpToMessage, trustedDM } from "../store.js";
 import LinkTile from "./LinkTile.vue";
 import { t } from "../lib/i18n.js";
 import { stripFormatting, nickColor, extractUrls } from "../lib/format.js";
@@ -162,23 +162,9 @@ async function unsave(r) {
 	results.value = results.value.filter((x) => x !== r);
 }
 
-async function open(r) {
-	if (!state.buffers[r.bufId]) return;
-	setActive(r.bufId);
+function open(r) {
 	closeModal();
-	// Load messages around the result so it can be shown in context
-	const res = await request({ t: "context", netId: r.netId, bufId: r.bufId, time: r.msg.time });
-	if (res?.messages) {
-		const list = state.messages[r.bufId] || (state.messages[r.bufId] = []);
-		const ids = new Set(list.map((m) => m.id));
-		list.push(...res.messages.filter((m) => !ids.has(m.id)));
-		list.sort((a, b) => a.time - b.time);
-	}
-	setTimeout(() => {
-		const el = document.querySelector(`[data-id="${CSS.escape(r.msg.id)}"]`);
-		el?.scrollIntoView({ block: "center" });
-		el?.classList.add("flash");
-	}, 120);
+	jumpToMessage(r);
 }
 
 // "gline" also finds "G-Line", and the other way round

@@ -105,6 +105,7 @@
  "Searching…": "A pesquisar…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "Esta pesquisa demorou demasiado, por isso podem faltar mensagens mais antigas. Tente uma palavra mais exata.",
  "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "As mensagens foram pesquisadas na totalidade, mas a procura de pessoas com esse nome demorou demasiado, por isso pode faltar parte do que disseram.",
+ "Load the messages in between": "Carregar as mensagens intermédias",
  "Secondary text on background": "Texto secundário sobre o fundo",
  "Secret or private channel — you can see it because you are an IRC operator": "Canal secreto ou privado — vê-o porque é operador IRC",
  "Public channel, but this user hides their channels (user mode +p) — you can see it because you are an IRC operator": "Canal público, mas este utilizador oculta os seus canais (modo de utilizador +p) — vê-o porque é operador IRC",

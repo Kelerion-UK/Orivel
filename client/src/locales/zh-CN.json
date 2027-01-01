@@ -555,6 +555,7 @@
  "Searching…": "正在搜索…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "此次搜索耗时过长，可能缺少较早的消息。请尝试更精确的词。",
  "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "消息已全部搜索完毕，但查找该名称的用户耗时过长，因此可能缺少他们的部分发言。",
+ "Load the messages in between": "加载中间的消息",
  "Secondary text": "次要文字",
  "Secondary text on background": "背景上的次要文字",
  "Secret or private channel — you can see it because you are an IRC operator": "秘密或私有频道 — 你能看到是因为你是 IRC 操作员",

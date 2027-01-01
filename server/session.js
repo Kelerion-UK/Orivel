@@ -1309,11 +1309,13 @@ export class UserSession {
 				reply({ t: "mentions", results: this.decorateResults(this.ownRows(await this.store.mentions(this.username, 200))) });
 				return;
 			case "context": {
-				// messages around a given message (for jumping to search results)
+				// Messages around a given one (jumping to a search result), or with `dir` the 100 before or after a time
+				// (filling in what that jump left out). `start` / `end`: there are none before / after these.
 				if (!net || !buf) return;
-				const around = Number(m.time);
-				const older = this.store.before(this.username, net.id, buf.key, around + 1, 60);
-				reply({ t: "context", netId: net.id, bufId: buf.id, messages: older });
+				const at = Number(m.time) || 0;
+				const older = m.dir === "after" ? [] : this.store.before(this.username, net.id, buf.key, at + 1, m.dir ? 100 : 60);
+				const newer = m.dir === "before" ? [] : this.store.after(this.username, net.id, buf.key, m.dir ? at : at + 1, m.dir ? 100 : 40);
+				reply({ t: "context", netId: net.id, bufId: buf.id, messages: [...older, ...newer], start: m.dir !== "after" && older.length < (m.dir ? 100 : 60), end: m.dir !== "before" && newer.length < (m.dir ? 100 : 40) });
 				return;
 			}
 			case "ping":

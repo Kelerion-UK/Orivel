@@ -552,6 +552,7 @@
  "Searching…": "Ricerca…",
  "This search took too long, so older messages may be missing. Try a more exact word.": "Questa ricerca ha richiesto troppo tempo, quindi potrebbero mancare messaggi meno recenti. Prova con una parola più precisa.",
  "The messages were searched in full, but looking up people with that name took too long, so some of what they said may be missing.": "I messaggi sono stati cercati per intero, ma la ricerca delle persone con quel nome ha richiesto troppo tempo, quindi potrebbe mancare parte di ciò che hanno detto.",
+ "Load the messages in between": "Carica i messaggi intermedi",
  "Secondary text": "Testo secondario",
  "Secondary text on background": "Testo secondario sullo sfondo",
  "Secret or private channel — you can see it because you are an IRC operator": "Canale segreto o privato — lo vedi perché sei operatore IRC",
