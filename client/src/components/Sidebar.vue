@@ -345,6 +345,7 @@ function chanLabel(b) {
 							<Icon name="chevron-down" :size="12" class="sec-chev" :class="{ shut: secCollapsed(g.net.id, section.label) }" />
 							<span class="grow">{{ $t(section.label) }}<template v-if="section.label === 'Direct messages'"> · {{ section.list.length }}</template></span>
 							<span v-if="secCollapsed(g.net.id, section.label) && sectionCount(section.list)" class="count" :class="{ hl: sectionCount(section.list).hl }">{{ sectionCount(section.list).n }}</span>
+							<button v-if="!state.guest && section.label === 'Direct messages' && !secCollapsed(g.net.id, section.label)" class="btn ghost sm dm-close" style="padding: 0 0.4em; line-height: 1" :title="$t('Past direct messages, with dates')" :aria-label="$t('Past direct messages, with dates')" @click.stop="openModal('pastdms', { netId: g.net.id })"><Icon name="clock" :size="14" /></button>
 							<button v-if="!state.guest && section.label === 'Direct messages' && !secCollapsed(g.net.id, section.label)" class="btn ghost sm dm-close" style="padding: 0 0.4em; font-size: 0.95em; text-transform: none; letter-spacing: 0" :title="$t('Close many direct messages at once')" @click.stop="openModal('closedms', { netId: g.net.id })">{{ $t("Close…") }}</button>
 						</div>
 						<div
@@ -433,6 +434,7 @@ function chanLabel(b) {
 					<div v-if="netIndex(menu.buf.netId) > 0" class="menu-item" @click="moveNetwork(menu.buf.netId, -1); closeMenu()"><Icon name="chevron-down" :size="16" style="transform: rotate(180deg)" /> {{ $t("Move up") }}</div>
 					<div v-if="netIndex(menu.buf.netId) < sidebarTree.length - 1" class="menu-item" @click="moveNetwork(menu.buf.netId, 1); closeMenu()"><Icon name="chevron-down" :size="16" /> {{ $t("Move down") }}</div>
 					<div v-if="!state.guest" class="menu-item" @click="openModal('network', { netId: menu.buf.netId }); closeMenu()"><Icon name="settings" :size="16" /> {{ $t("Network settings") }}</div>
+					<div v-if="!state.guest" class="menu-item" @click="openModal('pastdms', { netId: menu.buf.netId }); closeMenu()"><Icon name="clock" :size="16" /> {{ $t("Past direct messages…") }}</div>
 					<div v-if="!state.guest" class="menu-item" @click="openModal('closedms', { netId: menu.buf.netId }); closeMenu()"><Icon name="x" :size="16" /> {{ $t("Close direct messages…") }}</div>
 					<div v-if="!state.guest || state.networks[menu.buf.netId]?.account" class="menu-item" @click="openModal('notifylist', { netId: menu.buf.netId }); closeMenu()"><Icon name="bell" :size="16" /> {{ $t("Notify list…") }}</div>
 					<div v-if="state.networks[menu.buf.netId]?.oper" class="menu-item" @click="openModal('netinfo', { netId: menu.buf.netId }); closeMenu()"><Icon name="info" :size="16" /> {{ $t("Capabilities & raw log") }}</div>

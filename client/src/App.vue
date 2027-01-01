@@ -26,6 +26,7 @@ import { call } from "./lib/calls.js";
 import ChannelPrompt from "./components/ChannelPrompt.vue";
 import { addonWindow } from "./lib/addons.js";
 const CloseDMs = defineAsyncComponent(() => import("./components/CloseDMs.vue"));
+const PastDMs = defineAsyncComponent(() => import("./components/PastDMs.vue"));
 import NotifyPopups from "./components/NotifyPopups.vue";
 const SelectText = defineAsyncComponent(() => import("./components/SelectText.vue"));
 const NotifyList = defineAsyncComponent(() => import("./components/NotifyList.vue"));
@@ -152,6 +153,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 		<ChannelBrowser v-if="modal === 'chanlist'" />
 		<NetworkInfo v-if="modal === 'netinfo'" />
 		<CloseDMs v-if="modal === 'closedms'" />
+		<PastDMs v-if="modal === 'pastdms'" />
 		<NotifyList v-if="modal === 'notifylist'" />
 		<component :is="addonWindow(modal)" v-if="addonWindow(modal)" />
 		<UserCard v-if="state.ui.userCard" />

@@ -1127,6 +1127,12 @@ export class UserSession {
 				reply({ t: "close-queries", count, dryRun: opts.dryRun });
 				return;
 			}
+			case "past-dms": {
+				if (this.guest) return reply({ t: "past-dms" });
+				// Asked twice at once (two tabs): one look through the history answers both
+				this.listingDMs ||= this.pastDMs().finally(() => (this.listingDMs = null));
+				return reply({ t: "past-dms", list: await this.listingDMs });
+			}
 			case "buffer-order":
 				if (net) net.setBufferOrder(m.keys);
 				return;
@@ -1349,6 +1355,19 @@ export class UserSession {
 			this.save();
 		}
 		return [...kept].reverse();
+	}
+
+	/** Everyone there's a direct message history with, open or closed, on every network. */
+	async pastDMs() {
+		const list = [];
+		for (const n of [...this.networks.values()]) {
+			const isDM = (key) => key !== "*server*" && !(n.conn?.isChannel(key) ?? /^[#&]/.test(key));
+			for (const { key, nicks, ...c } of await this.store.conversations(this.username, n.id, isDM)) {
+				// Stored under the folded nick: shown as they write it
+				list.push({ netId: n.id, name: n.buffers.get(key)?.name || nicks.find((x) => n.fold(x) === key) || key, ...c });
+			}
+		}
+		return list;
 	}
 
 	/** Rows from the history store that belong to this account's networks. History is keyed by username, so

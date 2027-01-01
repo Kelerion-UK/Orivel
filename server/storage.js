@@ -472,6 +472,29 @@ export class MessageStore {
 		return this.db.prepare(`SELECT DISTINCT buf FROM messages WHERE uid=? AND net=?`).all(uid, net).map((r) => r.buf);
 	}
 
+	/**
+	 * Conversations with chat in them on a network, for those keys `wanted` accepts:
+	 * [{ key, nick, first, last, count, more }]. Steps from key to key through messages_buf_time (a DISTINCT reads every
+	 * row), letting everything else run in between; counting stops at `countMax` (`more`: there are more than that).
+	 */
+	async conversations(uid, net, wanted = () => true, { countMax = 20_000 } = {}) {
+		const at = "uid=? AND net=? AND buf=?";
+		const nextKey = this.db.prepare("SELECT buf FROM messages WHERE uid=? AND net=? AND buf > ? ORDER BY buf LIMIT 1");
+		const newest = this.db.prepare(`SELECT time FROM messages WHERE ${at} AND ${CHAT} ORDER BY time DESC LIMIT 1`);
+		const oldest = this.db.prepare(`SELECT time FROM messages WHERE ${at} AND ${CHAT} ORDER BY time LIMIT 1`);
+		const count = this.db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE ${at} AND ${CHAT} LIMIT ?)`);
+		const nicks = this.db.prepare(`SELECT nick FROM messages WHERE ${at} AND ${CHAT} ORDER BY time DESC LIMIT 50`);
+		const out = [];
+		for (let key = ""; (key = nextKey.get(uid, net, key)?.buf); await pause()) {
+			if (!wanted(key)) continue;
+			const last = newest.get(uid, net, key)?.time;
+			if (last === undefined) continue; // only joins, WHOIS cards and the like
+			const n = count.get(uid, net, key, countMax + 1).n;
+			out.push({ key, last, first: oldest.get(uid, net, key).time, count: Math.min(n, countMax), more: n > countMax, nicks: [...new Set(nicks.all(uid, net, key).map((r) => r.nick).filter(Boolean))] });
+		}
+		return out;
+	}
+
 	/** Nicks seen in a buffer, most frequent first. */
 	nicksIn(uid, net, buf, limit = 20) {
 		return this.db.prepare(`SELECT nick, COUNT(*) AS n FROM messages WHERE uid=? AND net=? AND buf=? AND nick IS NOT NULL AND nick != '' GROUP BY nick ORDER BY n DESC LIMIT ?`).all(uid, net, buf, limit).map((r) => r.nick);
