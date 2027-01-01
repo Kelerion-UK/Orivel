@@ -12,6 +12,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { ENC, rowAad } from "./history-crypto.js";
 
 /** `flags` bits: things the server must find without being able to read the message. */
@@ -142,19 +143,24 @@ export class MessageStore {
 	}
 
 	/**
-	 * Indexes for the lists that look across all of a user's history (Mentions, Links and files). Building
+	 * Indexes for the lists that look across all of a user's history (Mentions, Links and files) and for search:
+	 * messages_nick finds what someone said; messages_window (row ids in order, per window) tells whether a
+	 * word's match is in the window being searched without reading the message itself, which is what makes
+	 * searching one window of millions of lines quick. Building
 	 * them reads the whole table, which on a big history takes minutes and blocks everything, so it's only
 	 * done when the server starts (before IRC connects), never during a hot update. Until they exist, those
 	 * lists are read in slices (scanNewest).
 	 */
 	buildIndexes() {
 		const t = Date.now();
-		if (this.hasIndex("messages_mentions") && this.hasIndex("messages_linked")) return;
+		if (["messages_mentions", "messages_linked", "messages_nick", "messages_window"].every((n) => this.hasIndex(n))) return;
 		const big = this.maxId() > 200_000;
-		if (big) console.log("[storage] building search indexes for mentions and links (once; a large history takes a few minutes)…");
+		if (big) console.log("[storage] building search indexes (once; a large history takes a few minutes)…");
 		this.db.exec(`DROP INDEX IF EXISTS messages_hl; DROP INDEX IF EXISTS messages_links;
 			CREATE INDEX IF NOT EXISTS messages_mentions ON messages(uid, time) WHERE ${MENTION};
-			CREATE INDEX IF NOT EXISTS messages_linked ON messages(uid, time) WHERE ${LINKED};`);
+			CREATE INDEX IF NOT EXISTS messages_linked ON messages(uid, time) WHERE ${LINKED};
+			CREATE INDEX IF NOT EXISTS messages_nick ON messages(uid, nick COLLATE NOCASE, time, net, buf) WHERE ${CHAT};
+			CREATE INDEX IF NOT EXISTS messages_window ON messages(uid, net, buf);`);
 		if (big) console.log(`[storage] indexes built in ${Math.round((Date.now() - t) / 1000)} s`);
 	}
 
@@ -313,22 +319,28 @@ export class MessageStore {
 	 * backwards in slices of row ids, letting IRC, browsers and timers run in between, until `limit` matches
 	 * are found or `deadlineMs` has passed. Row ids follow arrival order (imported history may be older than
 	 * its ids say; results are sorted by time). `fts`: an FTS5 query, matched through the search index.
+	 * `stale`: asked between slices; true means nobody is waiting for this any more, so stop.
 	 * `match`: a test on the decrypted message (encrypted history has no index). Returns { results, complete }.
 	 * The deadline stays well inside the browser's 20 s wait for an answer: past it, what was found so far is
 	 * returned. (It used to be 20 s too, so a slow search came back as "No results" while it had found some.)
 	 */
-	async scanNewest({ uid, where, params = [], limit, fts = null, match = null, deadlineMs = 12_000, slice = 5_000 }) {
+	async scanNewest({ uid, where, params = [], limit, fts = null, match = null, stale = null, deadlineMs = 12_000, slice = 5_000 }) {
 		const cols = "m.data, m.enc, m.mid, m.buf, m.net";
 		const cap = match ? "" : " LIMIT ?";
 		const stmt = this.db.prepare(
 			fts
 				? `SELECT ${cols} FROM messages_fts f JOIN messages m ON m.id = f.rowid WHERE messages_fts MATCH ? AND f.rowid > ? AND f.rowid <= ? AND ${where} ORDER BY f.rowid DESC${cap}`
-				: `SELECT ${cols} FROM messages m WHERE m.id > ? AND m.id <= ? AND ${where} ORDER BY m.id DESC${cap}`,
+				: // NOT INDEXED: walk the row ids. Left to choose, SQLite took the (uid, net, buf) index instead and read
+				  // the account's whole history for every slice, holding everything up for seconds each time.
+				  `SELECT ${cols} FROM messages m NOT INDEXED WHERE m.id > ? AND m.id <= ? AND ${where} ORDER BY m.id DESC${cap}`,
 		);
 		const out = [];
 		const stop = Date.now() + deadlineMs;
 		// At most two of these at once (each still leaves room for everything else between its slices)
-		while ((this.activeScans || 0) >= 2) await new Promise((r) => setTimeout(r, 50));
+		while ((this.activeScans || 0) >= 2) {
+			if (stale?.()) return { results: [], complete: false };
+			await new Promise((r) => setTimeout(r, 50));
+		}
 		this.activeScans = (this.activeScans || 0) + 1;
 		// Decrypting costs far more per row than reading, so smaller slices
 		const step = match ? Math.min(slice, 500) : slice;
@@ -345,7 +357,7 @@ export class MessageStore {
 				}
 				hi = lo;
 				if (hi > 0 && out.length < limit) {
-					if (Date.now() > stop) break;
+					if (Date.now() > stop || stale?.()) break;
 					await pause();
 				}
 			}
@@ -353,6 +365,51 @@ export class MessageStore {
 			this.activeScans--;
 		}
 		return { results: out.sort((a, b) => b.msg.time - a.msg.time), complete: hi <= 0 || out.length >= limit };
+	}
+
+	/**
+	 * Words through the full-text index, newest first. Asked once, in a thread of its own: in slices (scanNewest)
+	 * the index works out a word's whole match list again for every slice, so a common word over a big history ran
+	 * out of time near the top. `window`: `where` names one window (uid, net and buf) and messages_window exists, so
+	 * matches elsewhere are skipped without reading them. An in-memory history (guests) is small: slices do there.
+	 */
+	async searchIndex({ uid, where, params, limit, fts, window = false, stale = null, deadlineMs = 12_000 }) {
+		const file = this.db.location();
+		if (!file) return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs });
+		const stop = Date.now() + deadlineMs;
+		// A thread and its match list take memory: a few at once
+		for (;;) {
+			if (Date.now() > stop || stale?.()) return { results: [], complete: false };
+			if ((this.activeSearches || 0) < 3) break;
+			await new Promise((r) => setTimeout(r, 50));
+		}
+		this.activeSearches = (this.activeSearches || 0) + 1;
+		const rows = [];
+		let failed = null;
+		const complete = await new Promise((resolve) => {
+			const sql = `SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages_fts f CROSS JOIN messages m ${window ? "INDEXED BY messages_window" : "NOT INDEXED"} ON m.id = f.rowid WHERE messages_fts MATCH ? AND ${where} ORDER BY f.rowid DESC LIMIT ?`;
+			let w;
+			try {
+				w = new Worker(new URL("./search-worker.js", import.meta.url), { workerData: { file, sql, params: [fts, ...params, limit] }, execArgv: ["--disable-warning=ExperimentalWarning"] });
+			} catch (e) {
+				failed = e;
+				return resolve(false);
+			}
+			const check = setInterval(() => (Date.now() > stop || stale?.()) && end(false), 50);
+			const end = (all) => {
+				clearInterval(check);
+				w.terminate();
+				resolve(all);
+			};
+			w.on("message", (m) => (m.row ? rows.push(m.row) : end(true)));
+			w.on("error", (e) => ((failed = e), end(false)));
+			w.on("exit", () => end(false)); // after an answer this changes nothing
+		}).finally(() => this.activeSearches--);
+		if (failed) {
+			console.error("[storage] search thread failed, searching in slices instead:", failed.message);
+			return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs: Math.max(0, stop - Date.now()) });
+		}
+		return { results: this.decodeRows(uid, rows).sort((a, b) => b.msg.time - a.msg.time), complete };
 	}
 
 	/** Messages that carry a link, newest first (for "Links and files"). */
@@ -416,8 +473,70 @@ export class MessageStore {
 		return (await this.scanNewest({ uid, where: `m.uid = ? AND ${MENTION}`, params: [uid], limit })).results;
 	}
 
-	async search(uid, { query, net, buf, limit = 100 }) {
+	async search(uid, opts) {
+		return (await this.searchParts(uid, opts)).results;
+	}
+
+	/**
+	 * What people with this nick (or, with `prefix`, a nick starting like this) said, newest first, through
+	 * messages_nick: straight to each nick's newest lines. Returns { results, complete }.
+	 */
+	async saidBy(uid, { nick, prefix = false, net, buf, limit, stale = null, deadlineMs = 8_000 }) {
+		const names = [];
+		let complete = true;
+		if (!prefix) names.push(nick);
+		else {
+			const next = this.db.prepare(`SELECT nick FROM messages INDEXED BY messages_nick WHERE uid = ? AND ${CHAT} AND nick COLLATE NOCASE > ? AND nick COLLATE NOCASE < ? ORDER BY nick COLLATE NOCASE LIMIT 1`);
+			const first = this.db.prepare(`SELECT nick FROM messages INDEXED BY messages_nick WHERE uid = ? AND ${CHAT} AND nick = ? COLLATE NOCASE LIMIT 1`).get(uid, nick);
+			if (first) names.push(first.nick);
+			for (let at = nick; ; ) {
+				const r = next.get(uid, at, nick + "\u{10FFFF}");
+				if (!r) break;
+				if (names.length >= 300) {
+					complete = false; // one or two letters: too many people to go through
+					break;
+				}
+				names.push((at = r.nick));
+			}
+		}
+		const params = [];
+		let where = "";
+		if (net) (where += " AND net = ?"), params.push(net);
+		if (buf) (where += " AND buf = ?"), params.push(buf);
+		const mine = `FROM messages INDEXED BY messages_nick WHERE uid = ? AND ${CHAT} AND nick = ? COLLATE NOCASE`;
+		const lines = this.db.prepare(`SELECT data, enc, mid, buf, net ${mine} AND time <= ? AND time > ?${where} ORDER BY time DESC LIMIT ?`);
+		// Someone with millions of lines elsewhere and few in this window: go back through them in steps
+		const back = this.db.prepare(`SELECT time ${mine} AND time <= ? ORDER BY time DESC LIMIT 1 OFFSET 20000`);
+		const out = [];
+		const stop = Date.now() + deadlineMs;
+		for (const name of names) {
+			let got = 0;
+			for (let hi = Number.MAX_SAFE_INTEGER; got < limit; ) {
+				if (Date.now() > stop || stale?.()) {
+					complete = false;
+					break;
+				}
+				const older = where ? back.get(uid, name, hi)?.time : undefined;
+				const lo = older === undefined ? -1 : Math.min(older, hi - 1);
+				const rows = lines.all(uid, name, hi, lo, ...params, limit - got);
+				got += rows.length;
+				out.push(...this.decodeRows(uid, rows));
+				await pause();
+				if (lo < 0) break;
+				hi = lo;
+			}
+		}
+		return { results: out.sort((a, b) => b.msg.time - a.msg.time).slice(0, limit), complete };
+	}
+
+	/**
+	 * Search, as { results, complete } (complete: false when it ran out of time before the oldest message).
+	 * `part`: only "text" (what was said) or "names" (who said it), so a browser can show the first while the
+	 * second is still being looked up; without it, both.
+	 */
+	async searchParts(uid, { query, net, buf, limit = 100, part = null, stale = null }) {
 		const params = [uid];
+		const none = { results: [], complete: true };
 		let where = "m.uid = ?";
 		if (net) {
 			where += " AND m.net = ?";
@@ -435,9 +554,14 @@ export class MessageStore {
 			where += " AND lower(m.nick) = lower(?)";
 			params.push(from[1]);
 		}
-		if (!q && !from) return [];
+		if (!q && !from) return none;
+		if (part === "names" && (!q || this.hasEncrypted() || !this.fts)) return none; // one pass does both there
+		if (!q && !(net && buf) && this.hasIndex("messages_nick")) return this.saidBy(uid, { nick: from[1], net, buf, limit, stale });
 		// One conversation and no words: its own index gets there directly
-		if (!q && net && buf) return this.decodeRows(uid, this.db.prepare(`SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages m WHERE ${where} ORDER BY m.time DESC LIMIT ?`).all(...params, limit));
+		if (!q && net && buf) {
+			if (this.hasIndex("messages_nick")) return this.saidBy(uid, { nick: from[1], net, buf, limit, stale });
+			return { results: this.decodeRows(uid, this.db.prepare(`SELECT m.data, m.enc, m.mid, m.buf, m.net FROM messages m WHERE ${where} ORDER BY m.time DESC LIMIT ?`).all(...params, limit)), complete: true };
+		}
 		// A word also matches who said it: "Rebel" finds what Rebel said, not only lines with "Rebel" in them
 		// As in the text, a word matches the start of a nick ("Rebel" → "Rebel_").
 		const fold = (s) => String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -445,26 +569,32 @@ export class MessageStore {
 		// Encrypted history has no search index: read and decrypt, newest first
 		if (q && this.hasEncrypted()) {
 			const match = (msg) => !msg.redacted && words.every((w) => fold(msg.text || "").includes(w) || fold(msg.nick || "").startsWith(w));
-			return (await this.scanNewest({ uid, where: `${where} AND m.${CHAT}`, params, limit, match })).results;
+			return this.scanNewest({ uid, where: `${where} AND m.${CHAT}`, params, limit, match, stale });
 		}
 		if (q && this.fts) {
 			const ftsQuery = words.map((w) => '"' + w.replace(/"/g, '""') + '"*').join(" ");
-			const byText = this.scanNewest({ uid, where, params, limit, fts: ftsQuery });
+			const window = !!(net && buf) && this.hasIndex("messages_window");
+			const byText = part === "names" ? none : this.searchIndex({ uid, where, params, limit, fts: ftsQuery, window, stale });
 			// One word: also what that nick said (the index only has the text). More words stay text-only there.
-			const byNick = words.length === 1 && !from ? this.scanNewest({ uid, where: `${where} AND m.${CHAT} AND lower(m.nick) LIKE ? ESCAPE '\\'`, params: [...params, words[0].replace(/[\\%_]/g, "\\$&") + "%"], limit }) : null;
+			let byNick = none;
+			if (part !== "text" && words.length === 1 && !from) {
+				byNick = this.hasIndex("messages_nick")
+					? this.saidBy(uid, { nick: words[0], prefix: true, net, buf, limit, stale })
+					: this.scanNewest({ uid, where: `${where} AND m.${CHAT} AND lower(m.nick) LIKE ? ESCAPE '\\'`, params: [...params, words[0].replace(/[\\%_]/g, "\\$&") + "%"], limit, stale });
+			}
 			const [a, b] = await Promise.all([byText, byNick]);
-			if (!b) return a.results;
 			const seen = new Set();
-			return [...a.results, ...b.results]
+			const results = [...a.results, ...b.results]
 				.filter((r) => !seen.has(r.net + "\0" + r.msg.id) && seen.add(r.net + "\0" + r.msg.id))
 				.sort((x, y) => y.msg.time - x.msg.time)
 				.slice(0, limit);
+			return { results, complete: a.complete && b.complete };
 		}
 		if (q) {
 			where += " AND m.text LIKE ?";
 			params.push("%" + q + "%");
 		}
-		return (await this.scanNewest({ uid, where, params, limit })).results;
+		return this.scanNewest({ uid, where, params, limit, stale });
 	}
 
 	/**

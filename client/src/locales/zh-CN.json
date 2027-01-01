@@ -553,6 +553,7 @@
  "Search messages…  (from:nick supported)": "搜索消息…  （支持 from:昵称）",
  "Search this conversation": "在此对话中搜索",
  "Searching…": "正在搜索…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "此次搜索耗时过长，可能缺少较早的消息。请尝试更精确的词。",
  "Secondary text": "次要文字",
  "Secondary text on background": "背景上的次要文字",
  "Secret or private channel — you can see it because you are an IRC operator": "秘密或私有频道 — 你能看到是因为你是 IRC 操作员",

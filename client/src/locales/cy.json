@@ -550,6 +550,7 @@
  "Search messages…  (from:nick supported)": "Chwilio negeseuon…  (mae from:nick yn gweithio)",
  "Search this conversation": "Chwilio'r sgwrs hon",
  "Searching…": "Yn chwilio…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "Cymerodd y chwiliad hwn ormod o amser, felly gall negeseuon hŷn fod ar goll. Rhowch gynnig ar air mwy penodol.",
  "Secondary text": "Testun eilaidd",
  "Secondary text on background": "Testun eilaidd ar y cefndir",
  "Secret or private channel — you can see it because you are an IRC operator": "Sianel gyfrinachol neu breifat — rydych chi'n ei gweld oherwydd eich bod yn weithredwr IRC",

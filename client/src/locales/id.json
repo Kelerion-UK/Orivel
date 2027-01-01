@@ -553,6 +553,7 @@
  "Search messages…  (from:nick supported)": "Cari pesan…  (mendukung from:nick)",
  "Search this conversation": "Cari di percakapan ini",
  "Searching…": "Mencari…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "Pencarian ini terlalu lama, jadi pesan lama mungkin tidak tampil. Coba kata yang lebih tepat.",
  "Secondary text": "Teks sekunder",
  "Secondary text on background": "Teks sekunder di atas latar",
  "Secret or private channel — you can see it because you are an IRC operator": "Kanal rahasia atau privat — kamu bisa melihatnya karena kamu operator IRC",

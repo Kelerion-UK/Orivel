@@ -574,6 +574,7 @@
  "Search messages…  (from:nick supported)": "ابحث في الرسائل…  (يدعم from:nick)",
  "Search this conversation": "البحث في هذه المحادثة",
  "Searching…": "جارٍ البحث…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "استغرق هذا البحث وقتًا طويلًا، لذا قد تكون بعض الرسائل الأقدم مفقودة. جرّب كلمة أدق.",
  "Secondary text": "النص الثانوي",
  "Secondary text on background": "النص الثانوي على الخلفية",
  "Secret or private channel — you can see it because you are an IRC operator": "قناة سرية أو خاصة — تراها لأنك مشرف IRC",

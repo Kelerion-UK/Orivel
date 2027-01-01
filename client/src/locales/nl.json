@@ -550,6 +550,7 @@
  "Search messages…  (from:nick supported)": "Berichten zoeken…  (from:nick werkt)",
  "Search this conversation": "Dit gesprek doorzoeken",
  "Searching…": "Zoeken…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "Deze zoekopdracht duurde te lang, dus oudere berichten kunnen ontbreken. Probeer een preciezer woord.",
  "Secondary text": "Secundaire tekst",
  "Secondary text on background": "Secundaire tekst op achtergrond",
  "Secret or private channel — you can see it because you are an IRC operator": "Geheim of privékanaal — je ziet het omdat je IRC-operator bent",

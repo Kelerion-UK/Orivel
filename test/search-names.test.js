@@ -25,6 +25,11 @@ test("a search for a name finds what they said, not only lines naming them", asy
 	assert.deepEqual(await ids("from:Rebel"), ["1", "5"]); // from: is still the exact sender
 	assert.deepEqual(await ids("carol"), ["4"]);
 	assert.deepEqual(await ids("r_bel"), []); // LIKE wildcards are plain characters
+	s.buildIndexes(); // and the same through the name index; from: then means what they said
+	assert.deepEqual(await ids("Rebel"), ["1", "2", "3"]);
+	assert.deepEqual(await ids("rebel", { net: "n", buf: "#help" }), ["1", "2", "3"]);
+	assert.deepEqual(await ids("from:rebel"), ["1"]);
+	assert.deepEqual(await ids("r_bel"), []);
 });
 
 test("the server gives up searching well before the browser stops waiting", () => {

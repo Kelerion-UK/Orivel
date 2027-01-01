@@ -553,6 +553,7 @@
  "Search messages…  (from:nick supported)": "Rechercher dans les messages…  (from:pseudo accepté)",
  "Search this conversation": "Rechercher dans cette conversation",
  "Searching…": "Recherche…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "Cette recherche a pris trop de temps : des messages plus anciens peuvent manquer. Essayez un mot plus précis.",
  "Secondary text": "Texte secondaire",
  "Secondary text on background": "Texte secondaire sur l'arrière-plan",
  "Secret or private channel — you can see it because you are an IRC operator": "Salon secret ou privé — vous le voyez parce que vous êtes opérateur IRC",

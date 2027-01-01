@@ -553,6 +553,7 @@
  "Search messages…  (from:nick supported)": "メッセージを検索…  （from:ニック に対応）",
  "Search this conversation": "この会話を検索",
  "Searching…": "検索中…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "検索に時間がかかりすぎたため、古いメッセージが表示されていない可能性があります。より正確な語句でお試しください。",
  "Secondary text": "サブの文字",
  "Secondary text on background": "背景上のサブの文字",
  "Secret or private channel — you can see it because you are an IRC operator": "シークレットまたはプライベートチャンネル — IRC オペレーターなので見えています",

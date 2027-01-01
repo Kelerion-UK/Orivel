@@ -1267,13 +1267,17 @@ export class UserSession {
 				return;
 			}
 			case "search": {
-				const results = await this.store.search(this.username, {
+				// Typing on asks again: the search for what you'd typed before then stops
+				const run = (ws.searchRun = Number(m.run) || 0);
+				const { results, complete } = await this.store.searchParts(this.username, {
 					query: m.query,
 					net: m.netId,
 					buf: buf?.key,
 					limit: 200,
+					part: ["text", "names"].includes(m.part) ? m.part : null,
+					stale: () => ws.searchRun !== run || ws.readyState !== 1,
 				});
-				reply({ t: "search", results: this.decorateResults(this.ownRows(results)) });
+				reply({ t: "search", complete, results: this.decorateResults(this.ownRows(results)) });
 				return;
 			}
 			case "channel-info": {

@@ -19,6 +19,7 @@ const q = ref("");
 const rule = ref(arg.rule || null);
 const results = ref([]);
 const busy = ref(false);
+const partial = ref(false); // the search ran out of time before the oldest messages
 const more = ref(false); // Links: older pages to load as you scroll
 const loadingMore = ref(false);
 async function loadMore() {
@@ -52,10 +53,32 @@ async function run() {
 	else if (mode.value === "date") {
 		const here = state.buffers[arg.bufId];
 		if (date.value && here) r = await request({ t: "history-from", netId: here.netId, bufId: here.id, time: new Date(date.value + "T00:00").getTime() });
-	} else if (q.value.trim()) r = await request({ t: "search", query: q.value, netId: b?.netId, bufId: b?.id });
+	} else if (q.value.trim()) return search(mine, b);
 	if (asked !== mode.value || mine !== runs) return; // you've moved to another tab, or typed more, meanwhile
 	results.value = asked === "mentions" && rule.value ? (r?.results || []).filter((x) => mentionMatches(rule.value, x, arg.exceptions)) : r?.results || [];
 	more.value = asked === "links" && !!r?.more;
+	partial.value = false;
+	busy.value = false;
+}
+// What was said and who said it are asked for separately, so the quicker answer shows without waiting for the other
+async function search(mine, b) {
+	const found = [];
+	let incomplete = false;
+	const ask = async (part) => {
+		const r = await request({ t: "search", part, run: mine, query: q.value, netId: b?.netId, bufId: b?.id });
+		if (mode.value !== "search" || mine !== runs) return;
+		if (!r || r.complete === false) incomplete = true;
+		found.push(...(r?.results || []));
+		const seen = new Set();
+		results.value = found
+			.filter((x) => !seen.has(x.netId + x.msg.id) && seen.add(x.netId + x.msg.id))
+			.sort((x, y) => y.msg.time - x.msg.time)
+			.slice(0, 200);
+	};
+	partial.value = false;
+	await Promise.all([ask("text"), ask("names")]);
+	if (mode.value !== "search" || mine !== runs) return;
+	partial.value = incomplete;
 	busy.value = false;
 }
 function onInput() {
@@ -65,6 +88,7 @@ function onInput() {
 function show(m) {
 	mode.value = m;
 	results.value = [];
+	partial.value = false;
 	if (m !== "search" || q.value) run();
 }
 onMounted(() => mode.value !== "search" && run());
@@ -159,6 +183,7 @@ function highlight(text) {
 			<div class="modal-body" style="padding: 0.4em 0" @scroll.passive="onScroll">
 				<div v-if="busy" class="muted" style="padding: 1em 1.2em">{{ $t("Searching…") }}</div>
 				<div v-else-if="!results.length && (mode === 'date' ? date : mode !== 'search' || q)" class="muted" style="padding: 1em 1.2em">{{ $t("No results.") }}</div>
+				<div v-if="partial && !busy" class="muted" style="padding: 0.6em 1.2em">{{ $t("This search took too long, so older messages may be missing. Try a more exact word.") }}</div>
 				<div v-if="mode === 'links' && !busy" ref="gridEl" style="padding: 0 1.2em 1em">
 					<template v-for="day in linkDays" :key="day.key">
 						<div class="section-label" style="margin: 0.9em 0 0.5em">{{ day.label }}</div>

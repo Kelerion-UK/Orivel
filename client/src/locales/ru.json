@@ -568,6 +568,7 @@
  "Search messages…  (from:nick supported)": "Поиск сообщений…  (поддерживается from:ник)",
  "Search this conversation": "Поиск в этом разговоре",
  "Searching…": "Поиск…",
+ "This search took too long, so older messages may be missing. Try a more exact word.": "Поиск занял слишком много времени, поэтому более старых сообщений может не быть. Попробуйте более точное слово.",
  "Secondary text": "Второстепенный текст",
  "Secondary text on background": "Второстепенный текст на фоне",
  "Secret or private channel — you can see it because you are an IRC operator": "Секретный или приватный канал — вы видите его, потому что вы IRC-оператор",
