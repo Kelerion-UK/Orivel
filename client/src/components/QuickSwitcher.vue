@@ -2,10 +2,13 @@
 import { computed, ref } from "vue";
 import { state, setActive, closeModal, openQuery, joinChannel, flatBufferOrder, getUser } from "../store.js";
 import { fold } from "../lib/format.js";
+import { useDialogFocus } from "../lib/dialog-focus.js";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
 
 const q = ref("");
+const box = ref(null);
+useDialogFocus(box);
 const sel = ref(0);
 
 function score(name, query) {
@@ -53,7 +56,10 @@ function onKey(e) {
 	} else if (e.key === "ArrowUp") {
 		e.preventDefault();
 		sel.value = (sel.value - 1 + results.value.length) % results.value.length;
-	} else if (e.key === "Enter") go(results.value[sel.value]);
+	} else if (e.key === "Enter") {
+		e.preventDefault(); // the message box has the cursor by the time the key does its work: it got a blank line
+		go(results.value[sel.value]);
+	}
 }
 </script>
 
@@ -61,7 +67,7 @@ function onKey(e) {
 	<div class="backdrop" style="place-items: start center; padding-top: 12vh" @mousedown.self="closeModal">
 		<div class="modal" style="width: min(520px, 100%)">
 			<div style="padding: 0.7em; border-bottom: 1px solid var(--border)">
-				<input v-model="q" class="input" :placeholder="$t('Jump to… (channel, nick or network)')" autofocus style="font-size: 1.05em; border: 0; background: transparent; box-shadow: none" @keydown="onKey" @input="sel = 0" />
+				<input ref="box" v-model="q" class="input" :placeholder="$t('Jump to… (channel, nick or network)')" style="font-size: 1.05em; border: 0; background: transparent; box-shadow: none" @keydown="onKey" @input="sel = 0" />
 			</div>
 			<div style="padding: 0.35em; max-height: 50vh; overflow-y: auto">
 				<div v-for="(r, i) in results" :key="i" class="buf-item" :class="{ active: i === sel }" @click="go(r)" @mousemove="sel = i">

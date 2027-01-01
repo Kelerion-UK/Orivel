@@ -7,6 +7,7 @@ import { stripFormatting, nickColor, extractUrls } from "../lib/format.js";
 import { formatFull } from "../lib/time.js";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
+import { useDialogFocus } from "../lib/dialog-focus.js";
 import { mentionMatches } from "../lib/rule-mentions.js";
 
 const arg = state.ui.modalArg || {};
@@ -15,6 +16,8 @@ const mode = ref(arg.mode || (arg.mentions ? "mentions" : "search"));
 const date = ref("");
 const scopeBuf = ref(arg.bufId || null);
 const q = ref("");
+const box = ref(null);
+const focusBox = useDialogFocus(box);
 // Mentions opened from a highlight rule's count (Settings → Notifications): only what that rule matches
 const rule = ref(arg.rule || null);
 const results = ref([]);
@@ -117,6 +120,7 @@ function show(m) {
 	results.value = [];
 	more.value = false;
 	partial.value = "";
+	if (m === "search") focusBox();
 	if (m !== "search" || q.value) run();
 }
 onMounted(() => mode.value !== "search" && run());
@@ -202,7 +206,7 @@ function highlight(text) {
 					<button :class="{ on: mode === 'links' }" @click="show('links')">{{ $t("Links") }}</button>
 					<button v-if="arg.bufId" :class="{ on: mode === 'date' }" @click="show('date')">{{ $t("Date") }}</button>
 				</div>
-				<input v-if="mode === 'search'" v-model="q" class="input grow" :placeholder="$t('Search messages…  (from:nick supported)')" autofocus @input="onInput" @keydown.enter="run" />
+				<input v-if="mode === 'search'" ref="box" v-model="q" class="input grow" :placeholder="$t('Search messages…  (from:nick supported)')" @input="onInput" @keydown.enter="run" />
 				<input v-else-if="mode === 'date'" v-model="date" type="date" class="input grow" :aria-label="$t('Date')" @change="run" />
 				<div v-else-if="mode === 'mentions' && rule" class="grow muted row" style="gap: 0.4em">
 					{{ $t("Mentions matching") }} <span class="chip">{{ rule.pattern }}<button :title="$t('Show all mentions')" @click="rule = null; run()">×</button></span>
