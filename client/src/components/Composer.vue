@@ -779,7 +779,7 @@ onMounted(() => {
 				<span class="faint">{{ $t("Preview") }}</span>
 				<span class="snippet"><RichText :text="text" :net-id="buffer.netId" /></span>
 			</div>
-			<div class="composer-row" :class="{ 'with-at': atButton, empty: !text.trim() }">
+			<div class="composer-row" :class="{ 'with-at': atButton, 'no-text': !text.trim() }">
 				<button v-if="state.server.uploads" class="icon-btn" :title="$t('Upload a file')" @click="fileInput.click()"><Icon name="paperclip" /></button>
 				<button v-if="voiceOK && !recording" class="icon-btn mic-btn" :title="state.prefs.voiceMode === 'text' && state.server.speechToText ? $t('Record a voice note: it becomes text') : $t('Record a voice note')" @click="toggleRecording"><Icon name="mic" /></button>
 				<template v-if="recording">

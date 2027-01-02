@@ -447,7 +447,7 @@ img.preview-media.thumb:hover { filter: brightness(1.08); }
 /* Word suggestions (lib/predict.js): a strip of up to 3 above the box, or greyed-out inline text */
 /* A phone's row has no room for the @ button as well: Send shows once there's something to send, in the microphone's place */
 @media (max-width: 480px) {
-	.composer-row.with-at.empty .send-btn, .composer-row.with-at:not(.empty) .mic-btn { display: none; }
+	.composer-row.with-at.no-text .send-btn, .composer-row.with-at:not(.no-text) .mic-btn { display: none; }
 	.composer-row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 .ta-wrap { flex: 1; position: relative; display: flex; min-width: 0; }

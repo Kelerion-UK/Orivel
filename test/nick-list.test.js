@@ -1,6 +1,8 @@
 // The list of nicks in the message box, and the @ button that opens it on phones (they have no Tab key).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { dropButtonAt, matchNicks, openNickAt } from "../client/src/lib/nick-list.js";
 
 const members = ["zed", "me", "bob", "alice", "carol", "ann"];
@@ -44,4 +46,12 @@ test("a nick typed out by hand after the button's @ is sent without it", () => {
 	assert.equal(dropButtonAt("@home now", 0, is), "@home now", "not somebody here");
 	assert.equal(dropButtonAt("@alice", null, is), "@alice", "typed by hand, without the button");
 	assert.equal(dropButtonAt("me@alice", 2, is), "me@alice", "the text has changed since");
+});
+test("the message box's state classes aren't names app.css styles everywhere (.empty took the whole box apart)", () => {
+	const at = (p) => fs.readFileSync(path.join(import.meta.dirname, "../client/src", p), "utf8");
+	const css = at("styles/app.css");
+	const bound = /class="composer-row" :class="\{([^}]*)\}"/.exec(at("components/Composer.vue"))[1];
+	const names = [...bound.matchAll(/(?:^|,)\s*'?([\w-]+)'?\s*:/g)].map((m) => m[1]);
+	assert.deepEqual(names, ["with-at", "no-text"]);
+	for (const n of names) assert.doesNotMatch(css, new RegExp(`(^|[},])\\s*\\.${n}\\s*[{,]`, "m"), n);
 });
