@@ -46,7 +46,7 @@ test("the IRC server's own history can't bring cleared messages back, even after
 	say(net, bob, "a", old, "old");
 	net.clearHistory(bob);
 	assert.equal(say(net, bob, "a", old, "old", { history: true }), null);
-	assert.equal(await net.fetchOlderHistory(bob, Date.now()), 0, "nothing older is asked for straight after clearing");
+	assert.equal(await net.fetchOlderHistory(bob, net.clearedAt(bob.key) + 1), 0, "nothing older is asked for straight after clearing");
 	assert.ok(!s.sent.some((l) => l[0] === "CHATHISTORY"));
 
 	net.buffers.delete(bob.key); // closed

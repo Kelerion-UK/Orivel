@@ -410,6 +410,8 @@
  "NickServ password": "Senha do NickServ",
  "Nickname": "Nick",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "Nicks ou máscaras; * é curinga. Útil para bots e serviços que repetem o seu nick.",
+ "@ button for nicks (phones)": "Botão @ para nicks (celulares)",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "Ao lado da caixa de mensagem nos canais: abre a lista de nicks. Sem ele, digitar @ abre a mesma lista. Só neste dispositivo.",
  "Nicks in this channel": "Nicks neste canal",
  "No matches": "Nenhuma correspondência",
  "No networks yet.": "Nenhuma rede ainda.",

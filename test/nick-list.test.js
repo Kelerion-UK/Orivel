@@ -59,3 +59,12 @@ test("a completed nick is followed by a space and nothing else, at the start of 
 	const src = fs.readFileSync(path.join(import.meta.dirname, "../client/src/components/Composer.vue"), "utf8");
 	assert.match(src, /return \{ label: nick, user: u, nick, insert: nick \+ " " \};/);
 });
+test("the @ button can be switched off, on each device by itself; typing @ opens the same list either way", () => {
+	const at = (p) => fs.readFileSync(path.join(import.meta.dirname, "../client/src", p), "utf8");
+	const box = at("components/Composer.vue");
+	assert.match(box, /const atButton = computed\(\(\) => touch && state\.prefs\.nickButton !== false && /);
+	assert.match(box, /const all = word\.startsWith\("@"\) && touch;/, "the list doesn't depend on the button");
+	assert.match(at("store.js"), /\n\tnickButton: true,/);
+	assert.match(at("store.js"), /nickButton: saved\.nickButton !== false,/, "remembered after a reload");
+	assert.match(at("store.js"), /const DEVICE_PREFS = \[[^\]]*"nickButton"/);
+});

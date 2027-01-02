@@ -19,6 +19,7 @@ export const SETTINGS_INDEX = [
 	{ tab: "chat", label: "Show images & videos automatically", more: "pictures media load" },
 	{ tab: "chat", label: "Save folder for downloads", more: "download files" },
 	{ tab: "chat", label: "Emoji reactions when hovering a message", more: "react" },
+	{ tab: "chat", label: "@ button for nicks (phones)", more: "at sign mention tab complete nick list phone keyboard", touch: true },
 	{ tab: "chat", label: "Voice notes", more: "microphone audio speech recording" },
 	{ tab: "chat", label: "Show typing indicators", more: "is typing" },
 	{ tab: "chat", label: "Typing history", more: "up arrow clear recall" },

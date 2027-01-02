@@ -6,7 +6,7 @@ import { folderSaveSupported, getSaveFolder, chooseSaveFolder, clearSaveFolder }
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import { searchSettings } from "../lib/settingsIndex.js";
 import IgnoreList from "./IgnoreList.vue";
-import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, setCallAllowed, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale, openModal } from "../store.js";
+import { saveThemeToAccount, deleteThemeFromAccount, resetReactionCheck, setCallAllowed, CLIENT_VERSION, state, closeModal, savePrefs, send, allThemes, findTheme, currentThemeId, uploadFile, uploadAvatarFile, toast, logout, activeNetwork, clampScale, openModal, isTouchDevice } from "../store.js";
 import { requestNotificationPermission, playPing, showTestPopup } from "../lib/notify.js";
 import { pushSupport, currentSubscription, enablePush, disablePush, testPush, forgetDevice, setPushSound } from "../lib/push.js";
 import { normalizeTheme } from "../lib/themes.js";
@@ -52,6 +52,7 @@ const query = ref("");
 const results = computed(() =>
 	searchSettings(query.value, tr, (e) => {
 		if (state.guest && (e.account || e.network || (e.tab && !GUEST_TABS.includes(e.tab)))) return false;
+		if (e.touch && !isTouchDevice()) return false;
 		return !(e.calls && !state.server.calls);
 	}),
 );
@@ -840,6 +841,7 @@ async function forgetFolder() {
 							<div class="s-text"><b>{{ $t("Word suggestions") }}</b><span>{{ $t("Like predictive text on a phone: words this chat uses, a dictionary, and what usually comes next. Tab takes the first, or tap one. Set per device (on by default on phones and tablets); worked out in your browser, nothing is sent anywhere") }}</span></div>
 							<div class="seg"><button v-for="m in ['strip', 'inline', 'off']" :key="m" :class="{ on: (p.predictive || 'off') === m }" @click="set('predictive', m)">{{ m === "strip" ? $t("3 above the box") : m === "inline" ? "inline" : "off" }}</button></div>
 						</div>
+						<div v-if="isTouchDevice()" class="setting-row"><div class="s-text"><b>{{ $t("@ button for nicks (phones)") }}</b><span>{{ $t("Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.") }}</span></div><input type="checkbox" class="switch" :checked="p.nickButton !== false" @change="set('nickButton', $event.target.checked)" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Phone keyboard capitals and autocorrect") }}</b><span>{{ $t("Off stops the phone capitalising the first letter of each message and changing words as you type (handy for nicks). Some Android keyboards ignore the autocorrect part") }}</span></div><input type="checkbox" class="switch" :checked="p.phoneCaps !== false" @change="set('phoneCaps', $event.target.checked)" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Suggest fixes for typos") }}</b><span>{{ $t("Before sending a likely mistyped command, services command, nick or channel, ask \"Did you mean …?\" (Tab uses it, Enter sends as typed)") }}</span></div><input type="checkbox" class="switch" :checked="p.autocorrect !== false" @change="set('autocorrect', $event.target.checked)" /></div>
 						<div class="setting-row"><div class="s-text"><b>{{ $t("Replace :shortcodes: with emoji") }}</b></div><input type="checkbox" class="switch" :checked="p.emojiShortcodes" @change="set('emojiShortcodes', $event.target.checked)" /></div>

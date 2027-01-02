@@ -410,6 +410,8 @@
  "NickServ password": "Kata sandi NickServ",
  "Nickname": "Nickname",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "Nick atau mask; * adalah wildcard. Berguna untuk bot dan layanan yang mengulang nick-mu.",
+ "@ button for nicks (phones)": "Tombol @ untuk nick (ponsel)",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "Di samping kotak pesan di channel: membuka daftar nick. Tanpa tombol ini, mengetik @ membuka daftar yang sama. Hanya di perangkat ini.",
  "Nicks in this channel": "Nick di channel ini",
  "No matches": "Tidak ada yang cocok",
  "No networks yet.": "Belum ada jaringan.",

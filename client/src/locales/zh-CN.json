@@ -410,6 +410,8 @@
  "NickServ password": "NickServ 密码",
  "Nickname": "昵称",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "昵称或掩码；* 是通配符。适用于会重复你昵称的机器人和服务。",
+ "@ button for nicks (phones)": "用于昵称的 @ 按钮（手机）",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "位于频道消息框旁：打开昵称列表。关闭后，输入 @ 也会打开同一列表。仅限此设备。",
  "Nicks in this channel": "此频道中的昵称",
  "No matches": "没有匹配项",
  "No networks yet.": "还没有网络。",

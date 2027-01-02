@@ -431,6 +431,8 @@
  "NickServ password": "كلمة مرور NickServ",
  "Nickname": "الاسم المستعار",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "أسماء مستعارة أو أقنعة؛ * حرف بدل. مفيد للبوتات والخدمات التي تكرر اسمك المستعار.",
+ "@ button for nicks (phones)": "زر @ للأسماء المستعارة (الهواتف)",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "بجانب مربع الرسالة في القنوات: يفتح قائمة الأسماء المستعارة. من دونه، كتابة @ تفتح القائمة نفسها. هذا الجهاز فقط.",
  "Nicks in this channel": "الأسماء المستعارة في هذه القناة",
  "No matches": "لا تطابقات",
  "No networks yet.": "لا شبكات بعد.",

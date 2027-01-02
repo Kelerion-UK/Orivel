@@ -425,6 +425,8 @@
  "NickServ password": "Пароль NickServ",
  "Nickname": "Ник",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "Ники или маски; * — подстановочный знак. Удобно для ботов и сервисов, которые повторяют ваш ник.",
+ "@ button for nicks (phones)": "Кнопка @ для ников (телефоны)",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "Рядом с полем сообщения на каналах: открывает список ников. Без неё тот же список открывается при вводе @. Только на этом устройстве.",
  "Nicks in this channel": "Ники на этом канале",
  "No matches": "Совпадений нет",
  "No networks yet.": "Сетей пока нет.",

@@ -408,6 +408,8 @@
  "NickServ password": "NickServ-wachtwoord",
  "Nickname": "Nickname",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "Nicks of maskers; * is een jokerteken. Handig voor bots en services die je nick herhalen.",
+ "@ button for nicks (phones)": "@-knop voor nicks (telefoons)",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "Naast het berichtvak in kanalen: opent de lijst met nicks. Zonder de knop opent het typen van @ dezelfde lijst. Alleen op dit apparaat.",
  "Nicks in this channel": "Nicks in dit kanaal",
  "No matches": "Geen overeenkomsten",
  "No networks yet.": "Nog geen netwerken.",

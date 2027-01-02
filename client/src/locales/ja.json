@@ -410,6 +410,8 @@
  "NickServ password": "NickServ のパスワード",
  "Nickname": "ニックネーム",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "ニックまたはマスク。* はワイルドカード。あなたのニックを繰り返すボットやサービスに便利です。",
+ "@ button for nicks (phones)": "ニックネーム用の @ ボタン（スマートフォン）",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "チャンネルのメッセージ欄の横に表示され、ニックネームの一覧を開きます。オフでも @ を入力すると同じ一覧が開きます。この端末のみ。",
  "Nicks in this channel": "このチャンネルのニックネーム",
  "No matches": "一致なし",
  "No networks yet.": "まだネットワークがありません。",

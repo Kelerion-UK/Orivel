@@ -408,6 +408,8 @@
  "NickServ password": "Cyfrinair NickServ",
  "Nickname": "Llysenw",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "Llysenwau neu fygydau; mae * yn nod chwilio. Defnyddiol ar gyfer botiau a gwasanaethau sy'n ailadrodd eich llysenw.",
+ "@ button for nicks (phones)": "Botwm @ ar gyfer llysenwau (ffonau)",
+ "Beside the message box in channels: opens the list of nicks. Without it, typing @ opens the same list. Just this device.": "Wrth ymyl y blwch neges mewn sianeli: yn agor y rhestr o lysenwau. Hebddo, mae teipio @ yn agor yr un rhestr. Y ddyfais hon yn unig.",
  "Nicks in this channel": "Llysenwau yn y sianel hon",
  "No matches": "Dim cyfatebiaethau",
  "No networks yet.": "Dim rhwydweithiau eto.",

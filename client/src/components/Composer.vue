@@ -218,7 +218,7 @@ function updateAutocomplete(force = false) {
 // The @ button (phones): opens the list of nicks by putting an @ in the box, which the chosen nick replaces.
 // Tapped again with nothing chosen, it takes the @ away.
 const touch = isTouchDevice();
-const atButton = computed(() => touch && props.buffer.type === "channel");
+const atButton = computed(() => touch && state.prefs.nickButton !== false && props.buffer.type === "channel");
 let atAdded = null; // where the button put its @
 function toggleNicks() {
 	const el = ta.value;

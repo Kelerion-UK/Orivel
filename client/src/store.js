@@ -51,6 +51,7 @@ export const DEFAULT_PREFS = {
 	enterSends: true,
 	phoneCaps: true, // the phone keyboard's own capital letters and autocorrect in the message box
 	autocorrect: true, // "Did you mean …?" before sending a likely typo (commands, services, nicks, channels)
+	nickButton: true, // phones: the @ button beside the message box. Per device: see DEVICE_PREFS
 	predictive: "off", // word suggestions: "strip" (3 above the box), "inline" or "off". Per device: see DEVICE_PREFS
 	emojiShortcodes: true,
 	showMemberList: true,
@@ -70,7 +71,7 @@ export const DEFAULT_PREFS = {
 // Per-device preferences: kept in this browser only, never synced to the account. A phone and a
 // desktop want different things: word suggestions help with a touch keyboard, a real keyboard
 // doesn't need them. Defaults depend on the device until it's set there.
-const DEVICE_PREFS = ["predictive", "notifyDesktop", "notifySound", "notifyPopup", "sidebarWidth", "layoutMode", "uiScale"]; // per device: notifications are about this phone/computer
+const DEVICE_PREFS = ["predictive", "nickButton", "notifyDesktop", "notifySound", "notifyPopup", "sidebarWidth", "layoutMode", "uiScale"]; // per device: notifications are about this phone/computer
 /** A touch-only device (phone, tablet): nothing that can hover, a finger to point with. */
 export function isTouchDevice() {
 	return typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -94,6 +95,7 @@ function loadDevicePrefs() {
 	} catch {}
 	return {
 		predictive: ["strip", "inline", "off"].includes(saved.predictive) ? saved.predictive : isTouchDevice() ? "strip" : "off",
+		nickButton: saved.nickButton !== false,
 		// Unset on this device: on, so the browser's permission decides, as before.
 		notifyDesktop: typeof saved.notifyDesktop === "boolean" ? saved.notifyDesktop : true,
 		// Sound on one device and not another (e.g. the desktop but not the phone). Covers its pushes too.
