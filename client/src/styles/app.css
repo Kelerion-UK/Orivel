@@ -617,8 +617,14 @@ h3.settings-h:first-child { margin-top: 0; }
 @media (hover: none) { .media-wrap .media-dl { opacity: 0.85; } }
 
 /* Settings → Notifications → Highlights */
+/* Each part in a box with a title bar. Mixed from the text colour, so they stand out in every theme */
+.hl > h3.settings-h:first-child { margin: 2.2em 0 0.8em; }
+.hl-box { border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: var(--radius-sm); margin-bottom: 1.3em; padding: 0 0.9em 0.9em; display: flow-root; }
+.hl-box > h4 { margin: 0 -0.9em 0.8em; padding: 0.55em 0.9em; font-size: 0.95em; font-weight: 650; color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }
+.hl-box > .setting-row { padding-top: 0; }
+.hl-box > .hint { display: block; margin-top: 0.6em; }
 .hl-rules { display: flex; flex-direction: column; gap: 0.5em; margin-top: 0.6em; }
-.hl-rule { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.5em 0.6em; display: flex; flex-direction: column; gap: 0.4em; background: var(--bg-elevated); }
+.hl-rule { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.5em 0.6em; display: flex; flex-direction: column; gap: 0.4em; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .hl-rule.off { opacity: 0.55; }
 .hl-line { display: flex; align-items: center; gap: 0.45em; flex-wrap: wrap; }
 .hl-pattern { flex: 1 1 10em; min-width: 8em; font-family: var(--font-mono); }
@@ -635,13 +641,11 @@ h3.settings-h:first-child { margin-top: 0; }
 .hl-where .input.sm { width: auto; flex: 1 1 auto; min-width: 0; padding-top: 0.25em; padding-bottom: 0.25em; }
 .hl-try .input.sm, .hl-try .select.sm { width: auto; }
 .hl-error { color: var(--danger); font-size: 0.85em; }
-.hl-add { gap: 0.4em; }
+.hl-add { gap: 0.4em; margin-top: 0.4em; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.35em; align-items: center; }
 .chip { display: inline-flex; align-items: center; gap: 0.3em; padding: 0.15em 0.3em 0.15em 0.6em; border-radius: 999px; background: var(--bg-hover); border: 1px solid var(--border); font-size: 0.88em; }
 .chip button { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 1.1em; line-height: 1; padding: 0 0.2em; }
 .chip button:hover { color: var(--danger); }
-.hl-try { margin-top: 1.2em; padding-top: 0.9em; border-top: 1px solid var(--border); }
-.hl-try > label { display: block; font-weight: 600; margin-bottom: 0.4em; }
 .hl-result { margin-top: 0.5em; padding: 0.5em 0.7em; border-radius: var(--radius-sm); background: var(--bg-hover); display: flex; gap: 0.6em; align-items: baseline; flex-wrap: wrap; }
 .hl-result.hit { background: var(--mention-bg); border-left: 3px solid var(--mention-border); }
 .hl-result mark { background: var(--accent); color: var(--accent-text); border-radius: 3px; padding: 0 0.15em; }

@@ -672,6 +672,7 @@
  "To remove a message, use Delete instead": "メッセージを取り消すには「削除」を使ってください",
  "Too big for this server's media limit — use Open instead": "このサーバーのメディア上限を超えています — 代わりに「開く」を使ってください",
  "Try again": "再試行",
+ "Words to highlight": "ハイライトする単語",
  "Try it": "試す",
  "Type a message to see if it would highlight": "メッセージを入力して、ハイライトされるか確認",
  "Typing history": "入力履歴",

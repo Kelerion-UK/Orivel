@@ -672,6 +672,7 @@
  "To remove a message, use Delete instead": "要移除消息，请改用“删除”",
  "Too big for this server's media limit — use Open instead": "超过此服务器的媒体大小上限 — 请改用“打开”",
  "Try again": "重试",
+ "Words to highlight": "要高亮的词语",
  "Try it": "试试看",
  "Type a message to see if it would highlight": "输入一条消息看看是否会被高亮",
  "Typing history": "输入历史",

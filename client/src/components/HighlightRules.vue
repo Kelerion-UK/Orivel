@@ -79,57 +79,61 @@ const MATCH_HINTS = {
 <template>
 	<div class="hl">
 		<h3 class="settings-h">{{ $t("Highlights") }}</h3>
-		<div class="setting-row">
-			<div class="s-text">
-				<b>{{ $t("Highlight my nick") }}</b>
-				<span>{{ myNicks.length ? myNicks.join(", ") : $t("Your nick on each network") }}</span>
+		<section class="hl-box">
+			<h4>{{ $t("Words to highlight") }}</h4>
+			<div class="setting-row">
+				<div class="s-text">
+					<b>{{ $t("Highlight my nick") }}</b>
+					<span>{{ myNicks.length ? myNicks.join(", ") : $t("Your nick on each network") }}</span>
+				</div>
+				<input v-model="cfg.highlightNick" type="checkbox" class="switch" />
 			</div>
-			<input v-model="cfg.highlightNick" type="checkbox" class="switch" />
-		</div>
 
-		<div class="hl-rules">
-			<div v-for="(r, i) in cfg.highlightRules" :key="r.id" class="hl-rule" :class="{ off: !r.enabled }">
-				<div class="hl-line">
-					<input v-model="r.enabled" type="checkbox" class="switch sm" :title="r.enabled ? $t('On') : $t('Off')" />
-					<input v-model="r.pattern" class="input hl-pattern" autocapitalize="none" autocorrect="off" spellcheck="false" :class="{ bad: errorFor(r) }" />
-					<div class="seg sm" :title="$t(MATCH_HINTS[r.match])">
-						<button v-for="(label, k) in MATCH_LABELS" :key="k" :class="{ on: r.match === k }" @click="r.match = k">{{ $t(label) }}</button>
+			<div class="hl-rules">
+				<div v-for="(r, i) in cfg.highlightRules" :key="r.id" class="hl-rule" :class="{ off: !r.enabled }">
+					<div class="hl-line">
+						<input v-model="r.enabled" type="checkbox" class="switch sm" :title="r.enabled ? $t('On') : $t('Off')" />
+						<input v-model="r.pattern" class="input hl-pattern" autocapitalize="none" autocorrect="off" spellcheck="false" :class="{ bad: errorFor(r) }" />
+						<div class="seg sm" :title="$t(MATCH_HINTS[r.match])">
+							<button v-for="(label, k) in MATCH_LABELS" :key="k" :class="{ on: r.match === k }" @click="r.match = k">{{ $t(label) }}</button>
+						</div>
+						<button class="btn sm hl-case" :class="{ primary: r.caseSensitive }" :title="r.caseSensitive ? $t('Case-sensitive') : $t('Any case')" @click="r.caseSensitive = !r.caseSensitive">{{ $t("Aa") }}</button>
+						<label class="hl-colour" :class="{ set: r.color }" :style="{ '--c': r.color || 'var(--mention-border)' }" :title="$t('Highlight colour')">
+							<input type="color" :value="r.color || themeColour()" :aria-label="$t('Highlight colour')" @input="r.color = $event.target.value" />
+						</label>
+						<button v-if="r.color" class="btn sm ghost icon" :title="$t('Use the theme\'s colour')" :aria-label="$t('Use the theme\'s colour')" @click="delete r.color"><Icon name="x" :size="13" /></button>
+						<button v-if="counts[r.id] != null" class="btn sm hl-count" :class="{ ghost: !counts[r.id] }" :disabled="!counts[r.id]" :title="$t('Your recent mentions this matches — click to see them')" @click="showMentions(r)">{{ counts[r.id] }}</button>
+						<button class="btn sm ghost icon" :title="$t('Remove')" @click="removeRule(i)"><Icon name="trash" :size="15" /></button>
 					</div>
-					<button class="btn sm hl-case" :class="{ primary: r.caseSensitive }" :title="r.caseSensitive ? $t('Case-sensitive') : $t('Any case')" @click="r.caseSensitive = !r.caseSensitive">{{ $t("Aa") }}</button>
-					<label class="hl-colour" :class="{ set: r.color }" :style="{ '--c': r.color || 'var(--mention-border)' }" :title="$t('Highlight colour')">
-						<input type="color" :value="r.color || themeColour()" :aria-label="$t('Highlight colour')" @input="r.color = $event.target.value" />
-					</label>
-					<button v-if="r.color" class="btn sm ghost icon" :title="$t('Use the theme\'s colour')" :aria-label="$t('Use the theme\'s colour')" @click="delete r.color"><Icon name="x" :size="13" /></button>
-					<button v-if="counts[r.id] != null" class="btn sm hl-count" :class="{ ghost: !counts[r.id] }" :disabled="!counts[r.id]" :title="$t('Your recent mentions this matches — click to see them')" @click="showMentions(r)">{{ counts[r.id] }}</button>
-					<button class="btn sm ghost icon" :title="$t('Remove')" @click="removeRule(i)"><Icon name="trash" :size="15" /></button>
+					<div class="hl-line hl-where">
+						<span class="faint">{{ $t("in") }}</span>
+						<select v-model="r.network" class="select sm">
+							<option :value="null">{{ $t("all networks") }}</option>
+							<option v-for="n in nets" :key="n.id" :value="n.id">{{ n.name }}</option>
+						</select>
+						<input v-model="r.channels" class="input sm grow" :placeholder="$t('every channel and DM — or e.g. #ops, #help-*')" autocapitalize="none" autocorrect="off" spellcheck="false" />
+					</div>
+					<div v-if="errorFor(r)" class="hl-error">{{ errorFor(r) }}</div>
 				</div>
-				<div class="hl-line hl-where">
-					<span class="faint">{{ $t("in") }}</span>
-					<select v-model="r.network" class="select sm">
-						<option :value="null">{{ $t("all networks") }}</option>
-						<option v-for="n in nets" :key="n.id" :value="n.id">{{ n.name }}</option>
-					</select>
-					<input v-model="r.channels" class="input sm grow" :placeholder="$t('every channel and DM — or e.g. #ops, #help-*')" autocapitalize="none" autocorrect="off" spellcheck="false" />
-				</div>
-				<div v-if="errorFor(r)" class="hl-error">{{ errorFor(r) }}</div>
+				<form class="row hl-add" @submit.prevent="addRule">
+					<input v-model="newWord" class="input grow" :placeholder="$t('Add a word or phrase to highlight…')" autocapitalize="none" autocorrect="off" spellcheck="false" />
+					<button class="btn sm primary" :disabled="!newWord.trim()">{{ $t("Add") }}</button>
+				</form>
 			</div>
-			<form class="row hl-add" @submit.prevent="addRule">
-				<input v-model="newWord" class="input grow" :placeholder="$t('Add a word or phrase to highlight…')" autocapitalize="none" autocorrect="off" spellcheck="false" />
-				<button class="btn sm primary" :disabled="!newWord.trim()">{{ $t("Add") }}</button>
-			</form>
-		</div>
+		</section>
 
-		<div class="field" style="margin-top: 1.1em">
-			<label>{{ $t("Never highlight messages from") }}</label>
+		<section class="hl-box">
+			<h4>{{ $t("Never highlight messages from") }}</h4>
 			<div class="chips">
 				<span v-for="(x, i) in cfg.highlightExceptions" :key="x" class="chip">{{ x }}<button title="Remove" @click="cfg.highlightExceptions.splice(i, 1)">×</button></span>
 				<form @submit.prevent="addException"><input v-model="newException" class="input sm" :placeholder="$t('e.g. *Serv, *bot, Nick')" autocapitalize="none" autocorrect="off" spellcheck="false" /></form>
 			</div>
 			<span class="hint">{{ $t("Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.") }}</span>
-		</div>
+			<span class="hint">{{ $t("To silence a whole conversation instead, mute it from its ⋯ button.") }}</span>
+		</section>
 
-		<div class="hl-try">
-			<label>{{ $t("Try it") }}</label>
+		<section class="hl-box hl-try">
+			<h4>{{ $t("Try it") }}</h4>
 			<div class="row" style="gap: 0.4em; flex-wrap: wrap">
 				<input v-model="sample" class="input grow" :placeholder="$t('Type a message to see if it would highlight')" />
 				<input v-model="sampleFrom" class="input sm" style="width: 8em" :title="$t('From')" :placeholder="$t('from')" />
@@ -142,6 +146,6 @@ const MATCH_HINTS = {
 				<b>{{ tryResult.hit ? $t("Highlights") : $t("Doesn't highlight") }}</b>
 				<span class="hl-sample"><template v-for="(p, i) in tryResult.parts" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
 			</div>
-		</div>
+		</section>
 	</div>
 </template>

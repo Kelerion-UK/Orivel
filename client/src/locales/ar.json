@@ -700,6 +700,7 @@
  "To remove a message, use Delete instead": "لإزالة رسالة، استخدم «حذف» بدلًا من ذلك",
  "Too big for this server's media limit — use Open instead": "أكبر من حد الوسائط لهذا الخادم — استخدم «فتح» بدلًا من ذلك",
  "Try again": "إعادة المحاولة",
+ "Words to highlight": "كلمات للتمييز",
  "Try it": "جرّبه",
  "Type a message to see if it would highlight": "اكتب رسالة لترى هل ستُميَّز",
  "Typing history": "سجل الكتابة",

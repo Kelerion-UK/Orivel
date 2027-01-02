@@ -778,7 +778,6 @@ async function forgetFolder() {
 							</div>
 						</div>
 						<HighlightRules :cfg="srv" />
-						<p class="hint" style="margin: 0.8em 0">{{ $t("To silence a whole conversation instead, mute it from its ⋯ button.") }}</p>
 						<p class="save-state" :class="saveState">{{ saveState === "pending" ? $t("Saving…") : saveState === "saved" ? $t("Saved ✓ — kept on the server for all your devices") : $t("Changes are saved automatically") }}</p>
 					</template>
 
