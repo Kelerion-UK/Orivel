@@ -293,6 +293,7 @@ export async function importTheLounge(o) {
 	const user = JSON.parse(fs.readFileSync(userFile, "utf8"));
 	user.networks = user.networks || [];
 	const store = o.dryRun ? null : new MessageStore(path.join(o.orivelHome, "messages.sqlite"));
+	store?.db.exec("PRAGMA busy_timeout = 600000"); // the server may be building a search index
 	const totals = { networks: 0, created: 0, buffers: 0, read: 0, imported: 0, duplicates: 0, alreadyPresent: 0, skipped: 0, orivelNetworkIds: [] };
 	const recentCutoff = Date.now() - (o.recentDays ?? 90) * 86400_000;
 

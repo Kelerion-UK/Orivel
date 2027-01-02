@@ -2,8 +2,8 @@
 //
 // A history can be very large (millions of rows), and every query here runs on the server's one thread, so
 // nothing may read or rewrite the whole table in one go: that froze a live server for ten minutes. Lists
-// that look across all of a user's history are read in slices (scanNewest), indexes are built only at start,
-// schema upgrades only add things, and encryption converts old rows a slice at a time.
+// that look across all of a user's history are read in slices (scanNewest), indexes on a big history are built by
+// another process (indexNext), schema upgrades only add things, and encryption converts old rows a slice at a time.
 //
 // History may be encrypted (history-crypto.js, config "history.encrypt"): then `data` holds an encrypted
 // copy of the message, `text` is left empty (so the search index holds nothing), and what queries need
@@ -13,6 +13,8 @@ import { ftsQuery, includesWord, onlyApart } from "./search-words.js";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { ENC, rowAad } from "./history-crypto.js";
 
@@ -26,6 +28,18 @@ const MENTION = `type != 'hidden' AND ((flags & 1) != 0 OR data LIKE '%"highligh
 const LINKED = `${CHAT} AND ((flags & 4) != 0 OR text LIKE '%http://%' OR text LIKE '%https://%' OR text LIKE '%www.%')`;
 const SELF = `((flags & 2) != 0 OR data LIKE '%"self":true%')`;
 const SCHEMA_VERSION = 1;
+/** Indexes that read the whole history to build: see buildIndexes and indexNext. */
+const INDEXES = {
+	messages_mentions: `DROP INDEX IF EXISTS messages_hl; CREATE INDEX IF NOT EXISTS messages_mentions ON messages(uid, time) WHERE ${MENTION};`,
+	messages_linked: `DROP INDEX IF EXISTS messages_links; CREATE INDEX IF NOT EXISTS messages_linked ON messages(uid, time) WHERE ${LINKED};`,
+	messages_nick: `CREATE INDEX IF NOT EXISTS messages_nick ON messages(uid, nick COLLATE NOCASE, time, net, buf) WHERE ${CHAT};`,
+	messages_window: "CREATE INDEX IF NOT EXISTS messages_window ON messages(uid, net, buf);",
+};
+/** More rows than this: too many to build an index while everything waits. */
+const BIG = 200_000;
+/** Messages put aside during one build; past this it's stopped, as putting them back takes time too. */
+const HELD_MAX = 20_000;
+const BUILD_MAX_MS = 30 * 60_000;
 const pause = () => new Promise((r) => setImmediate(r));
 
 /** Changes kept per account for messages that are locked right now (see queueOp). */
@@ -34,6 +48,11 @@ const PENDING_OPS_MAX = 1000;
 /** Lines sharing one moment that paging steps over one by one; past this, on to the moment before. */
 export const SKIP_MAX = 5000;
 const newestFirst = (rows) => rows.sort((a, b) => b.msg.time - a.msg.time);
+/** Two lists of results as one, newest first, each message once. */
+function joinResults(a, b) {
+	const seen = new Set();
+	return newestFirst([...a, ...b].filter((r) => !seen.has(r.net + "\0" + r.msg.id) && seen.add(r.net + "\0" + r.msg.id)));
+}
 
 /** One page of rows that run from `before.time` back (newest first), and where the next one starts. */
 function timePage(rows, limit, before) {
@@ -48,6 +67,8 @@ export class MessageStore {
 	constructor(file) {
 		if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
 		this.db = new DatabaseSync(file);
+		this.building = null; // the index being built by another process: { name, child, … }
+		this.held = null; // messages that arrive meanwhile: a small MessageStore of their own
 		this.crypto = null; // HistoryCrypto, when history encryption is configured
 		this.db.exec(`
 			PRAGMA journal_mode = WAL;
@@ -147,14 +168,22 @@ export class MessageStore {
 	/** Called by server/hot.js after the code was replaced: the live store may be on the old schema. */
 	hotUpgrade() {
 		this.crypto ??= null;
+		this.building ??= null;
+		this.held ??= null;
+		try {
+			this.writing(); // a build started by the old code: stop it, it's started again below
+		} catch (e) {
+			console.error(`[storage] putting waiting messages back: ${e.message}`);
+		}
 		this.migrate();
 		this.prepare();
+		this.startIndexes({ hot: true });
 	}
 
 	/** History encryption (a HistoryCrypto; mode "off" is kept too, to read rows still encrypted), or null. */
 	setCrypto(hc) {
 		this.crypto = hc || null;
-		if (hc) hc.keyStore = { put: (uid, kid, sealed) => this.stmt.keyPut.run(uid, kid, sealed, Date.now()), get: (uid, kid) => this.stmt.keyGet.get(uid, kid)?.sealed };
+		if (hc) hc.keyStore = { put: (uid, kid, sealed) => (this.writing(), this.stmt.keyPut.run(uid, kid, sealed, Date.now())), get: (uid, kid) => this.stmt.keyGet.get(uid, kid)?.sealed };
 		// Overwrite freed pages with zeros, so text replaced by its encrypted form doesn't linger in the file
 		this.db.exec(`PRAGMA secure_delete = ${hc && hc.mode !== "off" ? "ON" : "OFF"}`);
 	}
@@ -163,22 +192,199 @@ export class MessageStore {
 	 * Indexes for the lists that look across all of a user's history (Mentions, Links and files) and for search:
 	 * messages_nick finds what someone said; messages_window (row ids in order, per window) tells whether a
 	 * word's match is in the window being searched without reading the message itself, which is what makes
-	 * searching one window of millions of lines quick. Building
-	 * them reads the whole table, which on a big history takes minutes and blocks everything, so it's only
-	 * done when the server starts (before IRC connects), never during a hot update. Until they exist, those
-	 * lists are read in slices (scanNewest).
+	 * searching one window of millions of lines quick. Until they exist, those lists are read in slices (scanNewest).
+	 *
+	 * This builds them on the spot, with everything waiting: for a small history. A big one takes minutes:
+	 * startIndexes has another process do it.
 	 */
 	buildIndexes() {
-		const t = Date.now();
-		if (["messages_mentions", "messages_linked", "messages_nick", "messages_window"].every((n) => this.hasIndex(n))) return;
-		const big = this.maxId() > 200_000;
-		if (big) console.log("[storage] building search indexes (once; a large history takes a few minutes)…");
-		this.db.exec(`DROP INDEX IF EXISTS messages_hl; DROP INDEX IF EXISTS messages_links;
-			CREATE INDEX IF NOT EXISTS messages_mentions ON messages(uid, time) WHERE ${MENTION};
-			CREATE INDEX IF NOT EXISTS messages_linked ON messages(uid, time) WHERE ${LINKED};
-			CREATE INDEX IF NOT EXISTS messages_nick ON messages(uid, nick COLLATE NOCASE, time, net, buf) WHERE ${CHAT};
-			CREATE INDEX IF NOT EXISTS messages_window ON messages(uid, net, buf);`);
-		if (big) console.log(`[storage] indexes built in ${Math.round((Date.now() - t) / 1000)} s`);
+		for (const name of this.missingIndexes()) this.db.exec(INDEXES[name]);
+	}
+
+	missingIndexes() {
+		return Object.keys(INDEXES).filter((n) => !this.hasIndex(n));
+	}
+
+	/** Get the indexes built: now when that's quick, otherwise in the background. Only for the running server. */
+	startIndexes({ hot = false } = {}) {
+		const file = this.heldFile();
+		try {
+			this.recoverHeld();
+		} catch (e) {
+			console.error(`[storage] messages waiting in ${file} can't be added to the history yet: ${e.message}`);
+			return this.indexSoon(30_000);
+		}
+		if (!this.missingIndexes().length) return;
+		if (!file || this.maxId() <= (this.bigRows ?? BIG)) return this.buildIndexes();
+		this.indexTries = 0;
+		// Not in the middle of connecting to IRC, or of a hot update that may yet be rolled back
+		this.indexSoon(hot ? 30_000 : 60_000);
+	}
+
+	/** Put back messages left aside by a server that was killed during a build. Never while another one is running. */
+	recoverHeld() {
+		const file = this.heldFile();
+		if (!file || this.held || !fs.existsSync(file)) return;
+		this.openHeld();
+		this.mergeHeld();
+	}
+
+	indexSoon(ms) {
+		clearTimeout(this.indexTimer);
+		// ?. as a hot update may have been rolled back to code without this
+		(this.indexTimer = setTimeout(() => this.indexNext?.(), ms)).unref?.();
+	}
+
+	/** Wait longer each time, up to an hour: something keeps getting in the way. */
+	indexRetry() {
+		this.indexTries = (this.indexTries || 0) + 1;
+		this.indexSoon(Math.min(3600_000, 30_000 * 2 ** (this.indexTries - 1)));
+	}
+
+	/**
+	 * Have another process build the next missing index. SQLite lets everyone read meanwhile but nobody else
+	 * write, and a write here would hold up the whole server. So until it's done new messages go to a small
+	 * database of their own beside the history (`held`; on disk, so a crash doesn't lose them) and everything that reads
+	 * looks there too. Writes of any other kind are rare and can't be put aside as simply: those stop the build
+	 * (writing), and it's tried again later.
+	 */
+	indexNext() {
+		if (this.building || !this.db.isOpen) return;
+		if (this.held) {
+			try {
+				this.mergeHeld();
+			} catch (e) {
+				console.error(`[storage] putting waiting messages back: ${e.message}`);
+				return this.indexRetry();
+			}
+		}
+		const name = this.missingIndexes()[0];
+		if (!name) return;
+		if (this.pruning) return this.indexSoon(60_000);
+		const file = this.db.location();
+		const b = { name, child: null, at: Date.now(), count: 0 };
+		try {
+			// The index, its copy in the write-ahead log and the sorting all take room
+			const { bavail, bsize } = fs.statfsSync(path.dirname(file));
+			const need = fs.statSync(file).size / 2;
+			if (bavail * bsize < need) {
+				console.warn(`[storage] not building the search index ${name}: it needs about ${Math.ceil(need / 1048576)} MB of free disk space`);
+				return this.indexSoon(6 * 3600_000);
+			}
+			// The log grows by the size of the index: back to a normal size afterwards
+			this.db.exec("PRAGMA journal_size_limit = 67108864");
+			this.openHeld();
+			b.child = spawn(process.execPath, [...this.builderArgs(), file, INDEXES[name]], { stdio: ["ignore", "ignore", "pipe"] });
+		} catch (e) {
+			console.error(`[storage] can't build the search index ${name}: ${e.message}`);
+			return this.indexRetry(); // which puts back what's been held
+		}
+		this.building = b;
+		console.log(`[storage] building the search index ${name} in the background…`);
+		let err = "";
+		b.child.stderr.on("data", (d) => (err = (err + d).slice(-500)));
+		b.onExit = () => b.child.kill("SIGKILL");
+		process.once("exit", b.onExit);
+		(b.timer = setTimeout(() => this.stopBuild?.("it took too long"), BUILD_MAX_MS)).unref?.();
+		b.child.on("error", (e) => (err = e.message));
+		b.child.on("close", (code) => {
+			clearTimeout(b.timer);
+			process.off("exit", b.onExit);
+			if (this.building !== b) return; // stopped
+			this.building = null;
+			try {
+				this.mergeHeld();
+			} catch (e) {
+				console.error(`[storage] putting waiting messages back: ${e.message}`);
+				return this.indexRetry();
+			}
+			if (code !== 0 || !this.hasIndex(name)) {
+				console.error(`[storage] building the search index ${name} failed: ${err.trim() || "exit code " + code}`);
+				return this.indexRetry();
+			}
+			console.log(`[storage] search index ${name} built in ${Math.round((Date.now() - b.at) / 1000)} s (${b.count} new message${b.count === 1 ? "" : "s"} waited)`);
+			this.indexTries = 0;
+			this.indexSoon(1000);
+		});
+	}
+
+	builderArgs() {
+		return ["--disable-warning=ExperimentalWarning", fileURLToPath(new URL("./index-builder.js", import.meta.url))];
+	}
+
+	/**
+	 * Before any write to the history itself: nobody else may be writing, and what was put aside goes in first.
+	 * Throws when the database can't be written to.
+	 */
+	writing() {
+		if (this.building) this.stopBuild("the history had to be changed");
+		else if (this.held) this.mergeHeld();
+	}
+
+	/** Stop the build now, put back what was held, and try again later. */
+	stopBuild(why) {
+		const b = this.building;
+		if (!b) return;
+		this.building = null;
+		clearTimeout(b.timer);
+		b.child.kill("SIGKILL"); // SQLite waits (busy_timeout) the moment it takes to be gone
+		console.log(`[storage] stopped building the search index ${b.name}: ${why}; trying again later`);
+		this.indexRetry();
+		this.mergeHeld();
+	}
+
+	/** The server is stopping. */
+	stopIndexes() {
+		try {
+			this.writing();
+		} catch (e) {
+			console.error(`[storage] putting waiting messages back: ${e.message} (they're added at the next start)`);
+		}
+		clearTimeout(this.indexTimer);
+	}
+
+	heldFile() {
+		const file = this.db.location();
+		return file ? path.join(path.dirname(file), path.basename(file, ".sqlite") + "-held.sqlite") : null;
+	}
+
+	openHeld() {
+		if (this.held) return;
+		const h = new MessageStore(this.heldFile());
+		h.crypto = this.crypto;
+		h.small = true;
+		this.held = h;
+	}
+
+	/** Move the messages put aside into the history, all or none, and remove their file. */
+	mergeHeld() {
+		const h = this.held;
+		if (!h) return;
+		this.held = null; // so the writes here go to the history
+		const marked = this.markedEncrypted;
+		let open = false;
+		try {
+			const rows = h.db.prepare("SELECT uid, net, buf, mid, time, type, nick, text, data, enc, flags FROM messages ORDER BY id").all();
+			if (rows.length) {
+				this.db.exec("BEGIN IMMEDIATE");
+				open = true;
+				for (const r of rows) {
+					const done = this.stmt.insert.run(r.uid, r.net, r.buf, r.mid, r.time, r.type, r.nick, r.text, r.data, r.enc, r.flags);
+					if (r.enc !== ENC.PLAIN) this.markEncrypted();
+					if (done.changes && r.data.startsWith("e1:")) this.noteTodo(r.uid, Number(done.lastInsertRowid) - 1);
+				}
+				this.db.exec("COMMIT");
+				open = false;
+			}
+		} catch (e) {
+			if (open) this.db.exec("ROLLBACK");
+			this.markedEncrypted = marked;
+			this.held = h;
+			throw e;
+		}
+		const file = h.db.location();
+		h.db.close();
+		for (const end of ["", "-wal", "-shm"]) fs.rmSync(file + end, { force: true });
 	}
 
 	hasIndex(name) {
@@ -238,28 +444,34 @@ export class MessageStore {
 	// Remembered rather than searched for: "is anything encrypted?" must not read the table
 	markEncrypted() {
 		if (this.markedEncrypted) return;
+		this.writing();
 		this.stmt.metaSet.run("encrypted", "1");
 		this.markedEncrypted = true;
 	}
 	clearEncryptedMark() {
+		this.writing();
 		this.stmt.metaDel.run("encrypted");
 		this.markedEncrypted = false;
 	}
 	/** Might there be encrypted rows? (then search reads through them instead of using the index) */
 	hasEncrypted() {
-		return this.markedEncrypted;
+		return this.markedEncrypted || !!this.held?.markedEncrypted;
 	}
 
 	/** An account's rows from this id on need (re)encrypting with its own key when it's next unlocked. */
 	noteTodo(uid, id) {
 		const cur = this.todo(uid);
-		if (cur === null || id < cur) this.stmt.metaSet.run("todo:" + uid, String(id));
+		if (cur !== null && id >= cur) return;
+		this.writing();
+		this.stmt.metaSet.run("todo:" + uid, String(id));
 	}
 	todo(uid) {
 		const v = this.stmt.metaGet.get("todo:" + uid)?.v;
 		return v === undefined ? null : Number(v);
 	}
 	clearTodo(uid) {
+		if (this.todo(uid) === null) return;
+		this.writing();
 		this.stmt.metaDel.run("todo:" + uid);
 	}
 
@@ -267,13 +479,25 @@ export class MessageStore {
 
 	/** Insert; returns true if it was new (dedupe by msgid). */
 	insert(uid, net, buf, msg) {
+		if (this.held) {
+			if (this.has(uid, net, msg.id)) return false;
+			const isNew = this.held.insert(uid, net, buf, msg);
+			if (isNew && this.building && ++this.building.count >= HELD_MAX) this.stopBuild("too many messages are waiting");
+			return isNew;
+		}
 		const e = this.encode(uid, net, msg);
 		const r = this.stmt.insert.run(uid, net, buf, msg.id, msg.time, msg.type, msg.nick ?? null, e.text, e.data, e.enc, e.flags);
 		if (r.changes && e.data.startsWith("e1:")) this.noteTodo(uid, Number(r.lastInsertRowid) - 1);
 		return r.changes > 0;
 	}
 
+	has(uid, net, mid) {
+		return !!this.db.prepare("SELECT 1 FROM messages WHERE uid=? AND net=? AND mid=?").get(uid, net, mid);
+	}
+
 	get(uid, net, mid) {
+		const held = this.held?.get(uid, net, mid);
+		if (held) return held;
 		const r = this.stmt.get.get(uid, net, mid);
 		if (!r) return null;
 		const msg = this.decode(uid, net, { ...r, mid });
@@ -282,9 +506,11 @@ export class MessageStore {
 
 	/** Apply a mutation function to a stored message. Returns { msg, buf }, { locked, buf } or null. */
 	mutate(uid, net, mid, fn) {
+		if (this.held?.has(uid, net, mid)) return this.held.mutate(uid, net, mid, fn);
 		const found = this.get(uid, net, mid);
 		if (!found || found.locked) return found;
 		const msg = fn(found.msg) || found.msg;
+		this.writing();
 		const e = this.encode(uid, net, msg);
 		this.stmt.update.run(e.data, e.text, e.enc, e.flags, uid, net, mid);
 		return { msg, buf: found.buf };
@@ -293,6 +519,7 @@ export class MessageStore {
 	/** Hide messages from this user's own history. Returns the msgids actually hidden. */
 	hide(uid, net, buf, mids) {
 		const done = [];
+		this.writing();
 		this.db.exec("BEGIN");
 		try {
 			for (const mid of mids) {
@@ -310,30 +537,41 @@ export class MessageStore {
 	// ---------- reading ----------
 
 	before(uid, net, buf, time, limit = 100) {
-		return this.decodeMsgs(uid, net, this.stmt.before.all(uid, net, buf, time, limit)).reverse();
+		const rows = this.decodeMsgs(uid, net, this.stmt.before.all(uid, net, buf, time, limit)).reverse();
+		if (!this.held) return rows;
+		return [...rows, ...this.held.before(uid, net, buf, time, limit)].sort((a, b) => a.time - b.time).slice(-limit);
 	}
 
 	/** Messages from `time` on (that moment included), oldest first. */
 	after(uid, net, buf, time, limit = 100) {
-		return this.decodeMsgs(uid, net, this.stmt.after.all(uid, net, buf, time, limit));
+		const rows = this.decodeMsgs(uid, net, this.stmt.after.all(uid, net, buf, time, limit));
+		if (!this.held) return rows;
+		return [...rows, ...this.held.after(uid, net, buf, time, limit)].sort((a, b) => a.time - b.time).slice(0, limit);
 	}
 
 	/** The newest stored message of any kind (latestTime only counts ones with a server msgid). */
 	newestTime(uid, net, buf) {
-		return this.stmt.newestTime.get(uid, net, buf)?.t ?? null;
+		const t = this.stmt.newestTime.get(uid, net, buf)?.t ?? null;
+		const held = this.held?.newestTime(uid, net, buf) ?? null;
+		return t === null || held === null ? (t ?? held) : Math.max(t, held);
 	}
 
 	latestTime(uid, net, buf) {
-		return this.stmt.latestTime.get(uid, net, buf)?.t ?? null;
+		const t = this.stmt.latestTime.get(uid, net, buf)?.t ?? null;
+		const held = this.held?.latestTime(uid, net, buf) ?? null;
+		return t === null || held === null ? (t ?? held) : Math.max(t, held);
 	}
 
 	oldestTime(uid, net, buf) {
-		return this.stmt.oldestTime.get(uid, net, buf)?.t ?? null;
+		const t = this.stmt.oldestTime.get(uid, net, buf)?.t ?? null;
+		const held = this.held?.oldestTime(uid, net, buf) ?? null;
+		return t === null || held === null ? (t ?? held) : Math.min(t, held);
 	}
 
 	unreadSince(uid, net, buf, time) {
 		const r = this.stmt.countAfter.get(uid, net, buf, time || 0);
-		return { unread: r?.n || 0, highlights: r?.h || 0 };
+		const held = this.held?.unreadSince(uid, net, buf, time);
+		return { unread: (r?.n || 0) + (held?.unread || 0), highlights: (r?.h || 0) + (held?.highlights || 0) };
 	}
 
 	/**
@@ -403,7 +641,7 @@ export class MessageStore {
 	 */
 	async searchIndex({ uid, where, params, limit, fts, window = false, stale = null, deadlineMs = 12_000, before = null }) {
 		const file = this.db.location();
-		if (!file) return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs, before });
+		if (!file || this.small) return this.scanNewest({ uid, where, params, limit, fts, stale, deadlineMs, before });
 		const stop = Date.now() + deadlineMs;
 		// A thread and its match list take memory: a few at once
 		for (;;) {
@@ -443,7 +681,21 @@ export class MessageStore {
 	}
 
 	/** Messages that carry a link, newest first (for "Links and files"). */
-	async withLinks(uid, { net, buf, limit = 300, before = 0 } = {}) {
+	async withLinks(uid, opts = {}) {
+		return this.withHeld((s) => s.linksIn(uid, opts), opts.limit ?? 300);
+	}
+
+	/**
+	 * A list of results from the history, and from the messages held beside it during an index build. Those are
+	 * read first: put back in the history meanwhile, they're found twice rather than not at all.
+	 */
+	async withHeld(list, limit) {
+		if (!this.held) return list(this);
+		const held = await list(this.held).catch(() => []); // put back, and closed, while it was being read
+		return joinResults(held, await list(this)).slice(0, limit);
+	}
+
+	async linksIn(uid, { net, buf, limit = 300, before = 0 }) {
 		const where = ["uid = ?", LINKED];
 		const params = [uid];
 		if (before > 0) where.push("time < ?"), params.push(before); // the next page down
@@ -459,17 +711,20 @@ export class MessageStore {
 	/** One conversation from a point in time onwards, oldest first (for "Jump to date"). */
 	from(uid, net, buf, time, limit = 200) {
 		const rows = this.db.prepare(`SELECT data, enc, mid FROM messages WHERE uid=? AND net=? AND buf=? AND time >= ? AND ${CHAT} ORDER BY time, id LIMIT ?`).all(uid, net, buf, time, limit);
-		return this.decodeMsgs(uid, net, rows).map((msg) => ({ net, buf, msg }));
+		const out = this.decodeMsgs(uid, net, rows).map((msg) => ({ net, buf, msg }));
+		if (!this.held) return out;
+		return [...out, ...this.held.from(uid, net, buf, time, limit)].sort((a, b) => a.msg.time - b.msg.time).slice(0, limit);
 	}
 
 	/** Has this user ever written in the conversation? */
 	wroteIn(uid, net, buf) {
-		return !!this.db.prepare(`SELECT 1 FROM messages WHERE uid=? AND net=? AND buf=? AND ${SELF} LIMIT 1`).get(uid, net, buf);
+		return !!this.db.prepare(`SELECT 1 FROM messages WHERE uid=? AND net=? AND buf=? AND ${SELF} LIMIT 1`).get(uid, net, buf) || !!this.held?.wroteIn(uid, net, buf);
 	}
 
 	/** Buffer keys that have history on a network. */
 	bufferKeys(uid, net) {
-		return this.db.prepare(`SELECT DISTINCT buf FROM messages WHERE uid=? AND net=?`).all(uid, net).map((r) => r.buf);
+		const keys = this.db.prepare(`SELECT DISTINCT buf FROM messages WHERE uid=? AND net=?`).all(uid, net).map((r) => r.buf);
+		return this.held ? [...new Set([...keys, ...this.held.bufferKeys(uid, net)])] : keys;
 	}
 
 	/**
@@ -501,25 +756,33 @@ export class MessageStore {
 	}
 
 	renameBuffer(uid, net, from, to) {
+		this.writing();
 		this.stmt.renameBuf.run(to, uid, net, from);
 	}
 
 	deleteBuffer(uid, net, buf) {
+		this.writing();
 		this.stmt.deleteBuf.run(uid, net, buf);
 	}
 
 	deleteNetwork(uid, net) {
+		this.writing();
 		this.stmt.deleteNet.run(uid, net);
 		this.db.prepare("DELETE FROM pending_ops WHERE uid=? AND net=?").run(uid, net);
 	}
 
 	deleteUser(uid) {
+		this.writing();
 		this.db.prepare("DELETE FROM history_keys WHERE uid=?").run(uid);
 		this.db.prepare("DELETE FROM pending_ops WHERE uid=?").run(uid);
 		return this.stmt.deleteUser.run(uid).changes;
 	}
 
 	async mentions(uid, limit = 100) {
+		return this.withHeld((s) => s.mentionsIn(uid, limit), limit);
+	}
+
+	async mentionsIn(uid, limit) {
 		if (this.hasIndex("messages_mentions")) {
 			return this.decodeRows(uid, this.db.prepare(`SELECT data, enc, mid, buf, net FROM messages WHERE uid = ? AND ${MENTION} ORDER BY time DESC LIMIT ?`).all(uid, limit));
 		}
@@ -590,7 +853,15 @@ export class MessageStore {
 	 * second is still being looked up; without it, both. Asked for one part, a full page comes with `next`: pass it
 	 * back as `before` for the page of older ones.
 	 */
-	async searchParts(uid, { query, net, buf, limit = 100, part = null, stale = null, before = null }) {
+	async searchParts(uid, opts) {
+		// What's held is newer than the rest: it belongs on the first page only
+		if (!this.held || opts.before) return this.searchIn(uid, opts);
+		const held = await this.held.searchIn(uid, opts).catch(() => ({ results: [] }));
+		const r = await this.searchIn(uid, opts);
+		return { ...r, results: joinResults(held.results, r.results) };
+	}
+
+	async searchIn(uid, { query, net, buf, limit = 100, part = null, stale = null, before = null }) {
 		const params = [uid];
 		const none = { results: [], complete: true };
 		let where = "m.uid = ?";
@@ -613,7 +884,7 @@ export class MessageStore {
 		if (!q && !from) return none;
 		if (part === "names" && (!q || this.hasEncrypted() || !this.fts)) return none; // one pass does both there
 		const byTime = !q && (this.hasIndex("messages_nick") || !!(net && buf));
-		// A page asked for by row id, and since a restart there's an index by time: that page can't be found
+		// A page asked for by row id, and since then an index by time was built: that page can't be found
 		if (before && !(byTime ? before.time : q && part === "names" && this.hasIndex("messages_nick") ? before.time : before.id)) return { results: [], complete: false };
 		if (!q && this.hasIndex("messages_nick")) return this.saidBy(uid, { nick: from[1], net, buf, limit, stale, before });
 		// One conversation and no words: its own index gets there directly
@@ -671,9 +942,11 @@ export class MessageStore {
 			const max = this.maxId();
 			for (let lo = first; lo < max; lo += slice) {
 				if (!this.db.isOpen) break;
+				this.writing();
 				removed += Number(del.run(lo, lo + slice, cutoff).changes);
 				await new Promise((r) => setTimeout(r, 5));
 			}
+			this.writing();
 			// Changes waiting for a message that is going too (or already gone) are of no use any more
 			this.db.prepare("DELETE FROM pending_ops WHERE time < ?").run(cutoff);
 		} finally {
@@ -698,7 +971,9 @@ export class MessageStore {
 		let left = 0;
 		if (!hc) return { next: max, done: true, changed, left };
 		const rows = this.db.prepare("SELECT id, uid, net, mid, data, enc FROM messages WHERE id > ? AND id <= ? AND type != 'hidden'").all(after, next);
+		if (rows.every((r) => hc.current(r.uid, r.data, r.enc))) return { next, done: next >= max, changed, left };
 		const upd = this.db.prepare("UPDATE messages SET data=?, text=?, enc=?, flags=? WHERE id=?");
+		this.writing();
 		this.db.exec("BEGIN");
 		try {
 			for (const r of rows) {
@@ -738,6 +1013,7 @@ export class MessageStore {
 	 * server (`orivel history compact`), or a small database.
 	 */
 	compact() {
+		this.writing();
 		if (this.fts) this.db.exec("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')");
 		this.db.exec("VACUUM");
 		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
@@ -753,6 +1029,7 @@ export class MessageStore {
 	 */
 	queueOp(uid, net, op) {
 		if (this.crypto?.mode !== "account" || !this.crypto.accounts.has(uid)) return false;
+		this.writing();
 		const id = "op-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 		const { data } = this.crypto.sealRow(uid, rowAad(uid, net, id), JSON.stringify(op));
 		this.db.prepare("INSERT INTO pending_ops (uid, net, data, time) VALUES (?,?,?,?)").run(uid, net, id + "|" + data, Date.now());
@@ -768,6 +1045,7 @@ export class MessageStore {
 			const bar = r.data.indexOf("|");
 			const s = this.crypto?.openRow(uid, rowAad(uid, r.net, r.data.slice(0, bar)), r.data.slice(bar + 1));
 			if (s == null) continue;
+			this.writing();
 			out.push({ net: r.net, op: JSON.parse(s) });
 			this.db.prepare("DELETE FROM pending_ops WHERE id=?").run(r.id);
 		}

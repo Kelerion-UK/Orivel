@@ -123,7 +123,7 @@ export class OrivelServer {
 		fs.mkdirSync(this.uploadsDir, { recursive: true });
 		this.store = new MessageStore(path.join(this.home, "messages.sqlite"));
 		this.setupHistoryCrypto();
-		this.store.buildIndexes(); // at start only, before IRC connects (a hot update never does this)
+		this.store.startIndexes();
 		this.sessions = new Map(); // username -> UserSession
 		this.peerDelete = peerDelete;
 		this.peerEdit = peerEdit;
@@ -1684,6 +1684,7 @@ export class OrivelServer {
 		await this.tls.close();
 		this.textlog?.stop();
 		for (const s of this.sessions.values()) s.stop();
+		this.store.stopIndexes();
 		this.wss?.clients.forEach((c) => c.terminate());
 		await new Promise((r) => this.http?.close(r));
 	}

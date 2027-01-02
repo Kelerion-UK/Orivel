@@ -302,7 +302,9 @@ try {
 				fs.rmSync(file);
 				fs.rmSync(file.replace(/\.json$/, ".history"), { force: true });
 				if (purge) {
-					new MessageStore(path.join(home, "messages.sqlite")).deleteUser(name);
+					const store = new MessageStore(path.join(home, "messages.sqlite"));
+					store.recoverHeld(); // or theirs would be back at the next start
+					store.deleteUser(name);
 					purgeUserFiles(home, loadConfig(home), name, netIds);
 				}
 			}
@@ -768,6 +770,7 @@ try {
 			console.log(`Compacting ${file} (${(before / 1048576).toFixed(0)} MB; needs that much free disk, and takes a while for a large history)…`);
 			const { MessageStore } = await import("./storage.js");
 			const store = new MessageStore(file);
+			store.recoverHeld();
 			store.compact();
 			store.db.close();
 			console.log(`Done: ${(fs.statSync(file).size / 1048576).toFixed(0)} MB`);
