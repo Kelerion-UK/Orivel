@@ -25,10 +25,10 @@ test("a direct message: the other person, once", () => {
 const pick = (r, nick) => r.text.slice(0, /\S*$/.exec(r.text.slice(0, r.pos)).index) + nick + r.text.slice(r.pos);
 const isNick = (w) => "alice".startsWith(w);
 test("the @ never stays once a nick is chosen", () => {
-	for (const [text, pos, want] of [["", 0, "alice: "], ["hi ", 3, "hi alice: "], ["hi", 2, "hi alice: "], ["al", 2, "alice: "], ["hi al", 5, "hi alice: "], ["hi  there", 3, "hi alice:  there"], ["@al", 3, "alice: "]]) {
+	for (const [text, pos, want] of [["", 0, "alice "], ["hi ", 3, "hi alice "], ["hi", 2, "hi alice "], ["al", 2, "alice "], ["hi al", 5, "hi alice "], ["hi  there", 3, "hi alice  there"], ["@al", 3, "alice "]]) {
 		const r = openNickAt(text, pos, isNick);
 		assert.equal(r.text[r.at ?? 0], "@", text);
-		assert.equal(pick(r, "alice: "), want);
+		assert.equal(pick(r, "alice "), want);
 	}
 });
 test("nothing chosen: taking the button's @ away leaves what was typed", () => {
@@ -54,4 +54,8 @@ test("the message box's state classes aren't names app.css styles everywhere (.e
 	const names = [...bound.matchAll(/(?:^|,)\s*'?([\w-]+)'?\s*:/g)].map((m) => m[1]);
 	assert.deepEqual(names, ["with-at", "no-text"]);
 	for (const n of names) assert.doesNotMatch(css, new RegExp(`(^|[},])\\s*\\.${n}\\s*[{,]`, "m"), n);
+});
+test("a completed nick is followed by a space and nothing else, at the start of a message too", () => {
+	const src = fs.readFileSync(path.join(import.meta.dirname, "../client/src/components/Composer.vue"), "utf8");
+	assert.match(src, /return \{ label: nick, user: u, nick, insert: nick \+ " " \};/);
 });

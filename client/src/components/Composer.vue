@@ -197,7 +197,7 @@ function candidates(word, start) {
 			.map((k) => {
 				const u = getUser(b.netId, k);
 				const nick = u?.nick || k;
-				return { label: nick, user: u, nick, insert: nick + (start === 0 ? ": " : " ") };
+				return { label: nick, user: u, nick, insert: nick + " " };
 			});
 	}
 	return [];
