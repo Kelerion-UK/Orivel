@@ -410,6 +410,7 @@
  "NickServ password": "NickServ のパスワード",
  "Nickname": "ニックネーム",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "ニックまたはマスク。* はワイルドカード。あなたのニックを繰り返すボットやサービスに便利です。",
+ "Nicks in this channel": "このチャンネルのニックネーム",
  "No matches": "一致なし",
  "No networks yet.": "まだネットワークがありません。",
  "No profile published": "公開中のプロフィールはありません",

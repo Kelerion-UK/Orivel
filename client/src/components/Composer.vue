@@ -2,7 +2,8 @@
 import { isTypingMessage } from "../lib/typing.js";
 import { t, tn } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { state, sendText, send, getUser, uploadFile, transcribeFile, toast, request, predictor, ensureDictionary, setDraft } from "../store.js";
+import { state, sendText, send, getUser, uploadFile, transcribeFile, toast, request, predictor, ensureDictionary, setDraft, isTouchDevice } from "../store.js";
+import { dropButtonAt, matchNicks, openNickAt } from "../lib/nick-list.js";
 import { applySuggestion } from "../lib/predict.js";
 import { fold, stripFormatting, nickColor, nickStyle } from "../lib/format.js";
 import { searchEmoji, replaceShortcodes } from "../lib/emoji.js";
@@ -189,18 +190,10 @@ function candidates(word, start) {
 	if (word.length >= 1 && !word.startsWith("/")) {
 		const q = fold(word.replace(/^@/, ""));
 		const members = Object.keys(state.members[b.id] || {});
-		// rank recent speakers first
-		const recent = [];
-		for (const m of (state.messages[b.id] || []).slice(-200).reverse()) {
-			const k = fold(m.nick);
-			if (m.nick && !recent.includes(k)) recent.push(k);
-		}
-		// One entry per nick: in a DM the other person is both a recent speaker and the DM's name, which
-		// used to list them twice (and then Tab couldn't complete, as there were "two" matches).
-		const pool = [...new Set([...recent.filter((k) => members.includes(k) || b.type === "query"), ...members, ...(b.type === "query" ? [fold(b.name)] : [])])];
-		return pool
-			.filter((k) => k.startsWith(q) && k !== fold(net.value?.nick))
-			.slice(0, 8)
+		const spoke = (state.messages[b.id] || []).slice(-200).map((m) => m.nick && fold(m.nick)).filter(Boolean).reverse(); // newest first
+		// After @ on a phone the list is for browsing: everybody, to scroll through (no Tab key there)
+		const all = word.startsWith("@") && touch;
+		return matchNicks({ q, members, spoke, me: fold(net.value?.nick), dm: b.type === "query" ? fold(b.name) : null, all })
 			.map((k) => {
 				const u = getUser(b.netId, k);
 				const nick = u?.nick || k;
@@ -222,11 +215,43 @@ function updateAutocomplete(force = false) {
 	ac.value = items.length ? { items, index: 0, start, end } : null;
 }
 
+// The @ button (phones): opens the list of nicks by putting an @ in the box, which the chosen nick replaces.
+// Tapped again with nothing chosen, it takes the @ away.
+const touch = isTouchDevice();
+const atButton = computed(() => touch && props.buffer.type === "channel");
+let atAdded = null; // where the button put its @
+function toggleNicks() {
+	const el = ta.value;
+	if (!el) return;
+	const open = ac.value?.items[0]?.nick && text.value[ac.value.start] === "@";
+	if (open) {
+		const at = ac.value.start;
+		ac.value = null;
+		if (atAdded !== at) return el.focus();
+		atAdded = null;
+		return putText(text.value.slice(0, at) + text.value.slice(at + 1), Math.max(at, el.selectionStart - 1));
+	}
+	const pos = el.selectionStart ?? text.value.length;
+	const r = openNickAt(text.value, pos, (w) => candidates(w, 1).some((c) => c.nick));
+	atAdded = r.at;
+	putText(r.text, r.pos, true);
+}
+function putText(value, pos, list = false) {
+	text.value = value;
+	nextTick(() => {
+		ta.value?.focus();
+		ta.value?.setSelectionRange(pos, pos);
+		onInput();
+		if (!list) ac.value = null;
+	});
+}
+
 function accept(item) {
 	const a = ac.value;
 	if (!a) return;
 	text.value = text.value.slice(0, a.start) + item.insert + text.value.slice(a.end);
 	ac.value = null;
+	atAdded = null;
 	nextTick(() => {
 		const pos = a.start + item.insert.length;
 		ta.value.setSelectionRange(pos, pos);
@@ -437,6 +462,8 @@ function onKeydown(e) {
 }
 
 function submit() {
+	text.value = dropButtonAt(text.value, atAdded, (w) => !!state.members[props.buffer.id]?.[fold(w)]);
+	atAdded = null;
 	if (editing.value) return submitEdit();
 	let value = text.value;
 	if (!value.trim()) return;
@@ -665,8 +692,9 @@ function insertEmoji(em) {
 
 function onBlur() {
 	setTimeout(() => {
+		if (document.activeElement === ta.value) return; // straight back, as with the @ button
 		ac.value = null;
-		if (document.activeElement !== ta.value) predictions.value = [];
+		predictions.value = [];
 	}, 150);
 }
 /** The caret moved without typing (arrows, Home/End, a click): suggestions follow it. */
@@ -751,9 +779,9 @@ onMounted(() => {
 				<span class="faint">{{ $t("Preview") }}</span>
 				<span class="snippet"><RichText :text="text" :net-id="buffer.netId" /></span>
 			</div>
-			<div class="composer-row">
+			<div class="composer-row" :class="{ 'with-at': atButton, empty: !text.trim() }">
 				<button v-if="state.server.uploads" class="icon-btn" :title="$t('Upload a file')" @click="fileInput.click()"><Icon name="paperclip" /></button>
-				<button v-if="voiceOK && !recording" class="icon-btn" :title="state.prefs.voiceMode === 'text' && state.server.speechToText ? $t('Record a voice note: it becomes text') : $t('Record a voice note')" @click="toggleRecording"><Icon name="mic" /></button>
+				<button v-if="voiceOK && !recording" class="icon-btn mic-btn" :title="state.prefs.voiceMode === 'text' && state.server.speechToText ? $t('Record a voice note: it becomes text') : $t('Record a voice note')" @click="toggleRecording"><Icon name="mic" /></button>
 				<template v-if="recording">
 					<button class="icon-btn rec-stop" :title="$t('Stop and attach')" @click="toggleRecording"><Icon name="square" /></button>
 					<span class="rec-clock">● {{ recClock }}</span>
@@ -779,6 +807,7 @@ onMounted(() => {
 					@blur="onBlur"
 				></textarea>
 				</div>
+				<button v-if="atButton" class="icon-btn" :class="{ active: ac?.items[0]?.nick }" :title="$t('Nicks in this channel')" :aria-label="$t('Nicks in this channel')" @mousedown.prevent @click="toggleNicks"><Icon name="at" /></button>
 				<div ref="formatWrap" style="position: relative">
 					<button class="icon-btn" :title="$t('Colours and styles')" @click="showFormat = !showFormat"><Icon name="palette" /></button>
 					<FormatPicker v-if="showFormat" style="position: absolute; bottom: 42px; right: 0" @format="insertFormat" />

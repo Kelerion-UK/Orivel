@@ -431,6 +431,7 @@
  "NickServ password": "كلمة مرور NickServ",
  "Nickname": "الاسم المستعار",
  "Nicks or masks; * is a wildcard. Handy for bots and services that repeat your nick.": "أسماء مستعارة أو أقنعة؛ * حرف بدل. مفيد للبوتات والخدمات التي تكرر اسمك المستعار.",
+ "Nicks in this channel": "الأسماء المستعارة في هذه القناة",
  "No matches": "لا تطابقات",
  "No networks yet.": "لا شبكات بعد.",
  "No profile published": "لا ملف شخصي منشور",

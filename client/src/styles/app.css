@@ -445,6 +445,11 @@ img.preview-media.thumb:hover { filter: brightness(1.08); }
 .composer-row { display: flex; align-items: flex-end; gap: 0.2em; padding: 0.3em; }
 .composer textarea { flex: 1; border: 0; outline: none; background: transparent; resize: none; padding: 0.5em 0.4em; max-height: 40vh; line-height: 1.4; min-height: 2.3em; }
 /* Word suggestions (lib/predict.js): a strip of up to 3 above the box, or greyed-out inline text */
+/* A phone's row has no room for the @ button as well: Send shows once there's something to send, in the microphone's place */
+@media (max-width: 480px) {
+	.composer-row.with-at.empty .send-btn, .composer-row.with-at:not(.empty) .mic-btn { display: none; }
+	.composer-row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 .ta-wrap { flex: 1; position: relative; display: flex; min-width: 0; }
 .ta-ghost { position: absolute; inset: 0; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; color: transparent; border-style: solid; border-color: transparent; }
 .ta-ghost-rest { color: var(--text-faint); }
@@ -714,6 +719,7 @@ h3.settings-h:first-child { margin-top: 0; }
 	.icon-btn { min-width: 40px; min-height: 40px; }
 	.msg-actions .icon-btn, .msg-actions .quick { width: 38px; height: 38px; }
 	.menu-item { padding-top: 0.7em; padding-bottom: 0.7em; }
+	.autocomplete .ac-item { min-height: 42px; }
 	.buf-item { min-height: 40px; }
 	.msg { -webkit-touch-callout: none; }
 	.msg-body, .msg-text { -webkit-user-select: text; user-select: text; }
